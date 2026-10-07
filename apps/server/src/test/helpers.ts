@@ -17,6 +17,7 @@ import * as schema from '../db/schema.ts';
 
 export const TEST_ORG_ID = '00000000-0000-4000-8000-000000000001';
 
+const TEST_PASSWORD = 'test-password-123';
 const handles = new WeakMap<Db, PGlite>();
 
 /** Closes the in-memory database made by createTestDb. Safe to call twice. */
@@ -26,15 +27,32 @@ export async function closeTestDb(db: Db): Promise<void> {
   if (pg && !pg.closed) await pg.close();
 }
 
+let snapshot: Promise<File | Blob> | undefined;
+
+/** Migrates and seeds one database per process, then keeps its files in memory as a template. */
+function buildSnapshot(): Promise<File | Blob> {
+  return (async () => {
+    const pg = new PGlite();
+    const db = drizzle(pg, { schema });
+    await migrate(db, { migrationsFolder: fileURLToPath(new URL('../db/migrations', import.meta.url)) });
+    await db.insert(schema.organizations).values({ id: TEST_ORG_ID, name: 'Test Organization' });
+    const dump = await pg.dumpDataDir('none');
+    await pg.close();
+    return dump;
+  })();
+}
+
 /** A fresh in-memory database with migrations applied and one organization seeded. */
 export async function createTestDb(): Promise<Db> {
-  const pg = new PGlite();
+  snapshot ??= buildSnapshot();
+  const pg = new PGlite({ loadDataDir: await snapshot });
   const db = drizzle(pg, { schema });
   handles.set(db, pg);
-  await migrate(db, { migrationsFolder: fileURLToPath(new URL('../db/migrations', import.meta.url)) });
-  await db.insert(schema.organizations).values({ id: TEST_ORG_ID, name: 'Test Organization' });
   return db;
 }
+
+// Hashing is deliberately slow, so the fixed test password is hashed once per process.
+let testPasswordHash: Promise<string> | undefined;
 
 export async function createTestApp(): Promise<{
   app: FastifyInstance;
@@ -54,11 +72,11 @@ export async function createTestApp(): Promise<{
     dataDir,
     async as(role) {
       const username = `${role}-${++userCount}`;
-      const password = 'test-password-123';
+      const password = TEST_PASSWORD;
       const displayName = `Test ${role} ${userCount}`;
       const [user] = await db
         .insert(schema.users)
-        .values({ organizationId: TEST_ORG_ID, username, displayName, passwordHash: await hashPassword(password), role })
+        .values({ organizationId: TEST_ORG_ID, username, displayName, passwordHash: await (testPasswordHash ??= hashPassword(password)), role })
         .returning();
       const res = await app.inject({ method: 'POST', url: '/api/auth/login', payload: { username, password } });
       const cookie = res.cookies.find((c) => c.name === SESSION_COOKIE);

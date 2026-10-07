@@ -20,3 +20,18 @@ export function normalizeVendorName(s: string): string {
   // Only endings or punctuation were left: fall back to the name without trailing punctuation.
   return base.replace(TRAILING_PUNCTUATION, '') || base;
 }
+
+// Hyphens and dashes of every common kind (hyphen-minus, hyphen, non-breaking hyphen, figure, en, em, minus).
+const DASHES = /[-‐‑‒–—−]/g;
+
+/**
+ * The key an invoice number is compared by when looking for a duplicate: upper-cased with all
+ * whitespace and all hyphens removed, so "INV-100", "inv-100", " INV-100 " and "INV 100" are one number.
+ * A number made only of hyphens keeps them, so a real value never becomes an empty key.
+ */
+export function normalizeInvoiceNumber(s: string): string {
+  // NFKC folds look-alikes (fullwidth letters and hyphens, ligatures) to their plain forms first.
+  const upper = s.normalize('NFKC').trim().toUpperCase();
+  const key = upper.replace(/\s+/g, '').replace(DASHES, '');
+  return key !== '' ? key : upper.replace(/\s+/g, '');
+}

@@ -44,6 +44,16 @@ describe('error mapping', () => {
     });
   });
 
+  it('words an oversized JSON body neutrally', async () => {
+    const t = await createTestApp();
+    close = t.close;
+    t.app.post('/test/json', async () => ({ ok: true }));
+    const body = JSON.stringify({ pad: 'x'.repeat(1_100_000) });
+    const json = await t.app.inject({ method: 'POST', url: '/test/json', payload: body, headers: { 'content-type': 'application/json' } });
+    expect(json.statusCode).toBe(413);
+    expect(json.json().error).toMatchObject({ code: 'FILE_TOO_LARGE', message: 'That request is too large.' });
+  });
+
   it('answers unknown URLs with the NOT_FOUND envelope', async () => {
     const t = await createTestApp();
     close = t.close;

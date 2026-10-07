@@ -1,0 +1,60 @@
+# Instructions for AI coding sessions
+
+Manila (working name) is a digital filing cabinet for vendor invoices, built for Sherman Oaks Medical Supplies and intended to be sold to other small businesses later.
+
+Worker and reviewer roles are in @AGENTS.md.
+
+## Read first
+
+1. `docs/superpowers/specs/2026-10-06-manila-design.md` is the source of truth for behaviour. If code, a plan, or another document disagrees with it, the spec wins. If the spec is silent or looks wrong, stop and ask the owner.
+2. The current plan in `docs/superpowers/plans/`. Work task by task, in order.
+3. `ARCHITECTURE.md` for where code belongs.
+
+## The owner
+
+The owner has basic AI knowledge and almost no coding knowledge.
+
+- Report in plain English: what now works, what you checked, what you need from them.
+- Never ask them to read code, run a terminal command, or resolve a git problem without step-by-step instructions.
+- Ask before any decision that changes what the product does. Technical choices inside the plan are yours.
+
+## How to work
+
+- Test first. Write the failing test, watch it fail, write the code, watch it pass.
+- One task per commit, with a `feat:`, `fix:`, `test:`, `chore:` or `docs:` prefix.
+- Do not claim something works without running the check and seeing it pass.
+- Do not add features, options or abstractions the current task does not need.
+- Keep files focused. A file that is hard to hold in your head is doing too much.
+
+## Rules that must never be broken
+
+- **Originals are never modified.** Stored files are written once and read after that. Bundles are lists of files, never merged files.
+- **The server enforces every rule and permission.** The web app holds no rules of its own.
+- **Every change writes an audit entry in the same database transaction.** Audit entries are never updated or deleted, and never contain passwords or card details.
+- **Money is integer cents. Calendar dates are `YYYY-MM-DD` strings.** Never build a `Date` from a calendar date; take the year with `Number(s.slice(0, 4))`.
+- **Every table except `organizations` has `organization_id`**, and every query filters by it.
+- **Manila never files, moves or deletes an email on its own.** A person triggers every mail action.
+- **Nothing leaves the server.** No invoice, receipt or card detail is sent to an outside service, including AI services.
+- **The card wallet is a separate module** that is off unless enabled for an installation. It is for Sherman Oaks Medical Supplies only and must not be included in a published build.
+- **No secrets in the repository.** Passwords, keys and the mailbox login live in environment configuration on the server.
+
+## Conventions
+
+- TypeScript strict mode everywhere. Zod validates every request.
+- Server modules live in `apps/server/src/modules/<name>/` as `service.ts` (plain functions taking `(db, ctx, input)`), `routes.ts` (validate, call the service, map errors) and tests beside them.
+- Errors are `AppError` with a code from `packages/shared/src/errors.ts`.
+- Roles are exactly `admin`, `filer`, `viewer`.
+- User-facing text is plain English and matches the wording in the spec.
+
+## Versions
+
+The version lives in the root `package.json`. Pre-release versions are `0.y.z-beta`. Every release adds a plain-English entry to `CHANGELOG.md` and a git tag. Do not bump the major version without the owner's say-so.
+
+## Commands
+
+Added by Plan 1, Task 1. Until then there is nothing to run.
+
+- All tests: `pnpm -r test`
+- Server tests: `pnpm --filter @manila/server test`
+- Web tests: `pnpm --filter @manila/web test`
+- End-to-end: `pnpm exec playwright test`

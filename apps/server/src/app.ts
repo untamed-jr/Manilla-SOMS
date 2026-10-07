@@ -8,6 +8,8 @@ import { registerErrorHandler } from './lib/errors.ts';
 import { registerAuth } from './modules/auth/routes.ts';
 import { registerDocuments } from './modules/documents/routes.ts';
 import { registerFolders } from './modules/folders/routes.ts';
+import { registerOpenBills } from './modules/open-bills/routes.ts';
+import { registerSettings } from './modules/settings/routes.ts';
 import { registerUsers } from './modules/users/routes.ts';
 
 export type { Db };
@@ -24,6 +26,8 @@ export async function buildApp(opts: { db: Db; dataDir: string }): Promise<Fasti
   registerUsers(app, opts.db);
   registerFolders(app, opts.db);
   await registerDocuments(app, opts.db, opts.dataDir);
+  registerOpenBills(app, opts.db);
+  registerSettings(app, opts.db);
   app.get('/api/health', async () => ({ ok: true, version: displayVersion(rootPackage.version) }));
   return app;
 }

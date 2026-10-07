@@ -65,7 +65,8 @@ async function loadDto(db: Db | Tx, ctx: Ctx, id: string): Promise<DocumentDto> 
   return toDto(r.d, r.vendorName);
 }
 
-function toDto(d: DocRow, vendorName: string | null): DocumentDto {
+/** The shape every document leaves the server in. Other modules reuse it rather than mapping rows themselves. */
+export function toDto(d: DocRow, vendorName: string | null): DocumentDto {
   return {
     id: d.id,
     type: d.type,

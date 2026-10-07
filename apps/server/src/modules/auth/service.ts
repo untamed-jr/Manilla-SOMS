@@ -3,10 +3,11 @@ import { hash, verify } from '@node-rs/argon2';
 import { and, asc, eq } from 'drizzle-orm';
 import type { Role } from '@manila/shared';
 import type { Db } from '../../db/client.ts';
-import { organizations, sessions, settings, users } from '../../db/schema.ts';
+import { organizations, sessions, users } from '../../db/schema.ts';
 import type { Ctx } from '../../lib/context.ts';
 import { AppError } from '../../lib/errors.ts';
 import { recordAudit } from '../audit/service.ts';
+import { getSetting } from '../settings/service.ts';
 
 export const SESSION_IDLE_KEY = 'session_idle_minutes';
 const DEFAULT_IDLE_MINUTES = 30;
@@ -50,11 +51,7 @@ function badLogin(): AppError {
 }
 
 async function idleMinutes(db: Db, orgId: string): Promise<number> {
-  const [row] = await db
-    .select({ value: settings.value })
-    .from(settings)
-    .where(and(eq(settings.organizationId, orgId), eq(settings.key, SESSION_IDLE_KEY)));
-  const v = row?.value;
+  const v = await getSetting<unknown>(db, { orgId }, SESSION_IDLE_KEY, null);
   return typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : DEFAULT_IDLE_MINUTES;
 }
 

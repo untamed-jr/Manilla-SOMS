@@ -64,9 +64,11 @@ The version lives in the root `package.json`. Pre-release versions are `0.y.z-be
 
 ## Commands
 
-Added by Plan 1, Task 1. Until then there is nothing to run.
+Added by Plan 1, Task 1. The web and end-to-end commands start working when those parts are built.
 
 - All tests: `pnpm -r test`
+- Type check: `pnpm typecheck`
 - Server tests: `pnpm --filter @manila/server test`
-- Web tests: `pnpm --filter @manila/web test`
-- End-to-end: `pnpm exec playwright test`
+- Start the server: `pnpm --filter @manila/server start`
+- Web tests (not yet available): `pnpm --filter @manila/web test`
+- End-to-end (not yet available): `pnpm exec playwright test`

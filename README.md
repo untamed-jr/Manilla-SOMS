@@ -31,7 +31,13 @@ Two documents are written later, with the plan that builds what they describe: t
 
 ## Running it
 
-Nothing to run yet. Plan 1, Task 1 adds the commands, and this section is updated then.
+Needs Node.js 22 and pnpm 10. Install once with `pnpm install`.
+
+- Run all tests: `pnpm -r test`
+- Check the code for type errors: `pnpm typecheck`
+- Start the server: `pnpm --filter @manila/server start` (listens on port 3000; open `/api/health` to see the version)
+
+Screens and the database arrive in later tasks of Plan 1.
 
 ## Versions
 

@@ -2,7 +2,8 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import { renderApp } from './test/render.tsx';
-import { makeUser, useFakeApi } from './test/server.ts';
+import { http, HttpResponse } from 'msw';
+import { makeUser, server, useFakeApi } from './test/server.ts';
 
 const DENIED = 'You do not have access to this page.';
 
@@ -103,6 +104,17 @@ describe('top bar', () => {
     await user.click(await screen.findByRole('button', { name: 'Sign out' }));
     expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeInTheDocument();
     expect(sent.logouts).toBe(1);
+  });
+});
+
+describe('signing out when the server cannot be reached', () => {
+  it('still ends the session on screen, whatever the server answers', async () => {
+    useFakeApi({ user: makeUser('filer'), years: [], openBills: 0 });
+    server.use(http.post('/api/auth/logout', () => HttpResponse.json({ error: { code: 'INTERNAL', message: 'x', details: null } }, { status: 500 })));
+    const user = userEvent.setup();
+    renderApp('/');
+    await user.click(await screen.findByRole('button', { name: 'Sign out' }));
+    expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeInTheDocument();
   });
 });
 

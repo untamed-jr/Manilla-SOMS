@@ -29,7 +29,7 @@ apps/server/src/
   app.ts                            buildApp({ db, dataDir })
   main.ts                           starts the server
   db/                               schema, client, migrations
-  lib/                              AppError, request context
+  lib/                              AppError, request context, log settings, same-origin guard
   modules/<name>/                   service.ts, routes.ts, tests beside them
   cli/                              create-admin and other one-off commands
   test/                             createTestApp helper, fixtures

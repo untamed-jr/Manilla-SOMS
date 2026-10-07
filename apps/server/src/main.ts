@@ -1,6 +1,7 @@
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { buildApp } from './app.ts';
+import { loggerOptions } from './lib/logging.ts';
 import { migrateDatabase, openDatabase } from './db/migrate.ts';
 
 const port = Number(process.env.PORT ?? 3000);
@@ -25,7 +26,12 @@ try {
 
 // The built screens are served when they exist (after `pnpm --filter @manila/web build`).
 const webDir = process.env.MANILA_WEB_DIR ?? fileURLToPath(new URL('../../web/dist', import.meta.url));
-const app = await buildApp({ db: database.db, dataDir, webDir: existsSync(webDir) ? webDir : undefined });
+const app = await buildApp({
+  db: database.db,
+  dataDir,
+  webDir: existsSync(webDir) ? webDir : undefined,
+  logger: loggerOptions(process.env.LOG_LEVEL),
+});
 app.addHook('onClose', async () => {
   await database.close();
 });

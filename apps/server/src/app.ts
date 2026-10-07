@@ -1,10 +1,11 @@
 import { readFileSync } from 'node:fs';
 import cookie from '@fastify/cookie';
-import Fastify, { type FastifyInstance } from 'fastify';
+import Fastify, { type FastifyInstance, type FastifyServerOptions } from 'fastify';
 import { displayVersion } from '@manila/shared';
 
 import type { Db } from './db/client.ts';
 import { registerErrorHandler } from './lib/errors.ts';
+import { registerSameOriginGuard } from './lib/same-origin.ts';
 import { registerWeb } from './lib/web.ts';
 import { registerAudit } from './modules/audit/routes.ts';
 import { registerAuth } from './modules/auth/routes.ts';
@@ -22,9 +23,16 @@ const rootPackage = JSON.parse(
   readFileSync(new URL('../../../package.json', import.meta.url), 'utf8'),
 ) as { version: string };
 
-export async function buildApp(opts: { db: Db; dataDir: string; webDir?: string }): Promise<FastifyInstance> {
-  const app = Fastify();
+export async function buildApp(opts: {
+  db: Db;
+  dataDir: string;
+  webDir?: string;
+  /** Fastify logger settings; left out (no logging) in tests. */
+  logger?: FastifyServerOptions['logger'];
+}): Promise<FastifyInstance> {
+  const app = Fastify({ logger: opts.logger ?? false });
   registerErrorHandler(app);
+  registerSameOriginGuard(app);
   await app.register(cookie);
   registerAuth(app, opts.db);
   registerAudit(app, opts.db);

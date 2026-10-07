@@ -79,7 +79,7 @@ export async function login(
     ? await db
         .select()
         .from(users)
-        .where(and(eq(users.organizationId, orgId), eq(users.username, input.username.toLowerCase())))
+        .where(and(eq(users.organizationId, orgId), eq(users.username, input.username.trim().toLowerCase())))
     : [];
   const passwordOk = await passwordMatches(user ? user.passwordHash : await getDummyHash(), input.password);
   if (!user || !passwordOk || !user.active) throw badLogin();
@@ -117,7 +117,8 @@ export async function login(
  */
 export async function authenticate(db: Db, token: string): Promise<Auth | null> {
   const tokenHash = hashToken(token);
-  // The token is a 256-bit secret, so the organization is not known until the row is found; everything after is scoped.
+  // Documented exception to "every query filters by organization_id": the token is a 256-bit secret and finds the
+  // organization, so there is none to filter by yet. Everything after this lookup is scoped to it.
   const [row] = await db
     .select({ session: sessions, user: users })
     .from(sessions)

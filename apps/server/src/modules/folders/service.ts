@@ -1,4 +1,5 @@
-import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm';
+import { alias } from 'drizzle-orm/pg-core';
 import { z } from 'zod';
 import type { FolderDetail, FolderListItem } from '@manila/shared';
 import type { Db, Tx } from '../../db/client.ts';
@@ -6,10 +7,12 @@ import { bundles, documents, folders, vendors } from '../../db/schema.ts';
 import type { Ctx } from '../../lib/context.ts';
 import { AppError } from '../../lib/errors.ts';
 import { recordAudit } from '../audit/service.ts';
+import { carriedInto } from './carried.ts';
 import { ensureYear, requireYearOpen } from './years.ts';
 
 // The rest of the app imports vendors, years and folders from this one file.
 export { resolveVendor, type Vendor } from './vendors.ts';
+import { addVendorAlias } from './vendors.ts';
 export { ensureYear, listYears, requireYearOpen, type YearSummary } from './years.ts';
 
 export type Folder = typeof folders.$inferSelect;
@@ -37,7 +40,8 @@ const collator = new Intl.Collator('en', { sensitivity: 'base' });
 
 /**
  * The vendor's folder for that year, made if needed (and the year with it). A new folder cannot be made in a closed year.
- * Intentionally skips the duplicate-title check: a vendor folder and a custom folder may share a title.
+ * A custom folder (no vendor) of that year with the vendor's name as its title is adopted rather than duplicated, so one
+ * vendor never has two folders of the same title in a year.
  */
 export async function ensureVendorFolder(tx: Tx, ctx: Ctx, vendorId: string, year: number): Promise<Folder> {
   await ensureYear(tx, ctx, year);
@@ -56,6 +60,43 @@ export async function ensureVendorFolder(tx: Tx, ctx: Ctx, vendorId: string, yea
     .from(vendors)
     .where(and(eq(vendors.id, vendorId), eq(vendors.organizationId, ctx.orgId)));
   if (!vendor) throw new AppError('NOT_FOUND', 'That vendor does not exist.');
+  // One at a time per vendor and year, so a concurrent filing cannot adopt a folder another one is inserting beside.
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`vendor-folder:${ctx.orgId}:${vendorId}:${year}`}))`);
+  const raced = await find();
+  if (raced) return raced;
+  const [custom] = await tx
+    .select()
+    .from(folders)
+    .where(
+      and(
+        eq(folders.organizationId, ctx.orgId),
+        eq(folders.year, year),
+        isNull(folders.vendorId),
+        sql`lower(trim(${folders.title})) = ${vendor.name.trim().toLowerCase()}`,
+      ),
+    )
+    .orderBy(asc(folders.createdAt), asc(folders.id))
+    .limit(1)
+    .for('update');
+  if (custom) {
+    const [adopted] = await tx
+      .update(folders)
+      .set({ vendorId })
+      .where(and(eq(folders.id, custom.id), eq(folders.organizationId, ctx.orgId), isNull(folders.vendorId)))
+      .returning();
+    if (adopted) {
+      await recordAudit(tx, ctx, {
+        action: 'folder.adopt',
+        vendorId,
+        entityType: 'folder',
+        entityId: adopted.id,
+        summary: `${ctx.user.name} linked the folder ${adopted.title} (${year}) to the vendor ${vendor.name}`,
+        before: auditView(custom),
+        after: auditView(adopted),
+      });
+      return adopted;
+    }
+  }
   const [created] = await tx
     .insert(folders)
     .values({ organizationId: ctx.orgId, year, title: vendor.name, vendorId })
@@ -77,17 +118,41 @@ export async function ensureVendorFolder(tx: Tx, ctx: Ctx, vendorId: string, yea
   return winner;
 }
 
-/** False if any document or bundle references the folder, including Trash items that came from it. */
+/**
+ * False if any document or bundle references the folder, including Trash items that came from it, or if a Permanent
+ * document from an earlier year is shown in it (spec 5.1a).
+ */
 // The trashed_from scan is unindexed on purpose: it is a single delete-time lookup at this size.
-export async function isFolderEmpty(tx: Tx, folderId: string): Promise<boolean> {
+export async function isFolderEmpty(tx: Tx, ctx: Ctx, folderId: string): Promise<boolean> {
   const [doc] = await tx
     .select({ id: documents.id })
     .from(documents)
-    .where(sql`${documents.folderId} = ${folderId} or ${documents.trashedFrom}->>'folderId' = ${folderId}`)
+    .where(
+      and(
+        eq(documents.organizationId, ctx.orgId),
+        sql`(${documents.folderId} = ${folderId} or ${documents.trashedFrom}->>'folderId' = ${folderId})`,
+      ),
+    )
     .limit(1);
   if (doc) return false;
-  const [bundle] = await tx.select({ id: bundles.id }).from(bundles).where(eq(bundles.folderId, folderId)).limit(1);
-  return !bundle;
+  const [bundle] = await tx
+    .select({ id: bundles.id })
+    .from(bundles)
+    .where(and(eq(bundles.organizationId, ctx.orgId), eq(bundles.folderId, folderId)))
+    .limit(1);
+  if (bundle) return false;
+  const [folder] = await tx
+    .select()
+    .from(folders)
+    .where(and(eq(folders.id, folderId), eq(folders.organizationId, ctx.orgId)));
+  if (!folder) return true;
+  const [carried] = await tx
+    .select({ id: documents.id })
+    .from(documents)
+    .innerJoin(folders, eq(folders.id, documents.folderId))
+    .where(carriedInto(ctx.orgId, folder))
+    .limit(1);
+  return !carried;
 }
 
 function auditView(f: Folder) {
@@ -96,7 +161,7 @@ function auditView(f: Folder) {
 
 type FolderStats = { itemCount: number; lastFiledOn: string | null };
 
-/** What each folder holds: bundles plus directly filed documents, and the newest document date. */
+/** What each folder holds: bundles, directly filed documents and carried Permanent ones; and the newest filed document date. */
 async function folderStats(db: Db, ctx: Ctx, ids: string[]): Promise<Map<string, FolderStats>> {
   // A document counts toward the folder it sits in, or the folder of the bundle it belongs to.
   const folderOf = sql<string>`coalesce(${documents.folderId}, ${bundles.folderId})`;
@@ -121,10 +186,20 @@ async function folderStats(db: Db, ctx: Ctx, ids: string[]): Promise<Map<string,
     .from(bundles)
     .where(and(eq(bundles.organizationId, ctx.orgId), inArray(bundles.folderId, ids)))
     .groupBy(bundles.folderId);
+  // Permanent documents from earlier years that these folders show (the same rule as the folder's own list).
+  const target = alias(folders, 'target_folder');
+  const carriedStats = await db
+    .select({ folderId: target.id, n: sql<number>`count(distinct ${documents.id})::int` })
+    .from(target)
+    .innerJoin(folders, and(eq(folders.organizationId, ctx.orgId), sql`${folders.year} < ${target.year}`))
+    .innerJoin(documents, eq(documents.folderId, folders.id))
+    .where(and(eq(target.organizationId, ctx.orgId), inArray(target.id, ids), carriedInto(ctx.orgId, target)))
+    .groupBy(target.id);
+  const carriedById = new Map(carriedStats.map((c) => [c.folderId, c.n]));
   const docById = new Map(docStats.map((d) => [d.folderId, d]));
   const bundleById = new Map(bundleStats.map((b) => [b.folderId, b.n]));
   return new Map(
-    ids.map((id) => [id, { itemCount: (docById.get(id)?.direct ?? 0) + (bundleById.get(id) ?? 0), lastFiledOn: docById.get(id)?.lastFiledOn ?? null }]),
+    ids.map((id) => [id, { itemCount: (docById.get(id)?.direct ?? 0) + (bundleById.get(id) ?? 0) + (carriedById.get(id) ?? 0), lastFiledOn: docById.get(id)?.lastFiledOn ?? null }]),
   );
 }
 
@@ -209,6 +284,8 @@ export async function updateFolder(db: Db, ctx: Ctx, id: string, input: UpdateFo
     let current = before;
     if (input.title !== undefined && input.title !== before.title) {
       await assertTitleFree(tx, ctx, before.year, input.title, id);
+      // The new title also counts as a spelling of the vendor; the old one stays valid as the vendor's name.
+      const alias = before.vendorId ? await addVendorAlias(tx, ctx, before.vendorId, input.title) : null;
       const [after] = await tx
         .update(folders)
         .set({ title: input.title })
@@ -221,7 +298,7 @@ export async function updateFolder(db: Db, ctx: Ctx, id: string, input: UpdateFo
         entityId: id,
         summary: `${ctx.user.name} renamed the folder ${before.title} to ${after!.title}`,
         before: auditView(current),
-        after: auditView(after!),
+        after: alias ? { ...auditView(after!), alias } : auditView(after!),
       });
       current = after!;
     }
@@ -250,7 +327,7 @@ export async function deleteFolder(db: Db, ctx: Ctx, id: string): Promise<void> 
   if (ctx.user.role !== 'admin') throw new AppError('FORBIDDEN', 'Only an admin can permanently delete a folder.');
   await db.transaction(async (tx) => {
     const before = await lockFolder(tx, ctx, id);
-    if (!(await isFolderEmpty(tx, id))) {
+    if (!(await isFolderEmpty(tx, ctx, id))) {
       throw new AppError(
         'FOLDER_NOT_EMPTY',
         'This folder has documents in it, or items in the Trash that came from it. Archive it instead.',

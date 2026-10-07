@@ -207,6 +207,19 @@ describe('Drawer page', () => {
     });
   });
 
+  it('counts a Permanent document carried from an earlier year, so no Delete is offered', async () => {
+    // The server lists a folder's carried Permanent documents as its items and counts them in itemCount.
+    const carried = documentItem({ permanent: true, vendorId: 'v1', vendorName: 'Permobil', docDate: '2025-02-01', folderId: 'earlier-folder' });
+    const { user } = await openDrawer('admin', [folder('Permobil', { vendorId: 'v1', items: [carried] }), folder('Empty One')]);
+    expect(within(await screen.findByRole('link', { name: /Permobil/ })).getByText('1 item')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Options for Permobil' }));
+    expect(screen.getByRole('button', { name: 'Rename' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Delete' })).not.toBeInTheDocument();
+    await user.keyboard('{Escape}');
+    await user.click(screen.getByRole('button', { name: 'Options for Empty One' }));
+    expect(screen.getByRole('button', { name: 'Delete' })).toBeInTheDocument();
+  });
+
   it('deletes an empty folder after asking, and Cancel leaves it', async () => {
     const folders = VENDORS();
     const zetaId = folders[3]!.id;

@@ -14,7 +14,7 @@ export type FakeFolder = {
   title: string;
   vendorId?: string | null;
   archived?: boolean;
-  /** Newest first, as the server sends them. */
+  /** Newest first, as the server sends them. Includes Permanent documents carried from earlier years: the server counts them in itemCount too. */
   items?: FolderItem[];
 };
 

@@ -23,9 +23,6 @@ importers:
 
   apps/server:
     dependencies:
-      '@electric-sql/pglite':
-        specifier: ^0.5.8
-        version: 0.5.8
       '@fastify/cookie':
         specifier: ^11.1.2
         version: 11.1.2
@@ -63,6 +60,9 @@ importers:
         specifier: ^4.6.5
         version: 4.6.5
     devDependencies:
+      '@electric-sql/pglite':
+        specifier: ^0.5.8
+        version: 0.5.8
       '@types/heic-convert':
         specifier: ^2.1.1
         version: 2.1.1

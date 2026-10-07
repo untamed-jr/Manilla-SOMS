@@ -40,3 +40,38 @@ export async function resolveVendor(tx: Tx, ctx: Ctx, name: string): Promise<Ven
   if (!winner) throw new AppError('VALIDATION', 'That vendor could not be saved. Please try again.');
   return winner;
 }
+
+/**
+ * Makes `title` another spelling of the vendor, so an invoice typed with it goes to the same vendor and folder.
+ * Returns the alias key that was added, or null when nothing was needed (the key is already the vendor's own).
+ * Refused when the spelling already belongs to a different vendor, by its name or by an alias.
+ */
+export async function addVendorAlias(tx: Tx, ctx: Ctx, vendorId: string, title: string): Promise<string | null> {
+  const key = normalizeVendorName(title);
+  const owner = async (): Promise<string | undefined> => {
+    const [byName] = await tx
+      .select({ id: vendors.id })
+      .from(vendors)
+      .where(and(eq(vendors.organizationId, ctx.orgId), eq(vendors.nameKey, key)));
+    if (byName) return byName.id;
+    const [byAlias] = await tx
+      .select({ id: vendorAliases.vendorId })
+      .from(vendorAliases)
+      .where(and(eq(vendorAliases.organizationId, ctx.orgId), eq(vendorAliases.aliasKey, key)));
+    return byAlias?.id;
+  };
+  const refuse = () =>
+    new AppError('VALIDATION', `"${title}" is already used by another vendor. Choose a different name.`);
+  const current = await owner();
+  if (current === vendorId) return null;
+  if (current) throw refuse();
+  // The unique index on (organization, alias_key) decides a race.
+  const [added] = await tx
+    .insert(vendorAliases)
+    .values({ organizationId: ctx.orgId, vendorId, aliasKey: key })
+    .onConflictDoNothing()
+    .returning({ id: vendorAliases.id });
+  if (added) return key;
+  if ((await owner()) !== vendorId) throw refuse();
+  return null;
+}

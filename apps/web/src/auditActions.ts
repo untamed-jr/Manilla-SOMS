@@ -10,6 +10,7 @@ const ACTION_LABELS: Record<string, string> = {
   'bundle.unfile': 'Unfiled a bundle',
   'folder.create': 'Created a folder',
   'folder.rename': 'Renamed a folder',
+  'folder.adopt': 'Linked a folder to a vendor',
   'folder.archive': 'Archived a folder',
   'folder.restore': 'Brought a folder back from the archive',
   'folder.delete': 'Deleted a folder',

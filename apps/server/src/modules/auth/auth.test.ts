@@ -64,6 +64,11 @@ describe('sign-in', () => {
     expect((await login('PAT', 'correct horse battery')).statusCode).toBe(200);
   });
 
+  it('ignores spaces around the username, the same way users are created', async () => {
+    await addUser('pat', 'correct horse battery');
+    expect((await login('  Pat ', 'correct horse battery')).statusCode).toBe(200);
+  });
+
   it('gives the same answer for an unknown user as for a wrong password', async () => {
     await addUser('pat', 'correct horse battery');
     const wrongPassword = await login('pat', 'nope nope nope');
@@ -117,6 +122,22 @@ describe('sign-in', () => {
     expect(out.statusCode).toBe(200);
     expect((await me(cookie)).statusCode).toBe(401);
     expect(await t.db.select().from(sessions)).toHaveLength(0);
+  });
+
+  it('treats logout without a valid session as already signed out, and clears the cookie', async () => {
+    await addUser('pat', 'correct horse battery');
+    const cookie = cookieOf(await login('pat', 'correct horse battery'));
+    await t.db.update(sessions).set({ lastSeenAt: new Date(Date.now() - 24 * 60 * MIN) });
+    for (const headers of [{ cookie }, { cookie: 'manila_session=garbage' }, {}]) {
+      const out = await t.app.inject({ method: 'POST', url: '/api/auth/logout', headers });
+      expect(out.statusCode).toBe(200);
+      expect(out.json()).toEqual({ ok: true });
+      const cleared = out.cookies.find((c) => c.name === 'manila_session');
+      expect(cleared?.value).toBe('');
+    }
+    expect(await t.db.select().from(sessions)).toHaveLength(0);
+    // Only a real sign-out is recorded.
+    expect((await t.db.select().from(auditEntries)).filter((a) => a.action === 'auth.logout')).toHaveLength(0);
   });
 
   it('replaces the old session when someone signs in again with a valid cookie', async () => {

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { createTestDb, TEST_ORG_ID } from '../test/helpers.ts';
 import { auditEntries, folders, organizations, vendors } from './schema.ts';
 
@@ -29,6 +29,14 @@ describe('database schema', () => {
       db.update(auditEntries).set({ summary: 'x' }).where(eq(auditEntries.id, row!.id)),
     ).rejects.toThrow();
     await expect(db.delete(auditEntries).where(eq(auditEntries.id, row!.id))).rejects.toThrow();
+  });
+
+  it('refuses to empty the audit trail with TRUNCATE', async () => {
+    const db = await createTestDb();
+    await db.insert(auditEntries).values(sampleAudit());
+    await expect(db.execute(sql`truncate table audit_entries`)).rejects.toThrow();
+    await expect(db.execute(sql`truncate table audit_entries, folders`)).rejects.toThrow();
+    expect(await db.select().from(auditEntries)).toHaveLength(1);
   });
 
   it('allows only one vendor folder per vendor per year', async () => {

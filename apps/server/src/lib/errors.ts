@@ -21,6 +21,7 @@ const STATUS: Partial<Record<ErrorCode, number>> = {
   VALIDATION: 400,
   UNSUPPORTED_FILE: 400,
   FILE_TOO_LARGE: 413,
+  INTERNAL: 500,
 };
 
 /** Every code not listed above is a rule conflict: 409. */
@@ -68,8 +69,9 @@ export function registerErrorHandler(app: FastifyInstance): void {
         .send({ error: { code: 'VALIDATION', message: 'The request could not be read.', details: null } });
     }
     req.log.error(error);
+    const code: ErrorCode = 'INTERNAL';
     return reply
-      .status(500)
-      .send({ error: { code: 'INTERNAL', message: 'Something went wrong on the server.', details: null } });
+      .status(httpStatus(code))
+      .send({ error: { code, message: 'Something went wrong on the server.', details: null } });
   });
 }

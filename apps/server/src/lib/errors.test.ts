@@ -26,6 +26,7 @@ describe('error mapping', () => {
       MIXED_VENDORS: 409,
       INVOICE_NOT_OPEN: 409,
       YEAR_CLOSED: 409,
+      INTERNAL: 500,
     };
     expect(Object.keys(expected).sort()).toEqual([...ERROR_CODES].sort());
     for (const code of ERROR_CODES) expect(httpStatus(code)).toBe(expected[code]);

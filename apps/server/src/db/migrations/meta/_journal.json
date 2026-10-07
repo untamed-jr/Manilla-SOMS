@@ -36,6 +36,13 @@
       "when": 1791389612027,
       "tag": "0004_audit_vendor",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1791404540098,
+      "tag": "0005_audit_no_truncate",
+      "breakpoints": true
     }
   ]
 }

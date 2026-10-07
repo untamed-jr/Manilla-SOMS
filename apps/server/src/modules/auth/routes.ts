@@ -51,9 +51,8 @@ export function registerAuth(app: FastifyInstance, db: Db): void {
   });
 
   app.post('/api/auth/logout', async (req, reply) => {
-    const ctx = app.requireUser(req);
-    if (!req.auth) throw new AppError('UNAUTHENTICATED', 'Please sign in.');
-    await logout(db, ctx, req.auth.sessionId);
+    // No valid session (expired, unknown or none) means the person is already signed out: say so and clear the cookie.
+    if (req.auth) await logout(db, req.auth.ctx, req.auth.sessionId);
     reply.clearCookie(SESSION_COOKIE, { path: '/' });
     return { ok: true };
   });

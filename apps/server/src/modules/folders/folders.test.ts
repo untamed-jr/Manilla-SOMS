@@ -309,7 +309,7 @@ describe('vendors, years and folders', () => {
     const a = await t.as('admin');
     const f = await makeFolder(2026, 'Was full');
     await makeDoc(a.ctx.user.id, null, { location: 'trash', trashedFrom: { location: 'folder', folderId: f.id } });
-    expect(await t.db.transaction((tx) => isFolderEmpty(tx, f.id))).toBe(false);
+    expect(await t.db.transaction((tx) => isFolderEmpty(tx, a.ctx, f.id))).toBe(false);
     const res = await a.inject({ method: 'DELETE', url: `/api/folders/${f.id}` });
     expect(res.statusCode).toBe(409);
     expect(res.json().error.code).toBe('FOLDER_NOT_EMPTY');
@@ -329,7 +329,170 @@ describe('vendors, years and folders', () => {
     }
     const unrelated = await makeFolder(2026, 'Unrelated');
     await makeDoc(a.ctx.user.id, null, { location: 'trash', trashedFrom: { location: 'folder', folderId: withBundle.id } });
-    expect(await t.db.transaction((tx) => isFolderEmpty(tx, unrelated.id))).toBe(true);
+    expect(await t.db.transaction((tx) => isFolderEmpty(tx, a.ctx, unrelated.id))).toBe(true);
+  });
+
+  describe('Permanent documents carried into later years', () => {
+    async function setup() {
+      const a = await t.as('admin');
+      const [v] = await t.db.insert(vendors).values({ organizationId: TEST_ORG_ID, name: 'Permobil', nameKey: 'permobil' }).returning();
+      const old = await makeFolder(2027, 'Permobil', v!.id);
+      const later = await makeFolder(2028, 'Permobil', v!.id);
+      return { a, v: v!, old, later };
+    }
+    const countIn = async (a: Awaited<ReturnType<typeof setup>>['a'], year: number, title: string) =>
+      ((await a.inject({ method: 'GET', url: `/api/years/${year}/folders` })).json() as { title: string; itemCount: number }[]).find(
+        (f) => f.title === title,
+      )?.itemCount;
+
+    it('counts a Permanent document shown from an earlier year, refuses Delete, and frees the folder when it is gone', async () => {
+      const { a, v, old, later } = await setup();
+      const w9 = await makeDoc(a.ctx.user.id, old.id, { permanent: true, vendorId: v.id });
+      expect(await countIn(a, 2028, 'Permobil')).toBe(1);
+      expect((await a.inject({ method: 'GET', url: `/api/folders/${later.id}` })).json().folder.itemCount).toBe(1);
+      expect(await t.db.transaction((tx) => isFolderEmpty(tx, a.ctx, later.id))).toBe(false);
+      const res = await a.inject({ method: 'DELETE', url: `/api/folders/${later.id}` });
+      expect(res.statusCode).toBe(409);
+      expect(res.json().error.code).toBe('FOLDER_NOT_EMPTY');
+      expect(await t.db.select().from(folders).where(eq(folders.id, later.id))).toHaveLength(1);
+      await t.db.delete(documents).where(eq(documents.id, w9.id));
+      expect(await countIn(a, 2028, 'Permobil')).toBe(0);
+      expect((await a.inject({ method: 'DELETE', url: `/api/folders/${later.id}` })).statusCode).toBe(200);
+    });
+
+    it('counts a document untagged earlier only up to the year the tag came off', async () => {
+      const { a, v, old, later } = await setup();
+      const w9 = await makeDoc(a.ctx.user.id, old.id, { permanent: false, permanentUntilYear: 2028, vendorId: v.id });
+      expect(await countIn(a, 2028, 'Permobil')).toBe(1);
+      expect((await a.inject({ method: 'DELETE', url: `/api/folders/${later.id}` })).statusCode).toBe(409);
+      await t.db.update(documents).set({ permanentUntilYear: 2027 }).where(eq(documents.id, w9.id));
+      expect(await countIn(a, 2028, 'Permobil')).toBe(0);
+      expect((await a.inject({ method: 'DELETE', url: `/api/folders/${later.id}` })).statusCode).toBe(200);
+    });
+
+    it('carries by title for a folder without a vendor, never into the same or an earlier year, and ignores the Trash', async () => {
+      const a = await t.as('admin');
+      const old = await makeFolder(2027, 'Contracts');
+      const same = await makeFolder(2027, 'contracts');
+      const earlier = await makeFolder(2026, 'Contracts');
+      const later = await makeFolder(2028, 'CONTRACTS');
+      const other = await makeFolder(2028, 'Other');
+      await makeDoc(a.ctx.user.id, old.id, { permanent: true });
+      expect(await countIn(a, 2028, 'CONTRACTS')).toBe(1);
+      expect(await countIn(a, 2028, 'Other')).toBe(0);
+      expect(await countIn(a, 2027, 'contracts')).toBe(0);
+      expect(await countIn(a, 2026, 'Contracts')).toBe(0);
+      expect(await t.db.transaction((tx) => isFolderEmpty(tx, a.ctx, other.id))).toBe(true);
+      expect(await t.db.transaction((tx) => isFolderEmpty(tx, a.ctx, same.id))).toBe(true);
+      expect(await t.db.transaction((tx) => isFolderEmpty(tx, a.ctx, earlier.id))).toBe(true);
+      await t.db.update(documents).set({ location: 'trash', folderId: null, trashedFrom: { location: 'folder', folderId: old.id } });
+      expect(await t.db.transaction((tx) => isFolderEmpty(tx, a.ctx, later.id))).toBe(true);
+    });
+  });
+
+  describe('one vendor, one folder per year', () => {
+    const fileFor = (c: Awaited<ReturnType<typeof ctx>>, name: string, year: number) =>
+      t.db.transaction(async (tx) => {
+        const v = await resolveVendor(tx, c, name);
+        return { vendor: v, folder: await ensureVendorFolder(tx, c, v.id, year) };
+      });
+
+    it('treats the new title of a renamed vendor folder as another spelling of the same vendor', async () => {
+      const a = await t.as('admin');
+      const first = await fileFor(a.ctx, 'Invacare', 2026);
+      const res = await a.inject({ method: 'PATCH', url: `/api/folders/${first.folder.id}`, payload: { title: 'Invacare Corporation USA' } });
+      expect(res.statusCode).toBe(200);
+      const [alias] = await t.db.select().from(vendorAliases);
+      expect(alias).toMatchObject({ vendorId: first.vendor.id, aliasKey: 'invacare corporation usa' });
+      const again = await fileFor(a.ctx, 'Invacare Corporation USA', 2026);
+      expect(again.vendor.id).toBe(first.vendor.id);
+      expect(again.folder.id).toBe(first.folder.id);
+      expect(await t.db.select().from(vendors)).toHaveLength(1);
+      expect(await t.db.select().from(folders)).toHaveLength(1);
+      // The old spelling still works, and later years open a folder under the vendor's own name.
+      expect((await fileFor(a.ctx, 'INVACARE', 2026)).folder.id).toBe(first.folder.id);
+      const next = await fileFor(a.ctx, 'Invacare Corporation USA', 2027);
+      expect(next.vendor.id).toBe(first.vendor.id);
+      expect(next.folder.title).toBe('Invacare');
+      const [entry] = await t.db.select().from(auditEntries).where(eq(auditEntries.action, 'folder.rename'));
+      expect(entry).toMatchObject({ before: { title: 'Invacare' }, after: { title: 'Invacare Corporation USA', alias: 'invacare corporation usa' } });
+    });
+
+    it('adds no alias when the new title is the vendor\'s own spelling, and none for a custom folder', async () => {
+      const a = await t.as('admin');
+      const first = await fileFor(a.ctx, 'Invacare', 2026);
+      await a.inject({ method: 'PATCH', url: `/api/folders/${first.folder.id}`, payload: { title: 'Invacare, Inc.' } });
+      const custom = await makeFolder(2026, 'Notes');
+      await a.inject({ method: 'PATCH', url: `/api/folders/${custom.id}`, payload: { title: 'Notes 2' } });
+      expect(await t.db.select().from(vendorAliases)).toHaveLength(0);
+    });
+
+    it('refuses to rename a vendor folder to a name that belongs to another vendor', async () => {
+      const a = await t.as('admin');
+      const one = await fileFor(a.ctx, 'Invacare', 2026);
+      await a.inject({ method: 'PATCH', url: `/api/folders/${one.folder.id}`, payload: { title: 'Invacare USA' } });
+      const two = await fileFor(a.ctx, 'Medline', 2026);
+      for (const title of ['Invacare Inc', 'INVACARE USA, Inc.']) {
+        const res = await a.inject({ method: 'PATCH', url: `/api/folders/${two.folder.id}`, payload: { title } });
+        expect(res.statusCode).toBe(400);
+        expect(res.json().error.code).toBe('VALIDATION');
+        expect(res.json().error.message).toMatch(/another vendor/);
+      }
+      expect((await t.db.select().from(folders).where(eq(folders.id, two.folder.id)))[0]!.title).toBe('Medline');
+      expect(await t.db.select().from(vendorAliases)).toHaveLength(1);
+      expect(await t.db.select().from(auditEntries).where(eq(auditEntries.action, 'folder.rename'))).toHaveLength(1);
+    });
+
+    it('files a vendor invoice into a custom folder with the same title instead of making a second one', async () => {
+      const a = await t.as('admin');
+      const custom = await makeFolder(2026, 'Medline');
+      const archivedCustom = await makeFolder(2026, 'Archived Co');
+      await t.db.update(folders).set({ archivedAt: new Date() }).where(eq(folders.id, archivedCustom.id));
+      const m = await fileFor(a.ctx, 'MEDLINE ', 2026);
+      expect(m.folder.id).toBe(custom.id);
+      expect(m.folder.vendorId).toBe(m.vendor.id);
+      expect((await fileFor(a.ctx, 'archived co', 2026)).folder.id).toBe(archivedCustom.id);
+      expect(await t.db.select().from(folders)).toHaveLength(2);
+      expect((await fileFor(a.ctx, 'Medline', 2026)).folder.id).toBe(custom.id);
+      const [entry] = await t.db.select().from(auditEntries).where(and(eq(auditEntries.action, 'folder.adopt'), eq(auditEntries.entityId, custom.id)));
+      expect(entry).toMatchObject({ vendorId: m.vendor.id, before: { vendorId: null }, after: { vendorId: m.vendor.id, title: 'Medline' } });
+      // Another year has no such folder, so it gets its own.
+      const next = await fileFor(a.ctx, 'Medline', 2027);
+      expect(next.folder.id).not.toBe(custom.id);
+      expect(await t.db.select().from(folders)).toHaveLength(3);
+    });
+
+    it('adopts only one of several same-titled custom folders, and never in a closed year', async () => {
+      const a = await t.as('admin');
+      const first = await makeFolder(2026, 'Dup');
+      await makeFolder(2026, 'dup');
+      expect((await fileFor(a.ctx, 'Dup', 2026)).folder.id).toBe(first.id);
+      expect((await t.db.select().from(folders).where(eq(folders.year, 2026))).filter((f) => f.vendorId !== null)).toHaveLength(1);
+      await makeFolder(2025, 'Old Co');
+      await t.db.update(years).set({ status: 'closed' }).where(eq(years.year, 2025));
+      const v = await t.db.transaction((tx) => resolveVendor(tx, a.ctx, 'Old Co'));
+      await expect(t.db.transaction((tx) => ensureVendorFolder(tx, a.ctx, v.id, 2025))).rejects.toMatchObject({ code: 'YEAR_CLOSED' });
+      expect((await t.db.select().from(folders).where(eq(folders.year, 2025)))[0]!.vendorId).toBeNull();
+    });
+
+    it('adopts the custom folder even when another vendor\'s folder in that year has the same title', async () => {
+      const a = await t.as('admin');
+      const [other] = await t.db.insert(vendors).values({ organizationId: TEST_ORG_ID, name: 'Other', nameKey: 'other' }).returning();
+      await makeFolder(2026, 'Zed', other!.id);
+      const custom = await makeFolder(2026, 'Zed');
+      expect((await fileFor(a.ctx, 'Zed', 2026)).folder.id).toBe(custom.id);
+      expect(await t.db.select().from(folders)).toHaveLength(2);
+    });
+
+    it('stays at one folder when the same vendor is filed many times at once into a same-titled custom folder', async () => {
+      const a = await t.as('admin');
+      await makeFolder(2026, 'Acme');
+      const ids = await Promise.all(
+        ['Acme', 'ACME', 'acme, inc.', 'Acme'].map(async (n) => (await fileFor(a.ctx, n, 2026)).folder.id),
+      );
+      expect(new Set(ids).size).toBe(1);
+      expect(await t.db.select().from(folders)).toHaveLength(1);
+    });
   });
 
   it('gives viewers read-only access', async () => {

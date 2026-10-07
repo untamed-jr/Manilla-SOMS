@@ -1,10 +1,11 @@
-import { and, eq, gte, isNotNull, lt, or, sql } from 'drizzle-orm';
+import { and, eq, or, sql } from 'drizzle-orm';
 import type { FolderItem } from '@manila/shared';
 import type { Db } from '../../db/client.ts';
 import { bundles, documents, folders, vendors } from '../../db/schema.ts';
 import type { Ctx } from '../../lib/context.ts';
 import { AppError } from '../../lib/errors.ts';
 import { toDto } from '../documents/service.ts';
+import { carriedInto } from '../folders/carried.ts';
 import { loadBundles } from './dto.ts';
 
 /**
@@ -20,11 +21,6 @@ export async function listFolderItems(db: Db, ctx: Ctx, folderId: string): Promi
     .where(and(eq(folders.id, folderId), eq(folders.organizationId, ctx.orgId)));
   if (!folder) throw new AppError('NOT_FOUND', 'That folder does not exist.');
 
-  // Spec 5.1a: a Permanent document shows in every later year; once untagged, only up to the year the tag came off.
-  const carriedTo = (year: number) =>
-    or(eq(documents.permanent, true), and(isNotNull(documents.permanentUntilYear), gte(documents.permanentUntilYear, year)));
-  const sameTitle = sql`lower(${folders.title}) = lower(${folder.title})`;
-  const sameFolder = folder.vendorId ? or(eq(folders.vendorId, folder.vendorId), sameTitle) : sameTitle;
   const docs = await db
     .select({
       d: documents,
@@ -39,7 +35,7 @@ export async function listFolderItems(db: Db, ctx: Ctx, folderId: string): Promi
       and(
         eq(documents.organizationId, ctx.orgId),
         eq(documents.location, 'folder'),
-        or(eq(documents.folderId, folderId), and(lt(folders.year, folder.year), sameFolder, carriedTo(folder.year))),
+        or(eq(documents.folderId, folderId), carriedInto(ctx.orgId, folder)),
       ),
     );
   const heads = await db

@@ -660,3 +660,5 @@ Notes picked up while building. Each belongs to the task named.
 - **Task 6, uploads:** Fastify's own 413 already maps to `FILE_TOO_LARGE`; set the multipart limit to `MAX_UPLOAD_BYTES`.
 - **Task 13, serving the app / go-live:** `main.ts` does not yet run migrations or close the database pool on shutdown. Add a migrate-on-start step and an `onClose` hook before the server is first run for real (no later than Plan 7).
 - **Test speed:** each test makes a fresh in-memory database (about 2 seconds). If the suite becomes slow, migrate once per file and clear tables between tests.
+- **Plan 7 / CI, real PostgreSQL:** the tests run on an in-memory database that handles one query at a time, so concurrency tests (last-admin rule in Task 5, simultaneous bundling in Task 10) show the counting logic but cannot prove row locking. Run those two tests once against a real PostgreSQL before go-live.
+- **create-admin CLI (polish):** when there is no keyboard attached it should print a plain message and exit 1 instead of a stack trace.

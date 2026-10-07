@@ -1,0 +1,155 @@
+import { useEffect, useId, useMemo, useState } from 'react';
+import type { BundleDto } from '@manila/shared';
+import { useSession } from '../auth.tsx';
+import { AddInvoiceDialog } from '../components/AddInvoiceDialog.tsx';
+import { AttachReceiptDialog } from '../components/AttachReceiptDialog.tsx';
+import { BillRow } from '../components/BillRow.tsx';
+import { useOpenBills } from '../openBills.ts';
+import { useDebouncedValue } from '../useDebouncedValue.ts';
+import { usePageTitle } from '../usePageTitle.ts';
+
+/** How long typing must pause before the server is asked. */
+const TYPING_PAUSE_MS = 150;
+
+/** Which dialog is open. Attach keeps the vendor it was opened for, because the ticked bills change under it once they are filed. */
+type Dialog = { kind: 'add' } | { kind: 'attach'; vendorName: string } | null;
+
+/** Every invoice waiting to be paid: search, vendor buttons, tick boxes, and bundling with a receipt. The server decides; this shows its answers. */
+export function OpenBills() {
+  usePageTitle('Open Bills');
+  const { user } = useSession();
+  const canFile = user?.role === 'admin' || user?.role === 'filer';
+  const headings = useId();
+
+  const [text, setText] = useState('');
+  const q = useDebouncedValue(text.trim(), TYPING_PAUSE_MS);
+  const [vendorId, setVendorId] = useState<string | null>(null);
+  const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set());
+  const [dialog, setDialog] = useState<Dialog>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  const list = useOpenBills({ q, vendorId });
+  const data = list.data;
+  const refreshing = list.isPlaceholderData;
+  const bills = useMemo(() => (data ? data.groups.flatMap((g) => g.bills) : []), [data]);
+
+  // A vendor with no bills left (all filed, say) cannot stay chosen.
+  useEffect(() => {
+    if (vendorId && data && !refreshing && !data.vendors.some((v) => v.vendorId === vendorId)) setVendorId(null);
+  }, [vendorId, data, refreshing]);
+
+  // Only bills on screen stay ticked, so what is attached is what the person can see.
+  useEffect(() => {
+    if (!data || refreshing) return;
+    const visible = new Set(bills.map((b) => b.id));
+    setTicked((now) => (Array.from(now).every((id) => visible.has(id)) ? now : new Set(Array.from(now).filter((id) => visible.has(id)))));
+  }, [bills, data, refreshing]);
+
+  const picked = bills.filter((b) => ticked.has(b.id));
+  const pickedVendors = new Set(picked.map((b) => b.vendorId));
+  const canAttach = picked.length > 0 && pickedVendors.size === 1;
+  const attachHint =
+    picked.length === 0
+      ? 'Tick the bills a receipt paid, then choose Attach receipt.'
+      : pickedVendors.size > 1
+        ? 'Tick bills from one vendor to attach a receipt.'
+        : `${picked.length} ${picked.length === 1 ? 'bill' : 'bills'} ticked`;
+
+  const toggle = (id: string, on: boolean) =>
+    setTicked((now) => {
+      const next = new Set(now);
+      if (on) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+  const open = (which: Dialog) => {
+    setNotice(null);
+    setDialog(which);
+  };
+  const openAttach = () => open({ kind: 'attach', vendorName: picked[0]?.vendorName ?? '' });
+  // A dialog closes only itself: an answer that arrives late must not close a different dialog opened since.
+  const closeIf = (mine: Dialog) => setDialog((now) => (now === mine ? null : now));
+  const filed = (bundle: BundleDto, mine: Dialog) => {
+    closeIf(mine);
+    setTicked(new Set());
+    setNotice(`Filed in the ${bundle.vendorName} folder for ${bundle.year}.`);
+  };
+
+  if (list.isError && !data) {
+    return (
+      <>
+        <h1>Open Bills</h1>
+        <div role="alert" className="message message--error">
+          <p>{list.error.message}</p>
+          <button type="button" className="button" onClick={() => void list.refetch()}>Try again</button>
+        </div>
+      </>
+    );
+  }
+  return (
+    <>
+      <div className="page-head">
+        <h1>Open Bills</h1>
+        {canFile && (
+          <>
+            <button type="button" className="button page-head__action" onClick={() => open({ kind: 'add' })}>Add invoice</button>
+            <button type="button" className="button" disabled={!canAttach} aria-describedby={`${headings}-hint`} onClick={openAttach}>
+              Attach receipt
+            </button>
+          </>
+        )}
+      </div>
+      {canFile && <p id={`${headings}-hint`} className="muted" role="status">{attachHint}</p>}
+      {notice && <p role="status" className="message message--ok">{notice}</p>}
+      {list.isError && (
+        <p role="alert" className="message message--error">{list.error.message}</p>
+      )}
+
+      <label className="field">
+        <span>Find an open bill</span>
+        <input type="search" value={text} onChange={(e) => setText(e.target.value)} autoComplete="off" />
+      </label>
+
+      {!data && <p role="status">Loading open bills…</p>}
+      {data && (
+        <>
+          <div role="group" aria-label="Vendors" className="vendor-buttons">
+            <button type="button" className="vendor-button" aria-pressed={vendorId === null} onClick={() => setVendorId(null)}>All vendors</button>
+            {data.vendors.map((v) => (
+              <button key={v.vendorId} type="button" className="vendor-button" aria-pressed={vendorId === v.vendorId} onClick={() => setVendorId(v.vendorId)}>
+                {v.vendorName} <span className="vendor-button__count">{v.count}</span>
+              </button>
+            ))}
+          </div>
+
+          {data.total > 0 && !refreshing && <p className="muted" role="status">Showing {data.shown} of {data.total} open bills</p>}
+          {refreshing && <p role="status">Loading open bills…</p>}
+          {data.total === 0 && <p className="card">There are no open bills.{canFile && ' Use Add invoice to add one.'}</p>}
+          {data.total > 0 && data.shown === 0 && !refreshing && <p className="card">No open bills match. Try fewer letters, or choose All vendors.</p>}
+
+          {data.groups.map((g) => (
+            <section key={g.vendorId} className="bill-group" aria-labelledby={`${headings}-${g.vendorId}`}>
+              <h2 id={`${headings}-${g.vendorId}`}>{g.vendorName}</h2>
+              <ul className="bills">
+                {g.bills.map((b) => (
+                  <BillRow key={b.id} bill={b} canFile={canFile} ticked={ticked.has(b.id)} onTick={(on) => toggle(b.id, on)} />
+                ))}
+              </ul>
+            </section>
+          ))}
+        </>
+      )}
+
+      {dialog?.kind === 'add' && <AddInvoiceDialog vendors={(data?.vendors ?? []).map((v) => v.vendorName)} onClose={() => closeIf(dialog)} />}
+      {dialog?.kind === 'attach' && (
+        <AttachReceiptDialog
+          vendorName={dialog.vendorName}
+          invoiceIds={picked.map((b) => b.id)}
+          onClose={() => closeIf(dialog)}
+          onLeftSaved={() => setNotice('The receipt was saved but is not attached to a bill yet.')}
+          onFiled={(bundle) => filed(bundle, dialog)}
+        />
+      )}
+    </>
+  );
+}

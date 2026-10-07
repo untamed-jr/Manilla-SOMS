@@ -1,5 +1,5 @@
 import { useMutation } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import type { DocumentDto } from '@manila/shared';
 import { api } from '../api.ts';
 import { formatCentsOrNote, formatDate } from '../format.ts';
@@ -26,10 +26,12 @@ type Props = {
   canFile: boolean;
   /** A document inside a bundle belongs to the bundle, so it has no buttons of its own. */
   inBundle?: boolean;
+  /** Extra buttons from the bundle that holds this document (Replace receipt). */
+  actions?: ReactNode;
 };
 
 /** One document: its name opens the original in a new tab, with its details, tags and (for a filer) its actions. */
-export function DocumentRow({ document: d, canFile, inBundle = false }: Props) {
+export function DocumentRow({ document: d, canFile, inBundle = false, actions }: Props) {
   const refresh = useRefreshCabinet();
   const [asking, setAsking] = useState(false);
   const permanent = useMutation({
@@ -66,6 +68,7 @@ export function DocumentRow({ document: d, canFile, inBundle = false }: Props) {
           <button type="button" className="button button--light" onClick={() => setAsking(true)}>Move to Trash</button>
         </div>
       )}
+      {actions && <div className="doc__actions">{actions}</div>}
       {permanent.error && <p role="alert" className="message message--error">{permanent.error.message}</p>}
       {asking && (
         <ConfirmDialog

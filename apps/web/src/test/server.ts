@@ -1,6 +1,7 @@
 import { delay, http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
 import type { Role, SessionUser, YearSummary } from '@manila/shared';
+import { billsModel, type FakeBill } from './bills.ts';
 import { cabinetHandlers, type FakeFolder } from './cabinet.ts';
 import { errorBody } from './errors.ts';
 
@@ -18,8 +19,13 @@ export type FakeOptions = {
   loginAs?: TestUser;
   password?: string;
   years?: TestYear[] | 'error' | 'unauthenticated';
-  /** The open bills count, or 'forbidden' for a viewer who is not allowed to see them. */
-  openBills?: number | 'forbidden';
+  /**
+   * The open bills: a number (only the count is answered, with no bills), 'forbidden' for a viewer who is not allowed
+   * to see them, or a list of real bills (then the fake answers search, vendor buttons, bundling and Trash like the server).
+   */
+  openBills?: number | 'forbidden' | FakeBill[];
+  /** Whether a viewer is let in to Open Bills (the admin's setting). Only used with a list of bills. */
+  viewersSeeOpenBills?: boolean;
   /** The footer version, or 'fail' when the health check is down. */
   version?: string | 'fail';
   /** Holds the login reply until released, to look at the form while it is submitting. */
@@ -44,12 +50,16 @@ export function useFakeApi(opts: FakeOptions = {}) {
   let user: TestUser | null = opts.user ?? null;
   const sent = { logins: [] as unknown[], logouts: 0 };
   const years: TestYear[] | 'error' | 'unauthenticated' = opts.years ?? yearsOf(opts.folders ?? []);
-  const cabinet = cabinetHandlers({
-    folders: opts.folders ?? [],
-    years: Array.isArray(years) ? years : [],
+  const folders = opts.folders ?? [];
+  const yearList = Array.isArray(years) ? years : [];
+  const bills = billsModel({
+    folders,
+    years: yearList,
     getUser: () => user,
-    holdUpload: opts.holdUpload,
+    bills: Array.isArray(opts.openBills) ? opts.openBills : [],
+    viewersSee: opts.viewersSeeOpenBills ?? false,
   });
+  const cabinet = cabinetHandlers({ folders, years: yearList, getUser: () => user, holdUpload: opts.holdUpload, bills });
   server.use(
     http.get('/api/health', () =>
       opts.version === 'fail' ? new HttpResponse(null, { status: 500 }) : HttpResponse.json({ ok: true, version: opts.version ?? 'Beta 0.1.0' }),
@@ -79,12 +89,18 @@ export function useFakeApi(opts: FakeOptions = {}) {
       if (years === 'unauthenticated') return errorBody('UNAUTHENTICATED', 'Please sign in.', 401);
       return HttpResponse.json(years);
     }),
-    http.get('/api/open-bills', async () => {
-      await delay(0);
-      if (opts.openBills === 'forbidden') return errorBody('FORBIDDEN', 'You do not have permission to do that.', 403);
-      return HttpResponse.json({ groups: [], total: opts.openBills ?? 0 });
-    }),
+    // A plain count (or 'forbidden') is answered here; a list of real bills is answered by the bills fake.
+    ...(Array.isArray(opts.openBills)
+      ? []
+      : [
+          http.get('/api/open-bills', async () => {
+            await delay(0);
+            if (opts.openBills === 'forbidden') return errorBody('FORBIDDEN', 'You do not have permission to do that.', 403);
+            return HttpResponse.json({ groups: [], total: opts.openBills ?? 0 });
+          }),
+        ]),
+    ...bills.handlers,
     ...cabinet.handlers,
   );
-  return Object.assign(sent, { cabinet: cabinet.sent });
+  return Object.assign(sent, { cabinet: cabinet.sent, bills: bills.sent, model: bills });
 }

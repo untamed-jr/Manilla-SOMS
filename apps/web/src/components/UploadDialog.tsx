@@ -1,11 +1,9 @@
 import { useMutation } from '@tanstack/react-query';
 import { useState, type DragEvent } from 'react';
 import { api } from '../api.ts';
+import { PICKER_HINT } from '../fileTypes.ts';
 import { useRefreshCabinet } from '../folders.ts';
 import { Dialog } from './Dialog.tsx';
-
-// Only a hint for the file picker. The server reads the file itself and refuses what it cannot store.
-const PICKER_HINT = '.pdf,.jpg,.jpeg,.png,.heic,application/pdf,image/jpeg,image/png,image/heic';
 
 type Props = {
   folderId: string;
@@ -34,7 +32,7 @@ export function UploadDialog({ folderId, initialFile = null, onClose }: Props) {
     setFile(e.dataTransfer.files[0] ?? file);
   };
   return (
-    <Dialog title="Upload document" onClose={onClose}>
+    <Dialog title="Upload document" onClose={onClose} locked={upload.isPending}>
       <label className="field">
         <span>Choose a file</span>
         <input type="file" accept={PICKER_HINT} onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
@@ -45,8 +43,8 @@ export function UploadDialog({ folderId, initialFile = null, onClose }: Props) {
       </div>
       {upload.error && <p role="alert" className="message message--error">{upload.error.message}</p>}
       <div className="dialog__actions">
-        <button type="button" className="button button--light" onClick={onClose}>Cancel</button>
-        <button type="button" className="button" disabled={!file || upload.isPending} onClick={() => file && upload.mutate(file)}>
+        <button type="button" className="button button--light" disabled={upload.isPending} onClick={onClose}>Cancel</button>
+        <button type="button" className="button" disabled={!file || upload.isPending} onClick={() => file && !upload.isPending && upload.mutate(file)}>
           {upload.isPending ? 'Uploading…' : 'Upload'}
         </button>
       </div>

@@ -23,3 +23,28 @@ export function formatCentsOrNote(cents: number): string {
     return 'Amount unavailable';
   }
 }
+
+export type DollarsResult = { ok: true; cents: number | null } | { ok: false; message: string };
+
+const MAX_CENTS = 2_147_483_647;
+
+/**
+ * An amount typed in dollars, as whole cents: "4210", "4,210.00" and "$4,210.50" are fine, an empty box means no amount.
+ * Only digits and whole-number steps are used, so nothing is rounded: a third decimal digit is refused, not cut off.
+ * The server checks the amount again; this only gives the person a plain message before anything is sent.
+ */
+export function parseDollars(text: string): DollarsResult {
+  const t = text.trim();
+  if (t === '') return { ok: true, cents: null };
+  if (/^(\$\s*)?-/.test(t)) return { ok: false, message: 'An amount cannot be below zero.' };
+  const m = /^\$?\s*(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d+))?$/.exec(t);
+  if (!m) return { ok: false, message: 'Enter the amount in dollars, like 4,210.50.' };
+  const fraction = m[2] ?? '';
+  if (fraction.length > 2) return { ok: false, message: 'Use at most two digits after the point, like 4,210.50.' };
+  // Leading zeros are not digits of the amount, so "00000000001" is one dollar.
+  const whole = m[1]!.replace(/,/g, '').replace(/^0+(?=\d)/, '');
+  const tooLarge = { ok: false, message: 'That amount is too large.' } as const;
+  if (whole.length > 10) return tooLarge;
+  const cents = Number(whole) * 100 + Number(fraction.padEnd(2, '0'));
+  return cents > MAX_CENTS ? tooLarge : { ok: true, cents };
+}

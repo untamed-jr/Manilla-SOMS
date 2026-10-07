@@ -7,6 +7,7 @@ import { Drawer } from './pages/Drawer.tsx';
 import { Folder } from './pages/Folder.tsx';
 import { Home } from './pages/Home.tsx';
 import { Login } from './pages/Login.tsx';
+import { OpenBills } from './pages/OpenBills.tsx';
 import { Placeholder } from './pages/Placeholder.tsx';
 import { usePageTitle } from './usePageTitle.ts';
 
@@ -17,7 +18,6 @@ function NotFound() {
 
 /** Screens that a later step builds, behind the role that may open them. */
 const COMING = [
-  { path: '/open-bills', title: 'Open Bills' },
   { path: '/trash', title: 'Trash', roles: ['admin', 'filer'] },
   { path: '/users', title: 'Users', roles: ['admin'] },
   { path: '/audit', title: 'Audit trail', roles: ['admin'] },
@@ -53,6 +53,7 @@ export function App() {
             <Route path="/" element={<RequireRole><Home /></RequireRole>} />
             <Route path="/years/:year" element={<RequireRole><Drawer /></RequireRole>} />
             <Route path="/folders/:id" element={<RequireRole><Folder /></RequireRole>} />
+            <Route path="/open-bills" element={<RequireRole><OpenBills /></RequireRole>} />
             {COMING.map((p) => (
               <Route
                 key={p.path}

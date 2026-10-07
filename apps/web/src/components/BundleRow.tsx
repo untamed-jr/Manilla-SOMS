@@ -1,10 +1,12 @@
 import { useId, useState } from 'react';
-import type { BundleDto } from '@manila/shared';
+import type { BundleDto, DocumentDto } from '@manila/shared';
 import { api } from '../api.ts';
 import { formatCentsOrNote, formatDate } from '../format.ts';
 import { useRefreshCabinet } from '../folders.ts';
+import { AddReceiptDialog } from './AddReceiptDialog.tsx';
 import { ConfirmDialog } from './ConfirmDialog.tsx';
 import { DocumentRow } from './DocumentRow.tsx';
+import { ReplaceReceiptDialog } from './ReplaceReceiptDialog.tsx';
 
 type Props = {
   bundle: BundleDto;
@@ -18,6 +20,9 @@ export function BundleRow({ bundle, canFile }: Props) {
   const refresh = useRefreshCabinet();
   const [open, setOpen] = useState(false);
   const [asking, setAsking] = useState(false);
+  const [adding, setAdding] = useState(false);
+  const [left, setLeft] = useState(false);
+  const [replacing, setReplacing] = useState<DocumentDto | null>(null);
   const invoices = `${bundle.invoices.length} ${bundle.invoices.length === 1 ? 'invoice' : 'invoices'}`;
   const pdf = `/api/bundles/${bundle.id}/pdf`;
   return (
@@ -35,15 +40,31 @@ export function BundleRow({ bundle, canFile }: Props) {
         <a href={pdf} target="_blank" rel="noopener noreferrer" className="button button--light">
           Print or open<span className="sr-only"> (opens in a new tab)</span>
         </a>
+        {canFile && <button type="button" className="button button--light" onClick={() => { setLeft(false); setAdding(true); }}>Add another receipt</button>}
         {canFile && <button type="button" className="button button--light" onClick={() => setAsking(true)}>Unfile</button>}
       </div>
+      {left && <p role="status" className="message message--ok">The receipt was saved but is not attached to a bill yet.</p>}
       {open && (
         <ul id={panel} className="bundle__files" aria-label="Receipts and invoices in this bundle">
           {[...bundle.receipts, ...bundle.invoices].map((d) => (
-            <DocumentRow key={d.id} document={d} canFile={canFile} inBundle />
+            <DocumentRow
+              key={d.id}
+              document={d}
+              canFile={canFile}
+              inBundle
+              actions={
+                canFile && d.type === 'receipt' ? (
+                  <button type="button" className="button button--light" onClick={() => setReplacing(d)}>
+                    Replace receipt<span className="sr-only"> {d.originalName}</span>
+                  </button>
+                ) : undefined
+              }
+            />
           ))}
         </ul>
       )}
+      {adding && <AddReceiptDialog bundle={bundle} onLeftSaved={() => setLeft(true)} onClose={() => setAdding(false)} />}
+      {replacing && <ReplaceReceiptDialog bundle={bundle} receipt={replacing} onClose={() => setReplacing(null)} />}
       {asking && (
         <ConfirmDialog
           title="Unfile bundle"

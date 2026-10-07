@@ -17,10 +17,10 @@ export function FolderNameDialog({ title, submitLabel, initialName = '', onSubmi
   const run = useMutation({ mutationFn: onSubmit, onSuccess: onClose });
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    run.mutate(name);
+    if (!run.isPending) run.mutate(name);
   };
   return (
-    <Dialog title={title} onClose={onClose}>
+    <Dialog title={title} onClose={onClose} locked={run.isPending}>
       <form onSubmit={submit}>
         <label className="field">
           <span>Folder name</span>
@@ -28,7 +28,7 @@ export function FolderNameDialog({ title, submitLabel, initialName = '', onSubmi
         </label>
         {run.error && <p role="alert" className="message message--error">{run.error.message}</p>}
         <div className="dialog__actions">
-          <button type="button" className="button button--light" onClick={onClose}>Cancel</button>
+          <button type="button" className="button button--light" disabled={run.isPending} onClick={onClose}>Cancel</button>
           <button type="submit" className="button" disabled={run.isPending}>{run.isPending ? 'Saving…' : submitLabel}</button>
         </div>
       </form>

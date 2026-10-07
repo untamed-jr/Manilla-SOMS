@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatCents, formatDate } from './format.ts';
+import { formatCents, formatDate, parseDollars } from './format.ts';
 
 describe('formatCents', () => {
   it.each([
@@ -32,5 +32,48 @@ describe('formatDate', () => {
 
   it('leaves anything that is not a calendar date as it came', () => {
     expect(formatDate('soon')).toBe('soon');
+  });
+});
+
+describe('parseDollars', () => {
+  it.each([
+    ['4210', 421000],
+    ['4,210.00', 421000],
+    ['$4,210.50', 421050],
+    ['  $ 4,210.5 ', 421050],
+    ['0', 0],
+    ['0.00', 0],
+    ['$0', 0],
+    ['0.05', 5],
+    ['1234567.89', 123456789],
+    ['21,474,836.47', 2147483647],
+    ['00000000001', 100],
+    ['007.50', 750],
+    ['00', 0],
+  ])('reads %s as %i cents', (text, cents) => {
+    expect(parseDollars(text)).toEqual({ ok: true, cents });
+  });
+
+  it('treats an empty box as no amount', () => {
+    expect(parseDollars('')).toEqual({ ok: true, cents: null });
+    expect(parseDollars('   ')).toEqual({ ok: true, cents: null });
+  });
+
+  it.each([
+    ['1.234', /two digits after the point/],
+    ['-5', /below zero/],
+    ['-$5.00', /below zero/],
+    ['abc', /in dollars/],
+    ['12a', /in dollars/],
+    ['1.2.3', /in dollars/],
+    ['4210.', /in dollars/],
+    ['.50', /in dollars/],
+    ['1,23,456', /in dollars/],
+    ['21,474,836.48', /too large/],
+    ['99999999999999999999', /too large/],
+  ])('refuses %s in plain English', (text, message) => {
+    const result = parseDollars(text);
+    expect(result.ok).toBe(false);
+    if (!result.ok) expect(result.message).toMatch(message);
   });
 });

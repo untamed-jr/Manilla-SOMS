@@ -1,5 +1,6 @@
 import { http, HttpResponse } from 'msw';
 import type { BundleDto, DocumentDto, FolderDetail, FolderItem, FolderListItem, Role, SessionUser, YearSummary } from '@manila/shared';
+import type { billsModel } from './bills.ts';
 import { errorBody } from './errors.ts';
 
 /**
@@ -94,6 +95,8 @@ export function cabinetHandlers(opts: {
   getUser: () => SessionUser | null;
   /** Holds every upload reply until released. */
   holdUpload?: Promise<void>;
+  /** Open bills, receipts and bundles: invoice and receipt uploads and the Trash for an open bill go here. */
+  bills: ReturnType<typeof billsModel>;
 }) {
   const sent: CabinetSent = { created: [], patched: [], deleted: [], uploads: [], documentsPatched: [], trashed: [], unfiled: [], listRequests: [] };
   // The caller's own objects, so a test can change the cabinet behind the screen's back (as another person would).
@@ -214,6 +217,8 @@ export function cabinetHandlers(opts: {
       if (!/\.(pdf|jpe?g|png|heic)$/i.test(name)) {
         return errorBody('UNSUPPORTED_FILE', 'Only PDF, JPG, PNG and HEIC files can be stored.', 400);
       }
+      if (file.size > 50 * 1024 * 1024) return errorBody('FILE_TOO_LARGE', 'That file is too large (limit 50 MB).', 413);
+      if (meta.kind !== 'misc') return opts.bills.upload(meta, name);
       const f = find(meta.folderId);
       if (!f) return NOT_FOUND();
       if (isClosed(f.year)) return closed(f.year);
@@ -238,6 +243,7 @@ export function cabinetHandlers(opts: {
       if (!mayFile()) return FORBIDDEN();
       const f = folderOfDocument(String(params.id));
       sent.trashed.push(String(params.id));
+      if (!f && opts.bills.trash(String(params.id))) return new HttpResponse(null, { status: 204 });
       if (!f) return errorBody('NOT_FOUND', 'That document does not exist.', 404);
       if (isClosed(f.year)) return closed(f.year);
       f.items = f.items!.filter((i) => !(i.kind === 'document' && i.document.id === params.id));
@@ -250,7 +256,9 @@ export function cabinetHandlers(opts: {
       const f = folders.find((o) => o.items!.some((i) => i.kind === 'bundle' && i.bundle.id === params.id));
       if (!f) return errorBody('NOT_FOUND', 'That bundle does not exist.', 404);
       if (isClosed(f.year)) return closed(f.year);
-      f.items = f.items!.filter((i) => !(i.kind === 'bundle' && i.bundle.id === params.id));
+      const gone = f.items!.find((i) => i.kind === 'bundle' && i.bundle.id === params.id);
+      f.items = f.items!.filter((i) => i !== gone);
+      if (gone?.kind === 'bundle') opts.bills.unfiled(gone.bundle);
       return new HttpResponse(null, { status: 204 });
     }),
   ];

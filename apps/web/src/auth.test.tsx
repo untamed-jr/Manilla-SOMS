@@ -45,9 +45,9 @@ describe('RequireRole', () => {
   });
 
   it('leaves Open Bills to the server for a viewer', async () => {
-    useFakeApi({ user: makeUser('viewer') });
+    useFakeApi({ user: makeUser('viewer'), openBills: 'forbidden' });
     renderApp('/open-bills');
-    expect(await screen.findByText('Coming in the next step')).toBeInTheDocument();
+    expect(await screen.findByRole('alert')).toHaveTextContent('You do not have permission to do that.');
   });
 
   it('lets a viewer open a drawer and a folder', async () => {

@@ -75,3 +75,16 @@ describe('Dialog', () => {
     expect(screen.getByRole('button', { name: 'Last' })).toHaveFocus();
   });
 });
+
+describe('Dialog locked', () => {
+  it('ignores Escape while locked and closes on Escape once unlocked', async () => {
+    const user = userEvent.setup();
+    let closed = 0;
+    const { rerender } = render(<Dialog title="Busy" locked onClose={() => closed++}><button type="button">Go</button></Dialog>);
+    await user.keyboard('{Escape}');
+    expect(closed).toBe(0);
+    rerender(<Dialog title="Busy" onClose={() => closed++}><button type="button">Go</button></Dialog>);
+    await user.keyboard('{Escape}');
+    expect(closed).toBe(1);
+  });
+});

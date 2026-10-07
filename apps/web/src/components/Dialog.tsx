@@ -9,17 +9,21 @@ type Props = {
   children: ReactNode;
   /** What gets focus on opening. Defaults to the first control inside. */
   initialFocus?: RefObject<HTMLElement | null>;
+  /** True while a request is running: Escape does not close the dialog, so no work is left running behind it. */
+  locked?: boolean;
 };
 
 /**
  * A modal dialog. Focus moves into it, Tab stays inside it, Escape closes it, and focus goes back to the control
  * that was focused when it opened (or to the main area if that control is gone).
  */
-export function Dialog({ title, onClose, children, initialFocus }: Props) {
+export function Dialog({ title, onClose, children, initialFocus, locked = false }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const titleId = useId();
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
+  const lockedRef = useRef(locked);
+  lockedRef.current = locked;
 
   useEffect(() => {
     const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -45,7 +49,7 @@ export function Dialog({ title, onClose, children, initialFocus }: Props) {
   function onKeyDown(e: KeyboardEvent<HTMLDivElement>) {
     if (e.key === 'Escape') {
       e.stopPropagation();
-      onCloseRef.current();
+      if (!lockedRef.current) onCloseRef.current();
       return;
     }
     if (e.key !== 'Tab') return;

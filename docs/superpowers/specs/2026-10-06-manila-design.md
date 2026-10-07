@@ -61,6 +61,7 @@ The design must also suit other small businesses that still file paper invoices,
 | Tag or untag a document Permanent | Yes | Yes | No |
 | Close or reopen a year | Yes | No | No |
 | Archive a year, or reopen an archive | Yes | No | No |
+| Card wallet: view, reveal, add, edit, remove | Yes | Yes | No |
 | Users, settings, audit trail | Yes | No | No |
 
 - Every person has their own login. Passwords are never shared.
@@ -243,6 +244,35 @@ Forward to any address, move to any mail folder, and delete. Replies and new mes
 - Filing from the tray has two steps: (A) save the document in Manila, then (B) move the email. Step A always completes first.
 - If step B fails, Manila remembers the move and retries until it succeeds. Meanwhile the email is marked "Already filed, waiting to move" and cannot be filed a second time.
 
+## 6a. Card wallet
+
+The company issues a virtual card number for each vendor through its Capital One portal. Each number works only at that vendor. Today the list is kept in Excel. The Card wallet replaces that spreadsheet.
+
+The wallet is an optional feature, switched off by default and switched on for Sherman Oaks Medical Supplies. It is kept optional because storing card numbers brings card-industry security obligations for anyone who later hosts Manila for other businesses.
+
+### What it holds
+
+For each vendor: the card number, expiry date, 3-digit security code, and an optional note. A vendor can have more than one card, for example when a card is replaced.
+
+### How it is used
+
+- A **Card wallet** button sits on the home screen beside Open Bills. Only the Admin and Filers see it.
+- The wallet lists vendors A to Z with each card masked, showing only the last four digits (`•••• •••• •••• 4821`).
+- A search box on this page finds a card by **vendor name**. Cards never appear in the top search, in Open Bills, or in folders.
+- **Reveal** asks for the user's password again, then shows the number, expiry and code for that one card.
+- Each of the three values has its own **Copy** button.
+- A revealed card hides itself after 30 seconds, and the wallet locks after 5 minutes without activity.
+- Cards close to their expiry date are flagged.
+- Admins and Filers can add, edit and remove cards.
+- The existing Excel list is imported once at setup.
+
+### How it is protected
+
+- Card details are encrypted separately from everything else, with a key that is not stored in the database. Backups contain only the encrypted form.
+- Card details are never included in search, archives, downloads, or the audit trail's contents.
+- The audit trail records every wallet opening, reveal, copy, addition, edit and removal, with who and when, but never the card values themselves.
+- Viewers have no access and no indication the wallet exists.
+
 ## 7. Automatic reading
 
 - Reads vendor, invoice number, invoice date, PO number and total from invoices, and vendor, payment date, amount and invoice numbers from receipts.
@@ -338,6 +368,7 @@ Rules live in the server program, not in the screens, so they cannot be bypassed
 - An email is moved only after its document is saved.
 - An email already filed cannot be filed again.
 - Viewers cannot change anything, and cannot see Open Bills unless the setting is on.
+- Card details are returned only after the password is re-entered, only to Admins and Filers, and every reveal is logged.
 
 ## 12. Versions
 

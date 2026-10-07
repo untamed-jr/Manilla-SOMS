@@ -18,6 +18,18 @@ The owner has basic AI knowledge and almost no coding knowledge.
 - Never ask them to read code, run a terminal command, or resolve a git problem without step-by-step instructions.
 - Ask before any decision that changes what the product does. Technical choices inside the plan are yours.
 
+## Models and effort: always tell the owner
+
+The owner wants to avoid wasting usage and does not know when a model change is needed. The recommended model and effort for each kind of work are in `docs/HANDOFF.md` under "Models and effort".
+
+- At the start of every session, say which model and effort the session is running on and whether that matches the recommendation for the work ahead.
+- Whenever a different model or effort is called for, say plainly which of these applies:
+  - **"This switches automatically. You don't need to do anything."** Use this when you assign the model to a subagent yourself.
+  - **"You need to switch manually."** Then give the exact steps: what to select or type, and whether to do it in this session or start a new one.
+- Say it before the work that needs the change begins, not afterwards.
+- When the work that needed the stronger model is finished, tell the owner to switch back, with the same exact steps.
+- If you cannot tell which model you are running on, say so and ask the owner what the model selector shows.
+
 ## How to work
 
 - Test first. Write the failing test, watch it fail, write the code, watch it pass.

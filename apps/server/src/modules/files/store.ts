@@ -82,3 +82,32 @@ export function openFile(dataDir: string, sha256: string): ReadStream {
   if (!existsSync(path)) throw new AppError('NOT_FOUND', 'That file could not be found.');
   return createReadStream(path);
 }
+
+/**
+ * Removes one stored file, for good. Only the caller knows no document still uses it (see the Trash module).
+ * Only a 64-character lowercase hex fingerprint is accepted, so nothing outside the files folder can be reached.
+ * Returns true if a file was removed, false if it was already gone.
+ */
+export async function deleteFile(dataDir: string, sha256: string): Promise<boolean> {
+  if (!SHA256.test(sha256)) throw new AppError('NOT_FOUND', 'That file could not be found.');
+  const { path } = pathFor(dataDir, sha256);
+  try {
+    await unlink(path);
+    return true;
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException).code;
+    if (code === 'ENOENT') return false;
+    // Stored originals are read-only. On Windows that stops a delete, so make it writable and try once more.
+    if (code === 'EPERM' || code === 'EACCES') {
+      try {
+        await chmod(path, 0o666);
+        await unlink(path);
+        return true;
+      } catch (retry) {
+        if ((retry as NodeJS.ErrnoException).code === 'ENOENT') return false;
+        throw retry;
+      }
+    }
+    throw err;
+  }
+}

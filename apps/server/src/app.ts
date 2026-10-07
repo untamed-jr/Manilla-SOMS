@@ -11,6 +11,7 @@ import { registerDocuments } from './modules/documents/routes.ts';
 import { registerFolders } from './modules/folders/routes.ts';
 import { registerOpenBills } from './modules/open-bills/routes.ts';
 import { registerSettings } from './modules/settings/routes.ts';
+import { registerTrash } from './modules/trash/routes.ts';
 import { registerUsers } from './modules/users/routes.ts';
 
 export type { Db };
@@ -30,6 +31,7 @@ export async function buildApp(opts: { db: Db; dataDir: string }): Promise<Fasti
   registerOpenBills(app, opts.db);
   registerBundles(app, opts.db, opts.dataDir);
   registerSettings(app, opts.db);
+  registerTrash(app, opts.db, opts.dataDir);
   app.get('/api/health', async () => ({ ok: true, version: displayVersion(rootPackage.version) }));
   return app;
 }

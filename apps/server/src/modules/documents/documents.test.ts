@@ -462,12 +462,13 @@ describe('downloading documents', () => {
 });
 
 describe('deleting documents', () => {
-  it('is not built yet (501) and still refuses viewers', async () => {
+  it('moves the document to the Trash (204) and still refuses viewers', async () => {
     const d = (await upload(inv())).json().document;
     const viewer = await t.as('viewer');
     expect((await viewer.inject({ method: 'DELETE', url: `/api/documents/${d.id}` })).statusCode).toBe(403);
-    expect((await filer.inject({ method: 'DELETE', url: `/api/documents/${d.id}` })).statusCode).toBe(501);
-    expect(await allDocs()).toHaveLength(1);
+    expect((await allDocs())[0]!.location).toBe('open_bills');
+    expect((await filer.inject({ method: 'DELETE', url: `/api/documents/${d.id}` })).statusCode).toBe(204);
+    expect((await allDocs())[0]!.location).toBe('trash');
   });
 });
 

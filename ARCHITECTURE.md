@@ -50,7 +50,7 @@ Plan 1's File Structure lists every file in the first sixteen tasks.
 5. A failed rule throws `AppError` with a code from `packages/shared/src/errors.ts`. The route turns it into the matching HTTP status and a body of `{ error: { code, message, details } }`.
 6. The screen shows the server's message in plain English.
 
-Files are saved through the file store (`putFile`) before the transaction that records them. Combined PDFs are built on request from the originals and never stored.
+Files are validated and saved with `putFile` first, so a bad file is refused early. Inside the transaction, `storeOriginal` then locks that content and saves it again, so a concurrent permanent delete from the Trash can never remove a file a new row depends on. Anything that stores a file and then adds a row must use `storeOriginal`. Combined PDFs are built on request from the originals and never stored.
 
 ## Dependencies between modules
 

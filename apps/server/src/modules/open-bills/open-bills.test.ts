@@ -211,7 +211,7 @@ describe('settings', () => {
   it('gives an admin every known setting with defaults applied', async () => {
     const res = await get(admin);
     expect(res.statusCode).toBe(200);
-    expect(res.json().settings).toEqual({ viewers_see_open_bills: false, session_idle_minutes: 30 });
+    expect(res.json().settings).toEqual({ viewers_see_open_bills: false, session_idle_minutes: 30, trash_prompt_last_answered: null });
   });
 
   it('keeps settings away from filers and viewers, and from signed-out callers', async () => {

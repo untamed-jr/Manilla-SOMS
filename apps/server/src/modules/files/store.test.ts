@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { sniffMime } from './sniff.ts';
-import { MAX_UPLOAD_BYTES, openFile, putFile } from './store.ts';
+import { MAX_UPLOAD_BYTES, deleteFile, openFile, putFile } from './store.ts';
 
 const fault = vi.hoisted(() => ({ failWrites: false }));
 
@@ -241,5 +241,44 @@ describe('openFile', () => {
       `${'a'.repeat(63)}\0`,
     ];
     for (const s of bad) expect(() => openFile(dir, s)).toThrowError(expect.objectContaining({ code: 'NOT_FOUND' }));
+  });
+});
+
+describe('deleteFile', () => {
+  it('removes a stored (read-only) original and reports that it did', async () => {
+    const stored = await putFile(dir, await fixture('one-page.pdf'));
+    expect(existsSync(join(dir, 'files', stored.sha256.slice(0, 2), stored.sha256.slice(2, 4), stored.sha256))).toBe(true);
+    expect(await deleteFile(dir, stored.sha256)).toBe(true);
+    expect(await allFiles(join(dir, 'files'))).toEqual([]);
+    expect(() => openFile(dir, stored.sha256)).toThrowError(expect.objectContaining({ code: 'NOT_FOUND' }));
+  });
+
+  it('leaves other stored files alone', async () => {
+    const a = await putFile(dir, await fixture('one-page.pdf'));
+    const other = Buffer.concat([await fixture('one-page.pdf'), Buffer.from('\n% different')]);
+    const b = await putFile(dir, other);
+    await deleteFile(dir, a.sha256);
+    expect(await readAll(openFile(dir, b.sha256))).toEqual(other);
+  });
+
+  it('is fine when the file is already gone', async () => {
+    expect(await deleteFile(dir, 'a'.repeat(64))).toBe(false);
+    const stored = await putFile(dir, await fixture('one-page.pdf'));
+    await deleteFile(dir, stored.sha256);
+    expect(await deleteFile(dir, stored.sha256)).toBe(false);
+  });
+
+  it('rejects anything that is not 64 lowercase hex characters, and touches nothing', async () => {
+    const stored = await putFile(dir, await fixture('one-page.pdf'));
+    const before = await allFiles(dir);
+    const bad = ['../../etc/passwd', '..', '.', '', 'a'.repeat(63), 'a'.repeat(65), 'A'.repeat(64), `${'a'.repeat(63)}/`, `../${'a'.repeat(61)}`, `${'a'.repeat(63)}\0`, `files/${stored.sha256}`];
+    for (const s of bad) await expect(deleteFile(dir, s)).rejects.toMatchObject({ code: 'NOT_FOUND' });
+    expect(await allFiles(dir)).toEqual(before);
+  });
+
+  it('removes only the file, never the folders around it', async () => {
+    const stored = await putFile(dir, await fixture('one-page.pdf'));
+    await deleteFile(dir, stored.sha256);
+    expect(existsSync(join(dir, 'files', stored.sha256.slice(0, 2), stored.sha256.slice(2, 4)))).toBe(true);
   });
 });

@@ -61,7 +61,7 @@ async function filedYear(tx: Tx, ctx: Ctx, row: DocRow): Promise<number | null> 
   return folder?.year ?? null;
 }
 
-async function loadDto(db: Db | Tx, ctx: Ctx, id: string): Promise<DocumentDto> {
+export async function loadDto(db: Db | Tx, ctx: Ctx, id: string): Promise<DocumentDto> {
   const [r] = await db
     .select({ d: documents, vendorName: vendors.name })
     .from(documents)
@@ -94,12 +94,12 @@ export function toDto(d: DocRow, vendorName: string | null): DocumentDto {
 }
 
 /** What the audit trail keeps about a document: its details, never the file itself. */
-function auditView(d: DocumentDto) {
+export function auditView(d: DocumentDto) {
   const { id: _id, ...rest } = d;
   return rest;
 }
 
-function describe(d: DocumentDto): string {
+export function describe(d: DocumentDto): string {
   const what = d.type === 'invoice' ? `invoice ${d.invoiceNumber}` : d.type === 'receipt' ? 'a receipt' : `the document ${d.originalName}`;
   return d.vendorName ? `${what} from ${d.vendorName}` : what;
 }
@@ -136,7 +136,9 @@ async function checkDuplicate(tx: Tx, ctx: Ctx, vendorId: string, key: string, e
 
 /**
  * Records a stored file as a document and writes the audit entry, in the caller's transaction.
- * The file must already be saved with putFile; if this transaction fails the stored file stays (harmless) but no row exists.
+ * The file must already be saved with putFile while holding lockContent for its fingerprint in this same transaction
+ * (see files/lock.ts), so a permanent delete from the Trash cannot remove it before this row exists.
+ * If this transaction fails the stored file stays (harmless) but no row exists.
  */
 export async function createDocument(
   tx: Tx,

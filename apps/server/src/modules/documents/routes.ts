@@ -5,6 +5,8 @@ import { patchDocumentInput, uploadMeta } from '@manila/shared';
 import type { Db } from '../../db/client.ts';
 import { AppError } from '../../lib/errors.ts';
 import { MAX_UPLOAD_BYTES, openFile, putFile } from '../files/store.ts';
+import { storeOriginal } from '../files/store-original.ts';
+import { moveToTrash } from '../trash/service.ts';
 import { createDocument, getDocumentFile, updateDocument } from './service.ts';
 
 const idParams = z.object({ id: z.uuid() });
@@ -46,10 +48,14 @@ export async function registerDocuments(app: FastifyInstance, db: Db, dataDir: s
     }
     const meta = uploadMeta.parse(raw);
 
-    // The file is saved first. If the transaction below fails the stored copy stays, which is harmless
-    // (it is named by its fingerprint), but no document row is made.
-    const stored = await putFile(dataDir, file.buffer);
-    const document = await db.transaction((tx) => createDocument(tx, ctx, stored, file.name, meta));
+    // The file is saved first, so a bad file is refused before anything else happens. If the transaction below
+    // fails the stored copy stays, which is harmless (it is named by its fingerprint), but no document row is made.
+    await putFile(dataDir, file.buffer); // early refusal of a bad file; storeOriginal below saves it for real
+    const document = await db.transaction(async (tx) => {
+      // Locks the content, then saves the file again, so a permanent delete in the Trash cannot remove it from under this row.
+      const stored = await storeOriginal(tx, dataDir, file.buffer);
+      return createDocument(tx, ctx, stored, file.name, meta);
+    });
     return { document };
   });
 
@@ -74,11 +80,9 @@ export async function registerDocuments(app: FastifyInstance, db: Db, dataDir: s
   });
 
   app.delete('/api/documents/:id', async (req, reply) => {
-    app.requireRole(req, 'admin', 'filer');
-    idParams.parse(req.params);
-    // The Trash arrives in Task 12.
-    return reply
-      .status(501)
-      .send({ error: { code: 'NOT_IMPLEMENTED', message: 'Moving a document to the Trash is not available yet.', details: null } });
+    const ctx = app.requireRole(req, 'admin', 'filer');
+    const { id } = idParams.parse(req.params);
+    await db.transaction((tx) => moveToTrash(tx, ctx, id));
+    return reply.status(204).send();
   });
 }

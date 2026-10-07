@@ -1,5 +1,6 @@
 import { and, eq } from 'drizzle-orm';
 import { z } from 'zod';
+import { calendarDate } from '@manila/shared';
 import type { Db, Tx } from '../../db/client.ts';
 import { settings } from '../../db/schema.ts';
 import type { Ctx } from '../../lib/context.ts';
@@ -10,6 +11,11 @@ import { recordAudit } from '../audit/service.ts';
 const KNOWN = {
   viewers_see_open_bills: { schema: z.boolean(), fallback: false },
   session_idle_minutes: { schema: z.number().int().min(1).max(1440), fallback: 30 },
+  /** The day (YYYY-MM-DD) the admin last answered the "clear the Trash?" question; null until then. */
+  trash_prompt_last_answered: {
+    schema: calendarDate.nullable(),
+    fallback: null,
+  },
 } as const;
 
 export type SettingKey = keyof typeof KNOWN;

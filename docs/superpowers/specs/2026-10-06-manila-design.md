@@ -38,6 +38,7 @@ The design must also suit other small businesses that still file paper invoices,
 ### After 1.0.0
 
 - QuickBooks Desktop link (posting bills without retyping)
+- A 3D view of the cabinet, with a Simple / 3D switch per user
 - Multi-company accounts, an installer, and subscription billing
 
 ### Not planned
@@ -55,8 +56,11 @@ The design must also suit other small businesses that still file paper invoices,
 | Upload documents | Yes | Yes | No |
 | Create, rename, archive folders | Yes | Yes | No |
 | Permanently delete empty folders | Yes | No | No |
-| Empty the Trash | Yes | No | No |
+| Restore from the Trash | Yes | Yes | No |
+| Permanently delete from the Trash, or empty it | Yes | No | No |
+| Tag or untag a document Permanent | Yes | Yes | No |
 | Close or reopen a year | Yes | No | No |
+| Archive a year, or reopen an archive | Yes | No | No |
 | Users, settings, audit trail | Yes | No | No |
 
 - Every person has their own login. Passwords are never shared.
@@ -73,6 +77,7 @@ One folder holding every invoice that is waiting to be paid.
 - Not tied to a year. An invoice unpaid on December 31 simply stays there.
 - Each invoice shows vendor, invoice number, invoice date, PO number and total.
 - If an invoice number already exists for the same vendor, Manila warns about a possible duplicate and lets the Filer continue or cancel.
+- There are usually 40 or more open bills, so the folder has its own search box (vendor, invoice number, PO number or amount) and a row of vendor buttons, each showing that vendor's count. A line shows how many are displayed, for example "Showing 7 of 46 open bills."
 
 ### 4.2 The Cabinet
 
@@ -95,6 +100,28 @@ One folder holding every invoice that is waiting to be paid.
   2. Copies every non-archived folder, empty, into the next year, skipping any that already exist there.
 - A closed year can be reopened by the Admin to correct a mistake. Closing and reopening are recorded in the audit trail.
 
+### 4.5 Retention and archives
+
+The company keeps the current year plus the seven before it, on its CPA's advice. The period is an Admin setting, 7 years by default.
+
+- A year is never removed automatically.
+- When a year is more than seven years old (2027 in January 2035), the Admin sees a notice and can **Archive** it.
+- Archiving compresses the whole year, every file plus an index, into one archive file that stays on the server and is included in backups. The year's drawer leaves the cabinet.
+- Nothing is destroyed. The Admin can reopen an archived year.
+- Archived documents remain findable through the top search, marked "Archived." Opening one takes a few seconds longer.
+- Permanent documents stay in the live cabinet and are not archived.
+- Records from 2026 and earlier stay on paper and are not entered into Manila.
+
+### 4.6 How the cabinet looks (Simple view)
+
+Version 1.0.0 has one look, the Simple view. A 3D view may follow later.
+
+- **Home screen:** a filing cabinet with one drawer per year, newest on top, and the Open Bills folder beside it showing its count. The Open Bills folder stays in view while scrolling.
+- **Drawers build up over time:** one drawer in 2027, two in 2028, and so on. The current year and last year show as full drawers. From the third year on, a small **View older years** button under them reveals the rest.
+- **Clicking a drawer** opens it to that year's folders, A to Z, with tabs. Hovering lifts a folder.
+- **Finding a folder:** a search box narrows the folders as you type, and an A to Z strip shows only the folders starting with a chosen letter.
+- **Clicking a folder** opens it to its documents, newest first. Clicking a bundle shows the receipt on top and its invoices underneath.
+
 ## 5. Documents and bundles
 
 ### 5.1 Documents
@@ -108,7 +135,7 @@ One folder holding every invoice that is waiting to be paid.
 
 For documents that should not roll over by year, such as W-9s and contracts.
 
-- An Admin or Filer can mark any misc document **Permanent**.
+- An Admin or Filer can mark any misc document **Permanent**, or remove the tag. Viewers cannot.
 - The file is stored once. It appears in that folder in the year it was added and in every later year, without being copied.
 - It shows a visible **Permanent** tag everywhere it appears, for all roles including Viewers.
 - Close the year carries it forward automatically; the new year's copy of the folder shows it straight away.
@@ -132,7 +159,7 @@ A bundle is a record that lists one or more receipts and the invoices they paid.
   - **While bundling:** "You've selected two receipts for this bundle. Did you mean to include both?"
   - **After bundling:** "This bundle already has a receipt. Did you mean to include two?"
 - After a second receipt is confirmed, the invoice selection opens again so more invoices can be added, with suggestions based on that receipt.
-- A receipt can belong to only one bundle.
+- A receipt can belong to only one bundle. Attaching it to a second bundle is blocked, with a message naming the bundle that already has it.
 - A wrongly attached receipt can be replaced by a Filer. The swap is recorded.
 
 ### 5.4 Invoice suggestions
@@ -152,7 +179,10 @@ For invoices with nothing to pay, such as $0.00 invoices and credit memos kept f
 ### 5.6 Fixing mistakes
 
 - A bundle can be unfiled. Its invoices return to Open Bills and its receipt becomes unattached.
-- A document added by mistake goes to the Trash. Only the Admin can empty the Trash.
+- A document added by mistake goes to Manila's Trash, which works like a recycle bin and is separate from the mailbox's trash.
+  - Each item can be **restored** to where it came from (Admin or Filer) or **permanently deleted** on its own (Admin).
+  - The Admin can also empty the whole Trash.
+  - Nothing is cleared automatically. Every 90 days, if the Trash is not empty, the Admin is asked whether to clear it.
 - Vendor, invoice number, dates, PO and total can be corrected at any time in an open year.
 
 ## 6. Inbox tray
@@ -224,9 +254,19 @@ Forward to any address, move to any mail folder, and delete. Replies and new mes
 
 ## 8. Search
 
-- Search by vendor, invoice number, PO number, amount, date range or document type.
-- Covers the Cabinet across all years, plus Open Bills for users allowed to see it.
-- Viewers get the same search, limited to what they may see.
+There are three searches, each scoped to where the user is.
+
+| Search | Where | Finds |
+|---|---|---|
+| Search everything | Top of every screen | Invoice number, PO number or dollar amount, across Open Bills, the Cabinet in every year, and the archives |
+| Find a vendor folder | Inside an open drawer | Vendor folders in that year, by name or by letter |
+| Find an open bill | Inside Open Bills | Vendor, invoice number, PO number or amount |
+
+- The top search does not match on vendor names. Vendors are found inside a drawer or inside Open Bills.
+- Amounts match with or without the dollar sign and commas.
+- Results show where each document is (Open Bills, a year, or Archived) and open it in place.
+- Viewers get results only from what they may see.
+- Emails in the Inbox tray are not included until their document is filed. The tray has its own search.
 
 ## 9. Audit trail
 
@@ -291,6 +331,7 @@ Rules live in the server program, not in the screens, so they cannot be bypassed
 
 - A folder with any contents cannot be permanently deleted.
 - A closed year cannot be changed until the Admin reopens it.
+- A year is archived only by the Admin and only after the retention period has passed.
 - All invoices in a bundle share one vendor.
 - A receipt belongs to at most one bundle.
 - A second receipt requires explicit confirmation.
@@ -356,5 +397,4 @@ If time runs short, the first thing reduced is automatic reading of scanned or u
 
 These do not block the build.
 
-1. **Trash:** kept until the Admin empties it, or emptied automatically after a set number of days.
-2. **Name:** "Manila" is a working name only. Its domains are taken and the name is in use by other software, so a final name is still to be chosen.
+1. **Name:** "Manila" is a working name only. Its domains are taken and the name is in use by other software, so a final name is still to be chosen.

@@ -7,6 +7,11 @@ import { PGlite } from '@electric-sql/pglite';
 import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
 import { buildApp } from '../app.ts';
+import type { InjectOptions, LightMyRequestResponse } from 'fastify';
+import type { Role } from '@manila/shared';
+import type { Ctx } from '../lib/context.ts';
+import { SESSION_COOKIE } from '../modules/auth/routes.ts';
+import { hashPassword } from '../modules/auth/service.ts';
 import type { Db } from '../db/client.ts';
 import * as schema from '../db/schema.ts';
 
@@ -35,15 +40,36 @@ export async function createTestApp(): Promise<{
   app: FastifyInstance;
   db: Db;
   dataDir: string;
+  /** Makes a user with this role, signs them in, and returns an injector that sends their session cookie. */
+  as(role: Role): Promise<{ inject(opts: InjectOptions): Promise<LightMyRequestResponse>; ctx: Ctx }>;
   close(): Promise<void>;
 }> {
   const dataDir = await mkdtemp(join(tmpdir(), 'manila-test-'));
   const db = await createTestDb();
   const app = await buildApp({ db, dataDir });
+  let userCount = 0;
   return {
     app,
     db,
     dataDir,
+    async as(role) {
+      const username = `${role}-${++userCount}`;
+      const password = 'test-password-123';
+      const displayName = `Test ${role} ${userCount}`;
+      const [user] = await db
+        .insert(schema.users)
+        .values({ organizationId: TEST_ORG_ID, username, displayName, passwordHash: await hashPassword(password), role })
+        .returning();
+      const res = await app.inject({ method: 'POST', url: '/api/auth/login', payload: { username, password } });
+      const cookie = res.cookies.find((c) => c.name === SESSION_COOKIE);
+      if (res.statusCode !== 200 || !cookie) throw new Error('Test sign-in failed');
+      return {
+        ctx: { orgId: TEST_ORG_ID, user: { id: user!.id, name: displayName, role } },
+        // Always sends this user's session cookie, replacing any cookie header the caller passes.
+        inject: (opts) =>
+          app.inject({ ...opts, headers: { ...opts.headers, cookie: `${SESSION_COOKIE}=${cookie.value}` } }),
+      };
+    },
     async close() {
       await app.close();
       await closeTestDb(db);

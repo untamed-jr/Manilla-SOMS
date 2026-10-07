@@ -1,9 +1,11 @@
 import { readFileSync } from 'node:fs';
+import cookie from '@fastify/cookie';
 import Fastify, { type FastifyInstance } from 'fastify';
 import { displayVersion } from '@manila/shared';
 
 import type { Db } from './db/client.ts';
 import { registerErrorHandler } from './lib/errors.ts';
+import { registerAuth } from './modules/auth/routes.ts';
 
 export type { Db };
 
@@ -12,9 +14,10 @@ const rootPackage = JSON.parse(
 ) as { version: string };
 
 export async function buildApp(opts: { db: Db; dataDir: string }): Promise<FastifyInstance> {
-  void opts;
   const app = Fastify();
   registerErrorHandler(app);
+  await app.register(cookie);
+  registerAuth(app, opts.db);
   app.get('/api/health', async () => ({ ok: true, version: displayVersion(rootPackage.version) }));
   return app;
 }

@@ -688,3 +688,5 @@ Notes picked up while building. Each belongs to the task named.
 - **Real PostgreSQL pass:** also run the content-lock race (an upload against a permanent delete).
 - **Owner checklist (Trash):** restoring an item can put it back inside an archived folder (hidden); a Permanent document in a closed year cannot be moved to the Trash; until the 90-day question has ever been answered, the admin is asked as soon as the Trash has an item.
 - **Final review note:** `removeUnusedFiles` is the one deliberate query not filtered by organization (a read-only existence check across companies, because stored files are shared by content).
+- **Later (web performance):** Home reads the whole Open Bills list just to show its count and refetches on window focus; add a light `/api/open-bills/count` when convenient. Forward TanStack Query's abort signal to `fetch`.
+- **Plan 7:** the server sends a Content-Security-Policy and `nosniff` on the web app; no HSTS because the site runs over plain HTTP on the office network and Tailscale.

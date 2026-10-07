@@ -678,3 +678,6 @@ Notes picked up while building. Each belongs to the task named.
 - **Plan 7:** set the database session time zone explicitly (items without a date sort by their created day, which uses the database time zone).
 - **Later hardening (optional):** a clear message instead of a 500 if an admin deletes an empty folder at the very moment a bundle is filed into it; move `requireFiler` into `lib/context.ts`; share the test helpers that insert vendors and documents.
 - **End of plan:** run the whole suite once with the clock set into December 2026 and January 2027, to catch any test that depends on today's date.
+- **Before the product is published or sold (licensing):** the HEIC decoder (`heic-convert`, via `libheif-js`) contains LGPL-3.0 code; check that shipping it is acceptable. `heic-convert` itself is lightly maintained. Everything runs on the server and nothing is sent anywhere.
+- **Combined PDF limits (tell the owner in plain English):** a bundle can be at most 500 pages; a photo bigger than 100 megapixels, or a HEIC photo bigger than 50 megapixels (above any phone camera), gets a placeholder page naming the file instead of the picture. The original is always kept and opens on its own.
+- **Plan 7 (Windows install):** confirm the combined PDF with a real iPhone HEIC photo on the Windows server (tests used a generated HEVC sample).

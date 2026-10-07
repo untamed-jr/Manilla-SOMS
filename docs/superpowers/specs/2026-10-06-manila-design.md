@@ -104,6 +104,17 @@ One folder holding every invoice that is waiting to be paid.
 - Sources: Inbox tray, manual upload (drag and drop or an Upload button), or phone camera.
 - **Originals are never changed.** Each file is stored once, exactly as received, with a digital fingerprint that can prove it has not been altered.
 
+### 5.1a Permanent documents
+
+For documents that should not roll over by year, such as W-9s and contracts.
+
+- An Admin or Filer can mark any misc document **Permanent**.
+- The file is stored once. It appears in that folder in the year it was added and in every later year, without being copied.
+- It shows a visible **Permanent** tag everywhere it appears, for all roles including Viewers.
+- Close the year carries it forward automatically; the new year's copy of the folder shows it straight away.
+- Removing the tag stops it appearing in later years. It stays visible in the years up to that point.
+- A folder holding a Permanent document counts as not empty, so it cannot be permanently deleted.
+
 ### 5.2 Bundles ("paper-clipped, not stapled")
 
 A bundle is a record that lists one or more receipts and the invoices they paid. The files themselves stay separate and untouched.
@@ -331,7 +342,7 @@ If time runs short, the first thing reduced is automatic reading of scanned or u
 - **Mail safety:** development and early testing use a separate test mailbox. The accounting@ mailbox is connected only for the December trial.
 - **December trial:** the accountant processes real 2026 invoices in Manila alongside the paper process.
 - **Restore test:** one full restore from backup before go-live.
-- **Go-live:** test data is cleared and the 2027 drawer is created.
+- **Go-live:** test data is cleared, the 2027 drawer is created, and every 2026 invoice still unpaid is entered into Open Bills so that Manila starts with the real open bills.
 
 ## 15. Needed from Sherman Oaks Medical Supplies
 
@@ -345,6 +356,5 @@ If time runs short, the first thing reduced is automatic reading of scanned or u
 
 These do not block the build.
 
-1. **2026 invoices still unpaid on December 31:** keep them on paper until paid, or enter them into Open Bills as the starting set.
-2. **Trash:** kept until the Admin empties it, or emptied automatically after a set number of days.
-3. **Name:** "Manila" is a working name. Trademark and domain availability have not been checked.
+1. **Trash:** kept until the Admin empties it, or emptied automatically after a set number of days.
+2. **Name:** "Manila" is a working name only. Its domains are taken and the name is in use by other software, so a final name is still to be chosen.

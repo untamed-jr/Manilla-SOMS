@@ -1,0 +1,80 @@
+# Architecture
+
+How Manila is put together and where code belongs. Behaviour is defined by the spec (`docs/superpowers/specs/2026-10-06-manila-design.md`, section 11); this document only says where things live.
+
+## Parts
+
+| Part | Job | Lives in | Built in |
+|---|---|---|---|
+| Screens | What users see, on computer and phone | `apps/web` | Plans 1, 2 |
+| Server program | Enforces every rule and permission | `apps/server` | Plan 1 on |
+| Database | Records for everything | PostgreSQL, tables in `apps/server/src/db/schema.ts` | Plan 1 on |
+| File store | Original files, written once, on the server's disk | `apps/server/src/modules/files/` | Plan 1 |
+| Reader | Extracts details from PDFs and images | `apps/server/src/modules/reader/` | Plan 3 |
+| Mail connector | Lists folders, fetches, moves, deletes, forwards mail | `apps/server/src/modules/mail/` | Plan 4 |
+| Classifier | Labels tray emails | `apps/server/src/modules/classifier/` | Plan 4 |
+| Search | Top search across Open Bills, the Cabinet and archives | `apps/server/src/modules/search/` | Plan 5 |
+| Years and archives | Close the year, archive and reopen | `apps/server/src/modules/years/` | Plan 5 |
+| Card wallet | Encrypted virtual card list (Sherman Oaks only) | `apps/server/src/modules/wallet/` | Plan 6 |
+| Backup job | Nightly copies, off-site copy | `ops/` | Plan 7 |
+
+Rules live in the server program, never in the screens. Each part can be built and tested on its own.
+
+## Monorepo layout
+
+```
+package.json, pnpm-workspace.yaml   root scripts and the version
+packages/shared/src/                code both sides use: roles, errors, schemas, sort, normalize
+apps/server/src/
+  app.ts                            buildApp({ db, dataDir })
+  main.ts                           starts the server
+  db/                               schema, client, migrations
+  lib/                              AppError, request context
+  modules/<name>/                   service.ts, routes.ts, tests beside them
+  cli/                              create-admin and other one-off commands
+  test/                             createTestApp helper, fixtures
+apps/web/src/                       api.ts, auth.tsx, pages/, components/
+e2e/                                Playwright end-to-end tests
+docs/                               PRD, TRD, flows, design, schema, checklists, spec, plans
+ops/                                backup scripts and install files (Plan 7)
+```
+
+Plan 1's File Structure lists every file in the first sixteen tasks.
+
+## How a request flows
+
+1. A screen calls the server through the typed client in `apps/web/src/api.ts`.
+2. The route in `modules/<name>/routes.ts` checks the session cookie, checks the role, and validates the body with a Zod schema from `packages/shared`.
+3. The route calls a plain function in `service.ts` as `(db, ctx, input)`. `ctx` carries the organization and the signed-in user.
+4. The service does all the work inside one database transaction: it checks the rules, changes records, and writes the audit entry with `recordAudit`. Either everything happens or nothing does.
+5. A failed rule throws `AppError` with a code from `packages/shared/src/errors.ts`. The route turns it into the matching HTTP status and a body of `{ error: { code, message, details } }`.
+6. The screen shows the server's message in plain English.
+
+Files are saved through the file store (`putFile`) before the transaction that records them. Combined PDFs are built on request from the originals and never stored.
+
+## Dependencies between modules
+
+- `files`, `audit` and `db` depend on nothing else.
+- `folders` (vendors, years, folders) uses `audit`.
+- `documents` uses `files`, `folders`, `audit`.
+- `open-bills` and `bundles` use `documents`, `folders`, `audit`.
+- `trash` uses `documents`, `folders`, `files`, `audit`.
+- Later plans reuse these functions rather than copying them. For example the Inbox tray calls `createDocument`.
+
+## Where each later plan's code goes
+
+| Plan | New code |
+|---|---|
+| 2. Phone layout, camera scan | `apps/web` (responsive styles, camera capture component, home-screen manifest); small additions to `documents` for source `scan` |
+| 3. Reader | `modules/reader/` (text extraction, OCR, field finding, vendor reading hints), a confirm screen in `apps/web`, invoice suggestions in `modules/bundles/` |
+| 4. Inbox tray | `modules/mail/`, `modules/classifier/`, `modules/inbox/` (filing from the tray, owed-move retries, rehab forward), Inbox pages in `apps/web` |
+| 5. Search, years, settings | `modules/search/`, `modules/years/` (close, archive, reopen), `modules/settings/`, search and Admin pages in `apps/web` |
+| 6. Card wallet | `modules/wallet/` and `apps/web/src/wallet/`, loaded only when the wallet is switched on; excluded from published builds |
+| 7. Server install | `ops/`: Windows service, backup job, Tailscale and install guides |
+
+## Boundaries that must hold
+
+- Only the server touches the database, the file store and the mailbox.
+- Nothing is sent to an outside service: no invoice, receipt, card detail or AI call leaves the server.
+- The card wallet imports nothing from other modules except `audit`, `auth` and the database, and nothing imports the wallet, so it can be removed from a build.
+- Every table except `organizations` has `organization_id`, and every query filters by it.

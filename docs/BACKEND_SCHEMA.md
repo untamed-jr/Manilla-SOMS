@@ -1,0 +1,55 @@
+# Backend Schema
+
+Tables and server-enforced rules. Plan 1, Task 2 defines the first set; later plans add the rest. The spec (sections 11.3 and 11.4) wins if this disagrees.
+
+Every table has `id uuid` primary key and `created_at`. Every table except `organizations` has `organization_id`, and every query filters by it. Money is integer cents; calendar dates are `date` columns exchanged as `YYYY-MM-DD` strings.
+
+## Plan 1 tables
+
+| Table | Columns | Notes |
+|---|---|---|
+| `organizations` | `name` | The company. |
+| `users` | `username`, `display_name`, `password_hash`, `role` (`admin`/`filer`/`viewer`), `active` | Username unique per organization, lower-cased. |
+| `sessions` | `user_id`, `token_hash`, `last_seen_at` | Only the SHA-256 of the token is stored. |
+| `settings` | `key`, `value` (json) | Unique per organization and key. |
+| `vendors` | `name`, `name_key` | `name_key` is the normalized name; unique per organization. |
+| `vendor_aliases` | `vendor_id`, `alias_key` | Alternate spellings; unique per organization. |
+| `years` | `year`, `status` (`open`/`closed`) | Unique per organization and year. |
+| `folders` | `year`, `title`, `vendor_id` (nullable), `archived_at` (nullable) | One folder per vendor per year. |
+| `documents` | `sha256`, `mime`, `size_bytes`, `original_name`, `type` (`invoice`/`receipt`/`misc`), `vendor_id`, `invoice_number`, `invoice_number_key`, `doc_date`, `po_number`, `total_cents`, `source` (`upload`/`email`/`scan`), `location` (`open_bills`/`unattached`/`bundle`/`folder`/`trash`), `folder_id`, `bundle_id`, `no_payment`, `permanent`, `trashed_from` (json), `created_by` | `doc_date` is the invoice date for invoices and the payment date for receipts. |
+| `bundles` | `vendor_id`, `folder_id`, `created_by` | A list of documents, never a merged file. |
+| `audit_entries` | `at`, `user_id`, `user_name`, `action`, `entity_type`, `entity_id`, `summary`, `before`, `after` | A database trigger refuses updates and deletes. |
+
+## Tables later plans add
+
+| Plan | Table | Holds |
+|---|---|---|
+| 3 | `vendor_reading_hints` | Where each vendor prints each detail, learned from corrections |
+| 4 | `mail_items` | Which email a document came from, its category, and any move still owed (so an email cannot be filed twice) |
+| 4 | `sender_hints` | Label corrections remembered per sender |
+| 5 | `archives` | One row per archived year: archive file, index, when archived |
+| 6 | `wallet_cards` | Vendor, card number, expiry, security code (encrypted separately with a key outside the database), note, last four digits; vendors may have several cards |
+
+Plan 5 also uses `settings` for forwarding address, auto-move, Viewer access to Open Bills, sign-out time and retention years. Plan 6's table exists only when the wallet is enabled.
+
+## Rules the server enforces
+
+From spec section 11.4, with the Plan 1 error code where one exists:
+
+| Rule | Code |
+|---|---|
+| A folder with any contents cannot be permanently deleted. This includes Trash items that came from it and Permanent documents. | `FOLDER_NOT_EMPTY` |
+| A closed year cannot be changed until the Admin reopens it. | `YEAR_CLOSED` |
+| A year is archived only by the Admin and only after the retention period. | Plan 5 |
+| All invoices in a bundle share one vendor, and the receipts match it. | `MIXED_VENDORS` |
+| A receipt belongs to at most one bundle. | `RECEIPT_IN_USE` |
+| A second receipt needs explicit confirmation. | `MULTIPLE_RECEIPTS` |
+| Only invoices in Open Bills can be bundled; a simultaneous second request fails cleanly. | `INVOICE_NOT_OPEN` |
+| A duplicate invoice number for the same vendor needs confirmation (compared after trimming, upper-casing and removing spaces). | `DUPLICATE_INVOICE` |
+| An email is moved only after its document is saved; an email already filed cannot be filed again. | Plan 4 |
+| Viewers cannot change anything and cannot see Open Bills unless the setting is on. | `FORBIDDEN` |
+| Card details are returned only after password re-entry, only to Admins and Filers, and every reveal is logged. | Plan 6 |
+| Only PDF, JPG, PNG, HEIC from content, at most 50 MB, not empty. | `UNSUPPORTED_FILE`, `FILE_TOO_LARGE` |
+| The last active Admin cannot be deactivated or demoted. | `VALIDATION` |
+
+Other server rules: every state change writes an audit entry in the same transaction; audit entries are never updated or deleted and never hold passwords or card details; stored files are never modified; a bundle's year is its earliest receipt's year, a directly filed invoice's year is its invoice year.

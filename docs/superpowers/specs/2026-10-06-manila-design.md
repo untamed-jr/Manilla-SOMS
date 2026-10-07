@@ -248,7 +248,7 @@ Forward to any address, move to any mail folder, and delete. Replies and new mes
 
 The company issues a virtual card number for each vendor through its Capital One portal. Each number works only at that vendor. Today the list is kept in Excel. The Card wallet replaces that spreadsheet.
 
-The wallet is an optional feature, switched off by default and switched on for Sherman Oaks Medical Supplies. It is kept optional because storing card numbers brings card-industry security obligations for anyone who later hosts Manila for other businesses.
+The wallet is for Sherman Oaks Medical Supplies only. It is built as a separate module, switched on in this company's installation, and is left out of any version of Manila published or sold to other businesses.
 
 ### What it holds
 

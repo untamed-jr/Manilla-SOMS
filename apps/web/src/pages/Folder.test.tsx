@@ -1,0 +1,349 @@
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { describe, expect, it } from 'vitest';
+import type { Role } from '@manila/shared';
+import { bundleItem, documentItem, type FakeFolder } from '../test/cabinet.ts';
+import { renderApp } from '../test/render.tsx';
+import { makeUser, useFakeApi, type TestYear } from '../test/server.ts';
+
+const FOLDER_ID = '00000000-0000-4000-8000-0000000a0001';
+const BUNDLE_ID = '00000000-0000-4000-8000-0000000b0001';
+
+/** A folder with a bundle (receipt dated Apr 20, two invoices), a permanent W-9, an unpaid direct invoice and a plain note. */
+function permobil(): FakeFolder {
+  return {
+    id: FOLDER_ID,
+    year: 2026,
+    title: 'Permobil',
+    vendorId: 'vendor-1',
+    items: [
+      bundleItem({
+        id: BUNDLE_ID,
+        folderId: FOLDER_ID,
+        receiptDate: '2026-04-20',
+        totalCents: 123456,
+        receipts: [{ id: 'receipt-1', originalName: 'wire-receipt.pdf', docDate: '2026-04-20', totalCents: 123456 }],
+        invoices: [
+          { id: 'invoice-1', originalName: 'inv-100.pdf', invoiceNumber: 'INV-100', docDate: '2026-02-01', totalCents: 23456 },
+          { id: 'invoice-2', originalName: 'inv-200.pdf', invoiceNumber: 'INV-200', docDate: '2026-03-02', poNumber: 'PO-9', totalCents: 100000 },
+        ],
+      }),
+      documentItem(
+        { id: 'direct-invoice', type: 'invoice', vendorName: 'Permobil', invoiceNumber: 'INV-300', docDate: '2026-03-15', poNumber: 'PO-77', totalCents: 5, noPayment: true, originalName: 'inv-300.pdf', folderId: FOLDER_ID },
+        '2026-03-15',
+      ),
+      documentItem({ id: 'w9', permanent: true, originalName: 'w9.pdf', docDate: '2026-01-10', folderId: FOLDER_ID }, '2026-01-10'),
+      documentItem({ id: 'note', originalName: 'meeting-notes.pdf', docDate: '2026-01-05', folderId: FOLDER_ID }, '2026-01-05'),
+    ],
+  };
+}
+
+async function openFolder(role: Role, folder: FakeFolder = permobil(), extra: Parameters<typeof useFakeApi>[0] = {}) {
+  const sent = useFakeApi({ user: makeUser(role), folders: [folder], openBills: 0, ...extra });
+  const user = userEvent.setup();
+  renderApp(`/folders/${folder.id}`);
+  await screen.findByRole('heading', { name: new RegExp(folder.title) });
+  await waitFor(() => expect(screen.queryByText('Loading the folder…')).not.toBeInTheDocument());
+  return { sent, user, folder };
+}
+const items = () => Array.from(screen.getByRole('list', { name: 'Items in this folder' }).children) as HTMLElement[];
+const row = (name: RegExp | string) => {
+  const found = items().find((li) => (typeof name === 'string' ? li.textContent?.includes(name) : name.test(li.textContent ?? '')));
+  if (!found) throw new Error(`No row for ${String(name)}`);
+  return within(found);
+};
+const file = (name = 'scan.pdf') => new File(['%PDF-1.4 test'], name, { type: 'application/pdf' });
+
+describe('Folder page', () => {
+  it('shows the folder name and a link back to its drawer', async () => {
+    await openFolder('filer');
+    expect(screen.getByRole('heading', { level: 1, name: 'Permobil' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Back to the 2026 drawer/ })).toHaveAttribute('href', '/years/2026');
+    expect(document.title).toBe('Permobil - Manila');
+  });
+
+  it('lists items newest first with their tags in words', async () => {
+    await openFolder('viewer');
+    const rows = items();
+    expect(rows).toHaveLength(4);
+    // The server sends them newest first; the screen keeps that order.
+    expect(rows[0]).toHaveTextContent('Paid');
+    expect(rows[0]).toHaveTextContent('Permobil');
+    expect(rows[1]).toHaveTextContent('inv-300.pdf');
+    expect(rows[1]).toHaveTextContent('No payment');
+    expect(rows[2]).toHaveTextContent('w9.pdf');
+    expect(rows[2]).toHaveTextContent('Permanent');
+    expect(rows[3]).toHaveTextContent('meeting-notes.pdf');
+    expect(rows[3]).not.toHaveTextContent(/Paid|No payment|Permanent/);
+  });
+
+  it('shows a document\'s type, vendor, invoice number, date, PO and amount, with money in dollars', async () => {
+    await openFolder('filer');
+    const r = row('inv-300.pdf');
+    expect(r.getByText('Invoice')).toBeInTheDocument();
+    expect(r.getByText('Permobil')).toBeInTheDocument();
+    const number = r.getByText('INV-300');
+    expect(number.className).toContain('mono');
+    expect(r.getByText('Mar 15, 2026')).toBeInTheDocument();
+    expect(r.getByText('PO-77').className).toContain('mono');
+    expect(r.getByText('$0.05').className).toContain('mono');
+  });
+
+  it('opens a document\'s original in a new tab', async () => {
+    await openFolder('viewer');
+    const link = row('meeting-notes.pdf').getByRole('link', { name: /meeting-notes\.pdf/ });
+    expect(link).toHaveAttribute('href', '/api/documents/note/file');
+    expect(link).toHaveAttribute('target', '_blank');
+    expect(link.getAttribute('rel')).toContain('noopener');
+  });
+
+  it('shows a bundle closed, with its total, until it is opened', async () => {
+    await openFolder('filer');
+    const r = row('Paid');
+    const toggle = r.getByRole('button', { name: /Permobil/ });
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(r.getByText('$1,234.56')).toBeInTheDocument();
+    expect(r.getByText(/2 invoices/)).toBeInTheDocument();
+    expect(r.queryByRole('link', { name: /wire-receipt/ })).not.toBeInTheDocument();
+  });
+
+  it('expands a bundle to the receipt first, then the invoices, each opening its own file', async () => {
+    const { user } = await openFolder('viewer');
+    const r = row('Paid');
+    await user.click(r.getByRole('button', { name: /Permobil/ }));
+    expect(r.getByRole('button', { name: /Permobil/ })).toHaveAttribute('aria-expanded', 'true');
+    const links = r.getAllByRole('link').filter((a) => a.getAttribute('href')?.endsWith('/file'));
+    expect(links.map((a) => a.getAttribute('href'))).toEqual([
+      '/api/documents/receipt-1/file',
+      '/api/documents/invoice-1/file',
+      '/api/documents/invoice-2/file',
+    ]);
+    for (const a of links) {
+      expect(a).toHaveAttribute('target', '_blank');
+      expect(a.getAttribute('rel')).toContain('noopener');
+    }
+    expect(r.getByText('Receipt')).toBeInTheDocument();
+    expect(r.getAllByText('Invoice')).toHaveLength(2);
+    await user.click(r.getByRole('button', { name: /Permobil/ }));
+    expect(r.queryByRole('link', { name: /wire-receipt/ })).not.toBeInTheDocument();
+  });
+
+  it('offers the combined PDF to download and to print or open, to every role', async () => {
+    await openFolder('viewer');
+    const r = row('Paid');
+    expect(r.getByRole('link', { name: 'Download bundle' })).toHaveAttribute('href', `/api/bundles/${BUNDLE_ID}/pdf?download=1`);
+    const open = r.getByRole('link', { name: /Print or open/ });
+    expect(open).toHaveAttribute('href', `/api/bundles/${BUNDLE_ID}/pdf`);
+    expect(open).toHaveAttribute('target', '_blank');
+    expect(open.getAttribute('rel')).toContain('noopener');
+  });
+
+  it('says so plainly when the folder is empty', async () => {
+    await openFolder('filer', { id: FOLDER_ID, year: 2026, title: 'Empty one', items: [] });
+    expect(screen.getByText('Nothing is filed in this folder yet.')).toBeInTheDocument();
+  });
+
+  it('shows the server message when the folder does not exist', async () => {
+    useFakeApi({ user: makeUser('filer'), folders: [] });
+    renderApp('/folders/00000000-0000-4000-8000-00000000dead');
+    expect(await screen.findByRole('alert')).toHaveTextContent('That folder does not exist.');
+  });
+
+  describe('a viewer', () => {
+    it('sees no upload, unfile, trash or Permanent toggle, but does see the Permanent tag', async () => {
+      await openFolder('viewer');
+      expect(screen.queryByRole('button', { name: 'Upload document' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Unfile' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Move to Trash' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('checkbox', { name: 'Permanent' })).not.toBeInTheDocument();
+      expect(row('w9.pdf').getByText('Permanent')).toBeInTheDocument();
+    });
+
+    it('cannot start an upload by dropping a file on the page', async () => {
+      await openFolder('viewer');
+      fireEvent.drop(screen.getByRole('heading', { level: 1 }), { dataTransfer: { files: [file()] } });
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
+  });
+
+  it('shows a note instead of breaking when an amount from the server is not a valid number of cents', async () => {
+    const f = permobil();
+    f.items!.push(documentItem({ id: 'bad', originalName: 'bad-amount.pdf', totalCents: -5, folderId: FOLDER_ID }, '2026-01-01'));
+    await openFolder('viewer', f);
+    expect(row('bad-amount.pdf').getByText('Amount unavailable')).toBeInTheDocument();
+    expect(row('inv-300.pdf').getByText('$0.05')).toBeInTheDocument();
+  });
+
+  describe('upload', () => {
+    it('uploads a chosen file into this folder as a misc document', async () => {
+      const { sent, user } = await openFolder('filer');
+      await user.click(screen.getByRole('button', { name: 'Upload document' }));
+      const box = within(await screen.findByRole('dialog', { name: 'Upload document' }));
+      const input = box.getByLabelText('Choose a file');
+      expect(input).toHaveAttribute('accept', expect.stringMatching(/pdf/));
+      expect(input).toHaveAttribute('accept', expect.stringMatching(/heic/i));
+      expect(box.queryByRole('textbox')).not.toBeInTheDocument(); // the server keeps no title
+      await user.upload(input, file('contract.pdf'));
+      expect(box.getByText('contract.pdf')).toBeInTheDocument();
+      await user.click(box.getByRole('button', { name: 'Upload' }));
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+      expect(sent.cabinet.uploads).toEqual([{ name: 'contract.pdf', meta: { kind: 'misc', folderId: FOLDER_ID } }]);
+      expect(await screen.findByText('contract.pdf')).toBeInTheDocument();
+      expect(items()).toHaveLength(5);
+    });
+
+    it('shows the server message when a file is refused, and leaves the dialog open', async () => {
+      const { sent, user } = await openFolder('filer');
+      await user.click(screen.getByRole('button', { name: 'Upload document' }));
+      const box = within(await screen.findByRole('dialog'));
+      // The accept hint only guides the picker; the server decides, so a person can still send anything.
+      fireEvent.change(box.getByLabelText('Choose a file'), { target: { files: [new File(['hello'], 'notes.docx')] } });
+      await user.click(box.getByRole('button', { name: 'Upload' }));
+      expect(await box.findByRole('alert')).toHaveTextContent('Only PDF, JPG, PNG and HEIC files can be stored.');
+      expect(sent.cabinet.uploads).toHaveLength(1);
+      expect(screen.getByRole('dialog')).toBeInTheDocument();
+      expect(items()).toHaveLength(4);
+    });
+
+    it('does not upload until a file is chosen', async () => {
+      const { sent, user } = await openFolder('filer');
+      await user.click(screen.getByRole('button', { name: 'Upload document' }));
+      expect(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Upload' })).toBeDisabled();
+      expect(sent.cabinet.uploads).toEqual([]);
+    });
+
+    it('shows the server message when the year is closed', async () => {
+      const years: TestYear[] = [{ year: 2026, status: 'closed', folderCount: 1 }];
+      const { user } = await openFolder('filer', permobil(), { years });
+      await user.click(screen.getByRole('button', { name: 'Upload document' }));
+      const box = within(await screen.findByRole('dialog'));
+      await user.upload(box.getByLabelText('Choose a file'), file());
+      await user.click(box.getByRole('button', { name: 'Upload' }));
+      expect(await box.findByRole('alert')).toHaveTextContent('2026 is closed.');
+    });
+
+    it('opens the dialog with the file already chosen when one is dropped on the page', async () => {
+      const { sent, user } = await openFolder('admin');
+      fireEvent.drop(screen.getByRole('heading', { level: 1 }), { dataTransfer: { files: [file('dropped.pdf')] } });
+      const box = within(await screen.findByRole('dialog', { name: 'Upload document' }));
+      expect(box.getByText('dropped.pdf')).toBeInTheDocument();
+      expect(sent.cabinet.uploads).toEqual([]); // nothing is sent until the person says Upload
+      await user.click(box.getByRole('button', { name: 'Upload' }));
+      await waitFor(() => expect(sent.cabinet.uploads).toHaveLength(1));
+    });
+
+    it('ignores a drop that carries no file', async () => {
+      await openFolder('filer');
+      fireEvent.drop(screen.getByRole('heading', { level: 1 }), { dataTransfer: { files: [] } });
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
+
+    it('does not open a second upload dialog for a drop inside the one that is open', async () => {
+      const { user } = await openFolder('filer');
+      await user.click(screen.getByRole('button', { name: 'Upload document' }));
+      const box = await screen.findByRole('dialog');
+      fireEvent.drop(within(box).getByRole('heading', { name: 'Upload document' }), { dataTransfer: { files: [file('stray.pdf')] } });
+      expect(screen.getAllByRole('dialog')).toHaveLength(1);
+      expect(within(box).queryByText('stray.pdf')).not.toBeInTheDocument();
+    });
+
+    it('takes a file dropped on the dialog\'s drop area', async () => {
+      const { user } = await openFolder('filer');
+      await user.click(screen.getByRole('button', { name: 'Upload document' }));
+      const box = within(await screen.findByRole('dialog'));
+      fireEvent.drop(box.getByText(/drag a file here/i), { dataTransfer: { files: [file('from-drop.pdf')] } });
+      expect(box.getByText('from-drop.pdf')).toBeInTheDocument();
+      expect(box.getByRole('button', { name: 'Upload' })).toBeEnabled();
+    });
+  });
+
+  describe('unfile', () => {
+    it('asks first, and Cancel does nothing', async () => {
+      const { sent, user } = await openFolder('filer');
+      await user.click(row('Paid').getByRole('button', { name: 'Unfile' }));
+      const box = within(await screen.findByRole('dialog'));
+      expect(box.getByText('Unfile this bundle? Its invoices go back to Open Bills and its receipt becomes unattached.')).toBeInTheDocument();
+      await user.click(box.getByRole('button', { name: 'Cancel' }));
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      expect(sent.cabinet.unfiled).toEqual([]);
+      expect(items()).toHaveLength(4);
+    });
+
+    it('unfiles the bundle on confirm and takes it off the page', async () => {
+      const { sent, user } = await openFolder('admin');
+      await user.click(row('Paid').getByRole('button', { name: 'Unfile' }));
+      await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Unfile bundle' }));
+      await waitFor(() => expect(items()).toHaveLength(3));
+      expect(sent.cabinet.unfiled).toEqual([BUNDLE_ID]);
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
+
+    it('shows the server message when it refuses', async () => {
+      const years: TestYear[] = [{ year: 2026, status: 'closed', folderCount: 1 }];
+      const { user } = await openFolder('filer', permobil(), { years });
+      await user.click(row('Paid').getByRole('button', { name: 'Unfile' }));
+      const box = within(await screen.findByRole('dialog'));
+      await user.click(box.getByRole('button', { name: 'Unfile bundle' }));
+      expect(await box.findByRole('alert')).toHaveTextContent('2026 is closed.');
+      expect(items()).toHaveLength(4);
+    });
+  });
+
+  describe('Move to Trash', () => {
+    it('asks first, and Cancel does nothing', async () => {
+      const { sent, user } = await openFolder('filer');
+      await user.click(row('meeting-notes.pdf').getByRole('button', { name: 'Move to Trash' }));
+      const box = within(await screen.findByRole('dialog'));
+      expect(box.getByText(/Move "meeting-notes\.pdf" to the Trash\?/)).toBeInTheDocument();
+      await user.click(box.getByRole('button', { name: 'Cancel' }));
+      expect(sent.cabinet.trashed).toEqual([]);
+      expect(items()).toHaveLength(4);
+    });
+
+    it('moves the document to the Trash on confirm', async () => {
+      const { sent, user } = await openFolder('filer');
+      await user.click(row('meeting-notes.pdf').getByRole('button', { name: 'Move to Trash' }));
+      await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Move to Trash' }));
+      await waitFor(() => expect(items()).toHaveLength(3));
+      expect(sent.cabinet.trashed).toEqual(['note']);
+    });
+
+    it('is not offered on the documents inside a bundle', async () => {
+      const { user } = await openFolder('admin');
+      await user.click(row('Paid').getByRole('button', { name: /Permobil/ }));
+      expect(row('Paid').queryByRole('button', { name: 'Move to Trash' })).not.toBeInTheDocument();
+      expect(row('Paid').queryByRole('checkbox', { name: 'Permanent' })).not.toBeInTheDocument();
+    });
+  });
+
+  describe('Permanent toggle', () => {
+    it('is offered to a filer on a misc document only', async () => {
+      await openFolder('filer');
+      expect(row('meeting-notes.pdf').getByRole('checkbox', { name: 'Permanent' })).not.toBeChecked();
+      expect(row('w9.pdf').getByRole('checkbox', { name: 'Permanent' })).toBeChecked();
+      expect(within(items()[1]!).queryByRole('checkbox', { name: 'Permanent' })).not.toBeInTheDocument();
+    });
+
+    it('tags a document Permanent and shows the tag', async () => {
+      const { sent, user } = await openFolder('filer');
+      await user.click(row('meeting-notes.pdf').getByRole('checkbox', { name: 'Permanent' }));
+      await waitFor(() => expect(row('meeting-notes.pdf').getByText('Permanent', { selector: '.tag' })).toBeInTheDocument());
+      expect(sent.cabinet.documentsPatched).toEqual([{ id: 'note', body: { permanent: true } }]);
+    });
+
+    it('removes the tag', async () => {
+      const { sent, user } = await openFolder('admin');
+      await user.click(row('w9.pdf').getByRole('checkbox', { name: 'Permanent' }));
+      await waitFor(() => expect(row('w9.pdf').queryByText('Permanent', { selector: '.tag' })).not.toBeInTheDocument());
+      expect(sent.cabinet.documentsPatched).toEqual([{ id: 'w9', body: { permanent: false } }]);
+    });
+
+    it('shows the server message when it refuses, and the tag stays as it was', async () => {
+      const years: TestYear[] = [{ year: 2026, status: 'closed', folderCount: 1 }];
+      const { user } = await openFolder('filer', permobil(), { years });
+      await user.click(row('meeting-notes.pdf').getByRole('checkbox', { name: 'Permanent' }));
+      expect(await row('meeting-notes.pdf').findByRole('alert')).toHaveTextContent('2026 is closed.');
+      expect(row('meeting-notes.pdf').getByRole('checkbox', { name: 'Permanent' })).not.toBeChecked();
+    });
+  });
+});

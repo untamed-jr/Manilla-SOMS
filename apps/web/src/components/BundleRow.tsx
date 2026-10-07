@@ -1,0 +1,61 @@
+import { useId, useState } from 'react';
+import type { BundleDto } from '@manila/shared';
+import { api } from '../api.ts';
+import { formatCentsOrNote, formatDate } from '../format.ts';
+import { useRefreshCabinet } from '../folders.ts';
+import { ConfirmDialog } from './ConfirmDialog.tsx';
+import { DocumentRow } from './DocumentRow.tsx';
+
+type Props = {
+  bundle: BundleDto;
+  /** Admins and filers. Decides whether Unfile shows; the server still decides what is allowed. */
+  canFile: boolean;
+};
+
+/** A bundle: receipts clipped to the invoices they paid. Closed it is one line; opened it lists the files, receipts first. */
+export function BundleRow({ bundle, canFile }: Props) {
+  const panel = useId();
+  const refresh = useRefreshCabinet();
+  const [open, setOpen] = useState(false);
+  const [asking, setAsking] = useState(false);
+  const invoices = `${bundle.invoices.length} ${bundle.invoices.length === 1 ? 'invoice' : 'invoices'}`;
+  const pdf = `/api/bundles/${bundle.id}/pdf`;
+  return (
+    <li className="bundle">
+      <button type="button" className="bundle__head" aria-expanded={open} aria-controls={panel} onClick={() => setOpen((v) => !v)}>
+        <span className="bundle__chevron" aria-hidden="true">{open ? '▾' : '▸'}</span>
+        <span className="bundle__vendor">{bundle.vendorName}</span>
+        <span className="tag">Paid</span>
+        <span className="bundle__meta">Receipt {formatDate(bundle.receiptDate)}</span>
+        <span className="bundle__meta">{invoices}</span>
+        {bundle.totalCents !== null && <span className="mono">{formatCentsOrNote(bundle.totalCents)}</span>}
+      </button>
+      <div className="bundle__actions">
+        <a href={`${pdf}?download=1`} className="button button--light" download>Download bundle</a>
+        <a href={pdf} target="_blank" rel="noopener noreferrer" className="button button--light">
+          Print or open<span className="sr-only"> (opens in a new tab)</span>
+        </a>
+        {canFile && <button type="button" className="button button--light" onClick={() => setAsking(true)}>Unfile</button>}
+      </div>
+      {open && (
+        <ul id={panel} className="bundle__files" aria-label="Receipts and invoices in this bundle">
+          {[...bundle.receipts, ...bundle.invoices].map((d) => (
+            <DocumentRow key={d.id} document={d} canFile={canFile} inBundle />
+          ))}
+        </ul>
+      )}
+      {asking && (
+        <ConfirmDialog
+          title="Unfile bundle"
+          message="Unfile this bundle? Its invoices go back to Open Bills and its receipt becomes unattached."
+          confirmLabel="Unfile bundle"
+          onConfirm={async () => {
+            await api.post(`/api/bundles/${bundle.id}/unfile`);
+            await refresh();
+          }}
+          onClose={() => setAsking(false)}
+        />
+      )}
+    </li>
+  );
+}

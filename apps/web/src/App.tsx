@@ -3,6 +3,8 @@ import { Route, Routes, useLocation } from 'react-router-dom';
 import { AuthProvider, RequireRole } from './auth.tsx';
 import { AppBar } from './components/AppBar.tsx';
 import { Footer } from './components/Footer.tsx';
+import { Drawer } from './pages/Drawer.tsx';
+import { Folder } from './pages/Folder.tsx';
 import { Home } from './pages/Home.tsx';
 import { Login } from './pages/Login.tsx';
 import { Placeholder } from './pages/Placeholder.tsx';
@@ -15,8 +17,6 @@ function NotFound() {
 
 /** Screens that a later step builds, behind the role that may open them. */
 const COMING = [
-  { path: '/years/:year', title: 'Drawer' },
-  { path: '/folders/:id', title: 'Folder' },
   { path: '/open-bills', title: 'Open Bills' },
   { path: '/trash', title: 'Trash', roles: ['admin', 'filer'] },
   { path: '/users', title: 'Users', roles: ['admin'] },
@@ -51,6 +51,8 @@ export function App() {
           <Routes>
             <Route path="/login" element={<Login />} />
             <Route path="/" element={<RequireRole><Home /></RequireRole>} />
+            <Route path="/years/:year" element={<RequireRole><Drawer /></RequireRole>} />
+            <Route path="/folders/:id" element={<RequireRole><Folder /></RequireRole>} />
             {COMING.map((p) => (
               <Route
                 key={p.path}

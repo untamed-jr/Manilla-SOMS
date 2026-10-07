@@ -1,5 +1,6 @@
 import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { z } from 'zod';
+import type { FolderDetail, FolderListItem } from '@manila/shared';
 import type { Db, Tx } from '../../db/client.ts';
 import { bundles, documents, folders, vendors } from '../../db/schema.ts';
 import type { Ctx } from '../../lib/context.ts';
@@ -29,14 +30,7 @@ export const updateFolderInput = z
 export type CreateFolderInput = z.infer<typeof createFolderInput>;
 export type UpdateFolderInput = z.infer<typeof updateFolderInput>;
 
-export type FolderListItem = {
-  id: string;
-  title: string;
-  vendorId: string | null;
-  itemCount: number;
-  lastFiledOn: string | null;
-  archived: boolean;
-};
+export type { FolderDetail, FolderListItem };
 
 const collator = new Intl.Collator('en', { sensitivity: 'base' });
 
@@ -98,20 +92,11 @@ export async function isFolderEmpty(tx: Tx, folderId: string): Promise<boolean> 
 function auditView(f: Folder) {
   return { title: f.title, year: f.year, vendorId: f.vendorId, archived: f.archivedAt !== null };
 }
-export async function listFolders(
-  db: Db,
-  ctx: Ctx,
-  year: number,
-  filter: z.infer<typeof listFoldersQuery>,
-): Promise<FolderListItem[]> {
-  const conditions = [eq(folders.organizationId, ctx.orgId), eq(folders.year, year)];
-  conditions.push(filter.archived === 'true' ? sql`${folders.archivedAt} is not null` : isNull(folders.archivedAt));
-  if (filter.q) conditions.push(sql`position(${filter.q.toLowerCase()} in lower(${folders.title})) > 0`);
-  if (filter.letter) conditions.push(sql`lower(left(${folders.title}, 1)) = ${filter.letter.toLowerCase()}`);
-  const rows = await db.select().from(folders).where(and(...conditions));
-  if (rows.length === 0) return [];
-  const ids = rows.map((r) => r.id);
 
+type FolderStats = { itemCount: number; lastFiledOn: string | null };
+
+/** What each folder holds: bundles plus directly filed documents, and the newest document date. */
+async function folderStats(db: Db, ctx: Ctx, ids: string[]): Promise<Map<string, FolderStats>> {
   // A document counts toward the folder it sits in, or the folder of the bundle it belongs to.
   const folderOf = sql<string>`coalesce(${documents.folderId}, ${bundles.folderId})`;
   const docStats = await db
@@ -137,11 +122,38 @@ export async function listFolders(
     .groupBy(bundles.folderId);
   const docById = new Map(docStats.map((d) => [d.folderId, d]));
   const bundleById = new Map(bundleStats.map((b) => [b.folderId, b.n]));
+  return new Map(
+    ids.map((id) => [id, { itemCount: (docById.get(id)?.direct ?? 0) + (bundleById.get(id) ?? 0), lastFiledOn: docById.get(id)?.lastFiledOn ?? null }]),
+  );
+}
+
+/** One folder with its year. Any signed-in role may read it; a folder of another organization does not exist. */
+export async function getFolder(db: Db, ctx: Ctx, id: string): Promise<FolderDetail> {
+  const [row] = await db
+    .select()
+    .from(folders)
+    .where(and(eq(folders.id, id), eq(folders.organizationId, ctx.orgId)));
+  if (!row) throw new AppError('NOT_FOUND', 'That folder does not exist.');
+  const { itemCount } = (await folderStats(db, ctx, [id])).get(id)!;
+  return { id: row.id, title: row.title, year: row.year, vendorId: row.vendorId, archived: row.archivedAt !== null, itemCount };
+}
+
+export async function listFolders(
+  db: Db,
+  ctx: Ctx,
+  year: number,
+  filter: z.infer<typeof listFoldersQuery>,
+): Promise<FolderListItem[]> {
+  const conditions = [eq(folders.organizationId, ctx.orgId), eq(folders.year, year)];
+  conditions.push(filter.archived === 'true' ? sql`${folders.archivedAt} is not null` : isNull(folders.archivedAt));
+  if (filter.q) conditions.push(sql`position(${filter.q.toLowerCase()} in lower(${folders.title})) > 0`);
+  if (filter.letter) conditions.push(sql`lower(left(${folders.title}, 1)) = ${filter.letter.toLowerCase()}`);
+  const rows = await db.select().from(folders).where(and(...conditions));
+  if (rows.length === 0) return [];
+  const stats = await folderStats(db, ctx, rows.map((r) => r.id));
 
   return rows
-    .map((r) =>
-      toItem(r, (docById.get(r.id)?.direct ?? 0) + (bundleById.get(r.id) ?? 0), docById.get(r.id)?.lastFiledOn ?? null),
-    )
+    .map((r) => toItem(r, stats.get(r.id)?.itemCount ?? 0, stats.get(r.id)?.lastFiledOn ?? null))
     .sort((a, b) => collator.compare(a.title, b.title) || a.id.localeCompare(b.id));
 }
 

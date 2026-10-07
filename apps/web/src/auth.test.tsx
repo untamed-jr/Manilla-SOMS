@@ -50,10 +50,13 @@ describe('RequireRole', () => {
     expect(await screen.findByText('Coming in the next step')).toBeInTheDocument();
   });
 
-  it.each(['/years/2027', '/folders/abc'])('has a place for %s', async (path) => {
-    useFakeApi({ user: makeUser('viewer') });
-    renderApp(path);
-    expect(await screen.findByText('Coming in the next step')).toBeInTheDocument();
+  it('lets a viewer open a drawer and a folder', async () => {
+    const folder = { id: '00000000-0000-4000-8000-0000000c0001', year: 2027, title: 'Permobil' };
+    useFakeApi({ user: makeUser('viewer'), folders: [folder] });
+    renderApp('/years/2027');
+    expect(await screen.findByRole('heading', { name: '2027' })).toBeInTheDocument();
+    renderApp(`/folders/${folder.id}`);
+    expect(await screen.findByRole('heading', { name: 'Permobil' })).toBeInTheDocument();
   });
 });
 

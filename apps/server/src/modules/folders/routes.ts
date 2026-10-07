@@ -5,6 +5,7 @@ import {
   createFolder,
   createFolderInput,
   deleteFolder,
+  getFolder,
   listFolders,
   listFoldersQuery,
   listYears,
@@ -22,6 +23,12 @@ export function registerFolders(app: FastifyInstance, db: Db): void {
     const ctx = app.requireUser(req);
     const { year } = yearParams.parse(req.params);
     return listFolders(db, ctx, year, listFoldersQuery.parse(req.query));
+  });
+
+  app.get('/api/folders/:id', async (req) => {
+    const ctx = app.requireUser(req);
+    const { id } = idParams.parse(req.params);
+    return { folder: await getFolder(db, ctx, id) };
   });
 
   app.post('/api/folders', async (req) => {

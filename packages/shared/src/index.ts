@@ -4,4 +4,4 @@ export { ROLES, type Role } from './roles.ts';
 export { normalizeInvoiceNumber, normalizeVendorName } from './normalize.ts';
 export * from './schemas.ts';
 export { compareOpenBills, compareVendorNames, naturalCompare, type OpenBillKey } from './sort.ts';
-export type { ApiErrorBody, SessionUser, YearSummary } from './api-types.ts';
+export type { ApiErrorBody, FolderDetail, FolderListItem, SessionUser, YearSummary } from './api-types.ts';

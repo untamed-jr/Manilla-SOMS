@@ -1,16 +1,15 @@
 import { delay, http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
-import type { ApiErrorBody, Role, SessionUser, YearSummary } from '@manila/shared';
+import type { Role, SessionUser, YearSummary } from '@manila/shared';
+import { cabinetHandlers, type FakeFolder } from './cabinet.ts';
+import { errorBody } from './errors.ts';
 
 export const server = setupServer();
 
 export type TestUser = SessionUser;
 export type TestYear = YearSummary;
 
-export function errorBody(code: string, message: string, status: number) {
-  const body: ApiErrorBody = { error: { code, message, details: null } };
-  return HttpResponse.json(body, { status });
-}
+export { errorBody } from './errors.ts';
 
 export type FakeOptions = {
   /** Who is signed in when the page opens. Null means nobody. */
@@ -27,14 +26,30 @@ export type FakeOptions = {
   holdLogin?: Promise<void>;
   /** Holds the 'who is signed in' reply, which still tells the story as it was when it was asked. */
   holdMe?: Promise<void>;
+  /** Folders (with their items) in the cabinet. Years are worked out from them unless `years` is given. */
+  folders?: FakeFolder[];
+  /** Holds every document upload reply until released. */
+  holdUpload?: Promise<void>;
 };
 
 export const makeUser = (role: Role, displayName = `Test ${role}`): TestUser => ({ id: `id-${role}`, displayName, role });
+
+const yearsOf = (folders: FakeFolder[]): TestYear[] =>
+  [...new Set(folders.map((f) => f.year))]
+    .sort((a, b) => b - a)
+    .map((year) => ({ year, status: 'open', folderCount: folders.filter((f) => f.year === year && !f.archived).length }));
 
 /** A stand-in for the server's /api routes. Returns what the screens sent, for checking. */
 export function useFakeApi(opts: FakeOptions = {}) {
   let user: TestUser | null = opts.user ?? null;
   const sent = { logins: [] as unknown[], logouts: 0 };
+  const years: TestYear[] | 'error' | 'unauthenticated' = opts.years ?? yearsOf(opts.folders ?? []);
+  const cabinet = cabinetHandlers({
+    folders: opts.folders ?? [],
+    years: Array.isArray(years) ? years : [],
+    getUser: () => user,
+    holdUpload: opts.holdUpload,
+  });
   server.use(
     http.get('/api/health', () =>
       opts.version === 'fail' ? new HttpResponse(null, { status: 500 }) : HttpResponse.json({ ok: true, version: opts.version ?? 'Beta 0.1.0' }),
@@ -60,15 +75,16 @@ export function useFakeApi(opts: FakeOptions = {}) {
       return HttpResponse.json({ ok: true });
     }),
     http.get('/api/years', () => {
-      if (opts.years === 'error') return errorBody('INTERNAL', 'Something went wrong on the server.', 500);
-      if (opts.years === 'unauthenticated') return errorBody('UNAUTHENTICATED', 'Please sign in.', 401);
-      return HttpResponse.json(opts.years ?? []);
+      if (years === 'error') return errorBody('INTERNAL', 'Something went wrong on the server.', 500);
+      if (years === 'unauthenticated') return errorBody('UNAUTHENTICATED', 'Please sign in.', 401);
+      return HttpResponse.json(years);
     }),
     http.get('/api/open-bills', async () => {
       await delay(0);
       if (opts.openBills === 'forbidden') return errorBody('FORBIDDEN', 'You do not have permission to do that.', 403);
       return HttpResponse.json({ groups: [], total: opts.openBills ?? 0 });
     }),
+    ...cabinet.handlers,
   );
-  return sent;
+  return Object.assign(sent, { cabinet: cabinet.sent });
 }

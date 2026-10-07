@@ -5,10 +5,44 @@ import { server } from './server.ts';
 
 // Node's fetch cannot resolve '/api/...' on its own; the browser would resolve it against the page address.
 const realFetch = globalThis.fetch;
+
+// The browser-like FormData and File here are jsdom's, which Node's fetch cannot send. Copy an upload into Node's own kinds.
+const readBytes = (blob: Blob) =>
+  new Promise<ArrayBuffer>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result as ArrayBuffer);
+    reader.onerror = () => reject(reader.error);
+    reader.readAsArrayBuffer(blob);
+  });
+
+async function nativeForm(form: FormData): Promise<FormData> {
+  const empty = new Response('a=1', { headers: { 'content-type': 'application/x-www-form-urlencoded' } });
+  const NativeFormData = (await empty.formData()).constructor as typeof FormData;
+  const NativeFile = (await import('node:buffer')).File;
+  const copy = new NativeFormData();
+  for (const [key, value] of form.entries()) {
+    if (typeof value === 'string') copy.append(key, value);
+    else copy.append(key, new NativeFile([new Uint8Array(await readBytes(value))], value.name, { type: value.type }) as unknown as Blob);
+  }
+  return copy;
+}
+
+// Sent as plain bytes: a form body streamed through the mock server never finishes arriving.
+async function asBytes(init: RequestInit, form: FormData): Promise<RequestInit> {
+  const packed = new Request('http://localhost/', { method: 'POST', body: await nativeForm(form) });
+  return { ...init, body: new Uint8Array(await packed.arrayBuffer()), headers: { 'Content-Type': packed.headers.get('content-type')! } };
+}
+
 globalThis.fetch = (input: RequestInfo | URL, init?: RequestInit) =>
   realFetch(typeof input === 'string' && input.startsWith('/') ? new URL(input, window.location.origin) : input, init);
 
-beforeAll(() => server.listen({ onUnhandledRequest: 'error' }));
+beforeAll(() => {
+  server.listen({ onUnhandledRequest: 'error' });
+  // After the mock server has taken over fetch, so an upload is already plain bytes when the mock server sees it.
+  const mocked = globalThis.fetch;
+  globalThis.fetch = async (input: RequestInfo | URL, init?: RequestInit) =>
+    mocked(input, init?.body instanceof FormData ? await asBytes(init, init.body) : init);
+});
 afterEach(() => {
   cleanup();
   server.resetHandlers();

@@ -186,6 +186,39 @@ describe('vendors, years and folders', () => {
     expect(rows.find((r: { id: string }) => r.id === empty.id)).toMatchObject({ itemCount: 0, lastFiledOn: null });
   });
 
+  it('reads one folder with its year, for any signed-in role', async () => {
+    const a = await t.as('admin');
+    const f = await makeFolder(2026, 'Counted');
+    await makeFolder(2026, 'Hidden');
+    await makeDoc(a.ctx.user.id, f.id, { docDate: '2026-03-05' });
+    await t.db.update(folders).set({ archivedAt: new Date() }).where(eq(folders.title, 'Hidden'));
+    for (const role of ['admin', 'filer', 'viewer'] as const) {
+      const who = await t.as(role);
+      const res = await who.inject({ method: 'GET', url: `/api/folders/${f.id}` });
+      expect(res.statusCode).toBe(200);
+      expect(res.json()).toEqual({ folder: { id: f.id, title: 'Counted', year: 2026, vendorId: null, archived: false, itemCount: 1 } });
+    }
+    // An archived folder can still be read, so it can be restored.
+    const [hidden] = await t.db.select().from(folders).where(eq(folders.title, 'Hidden'));
+    const res = await a.inject({ method: 'GET', url: `/api/folders/${hidden!.id}` });
+    expect(res.json().folder).toMatchObject({ archived: true, itemCount: 0 });
+  });
+
+  it('answers 404 for an unknown folder or one in another organization, and 401 when signed out', async () => {
+    const OTHER = '00000000-0000-4000-8000-000000000002';
+    await t.db.insert(organizations).values({ id: OTHER, name: 'Other Org' });
+    await t.db.insert(years).values({ organizationId: OTHER, year: 2026 });
+    const [theirs] = await t.db.insert(folders).values({ organizationId: OTHER, year: 2026, title: 'Theirs' }).returning();
+    const a = await t.as('viewer');
+    for (const id of [theirs!.id, '11111111-1111-4111-8111-111111111111']) {
+      const res = await a.inject({ method: 'GET', url: `/api/folders/${id}` });
+      expect(res.statusCode).toBe(404);
+      expect(res.json().error.code).toBe('NOT_FOUND');
+    }
+    expect((await a.inject({ method: 'GET', url: '/api/folders/not-an-id' })).statusCode).toBe(400);
+    expect((await t.app.inject({ method: 'GET', url: `/api/folders/${theirs!.id}` })).statusCode).toBe(401);
+  });
+
   it('hides archived folders unless asked', async () => {
     const a = await t.as('filer');
     const f = await makeFolder(2026, 'Old');

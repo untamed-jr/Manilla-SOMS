@@ -1,0 +1,84 @@
+import { useMutation } from '@tanstack/react-query';
+import { useState } from 'react';
+import type { DocumentDto } from '@manila/shared';
+import { api } from '../api.ts';
+import { formatCentsOrNote, formatDate } from '../format.ts';
+import { useRefreshCabinet } from '../folders.ts';
+import { ConfirmDialog } from './ConfirmDialog.tsx';
+
+const TYPE_NAMES: Record<DocumentDto['type'], string> = { invoice: 'Invoice', receipt: 'Receipt', misc: 'Document' };
+
+type Fact = { label: string; value: string; mono?: boolean };
+
+function factsOf(d: DocumentDto): Fact[] {
+  const facts: Fact[] = [{ label: 'Type', value: TYPE_NAMES[d.type] }];
+  if (d.vendorName) facts.push({ label: 'Vendor', value: d.vendorName });
+  if (d.invoiceNumber) facts.push({ label: 'Invoice number', value: d.invoiceNumber, mono: true });
+  if (d.docDate) facts.push({ label: 'Date', value: formatDate(d.docDate) });
+  if (d.poNumber) facts.push({ label: 'PO number', value: d.poNumber, mono: true });
+  if (d.totalCents !== null) facts.push({ label: 'Amount', value: formatCentsOrNote(d.totalCents), mono: true });
+  return facts;
+}
+
+type Props = {
+  document: DocumentDto;
+  /** Admins and filers. Decides which buttons show; the server still decides what is allowed. */
+  canFile: boolean;
+  /** A document inside a bundle belongs to the bundle, so it has no buttons of its own. */
+  inBundle?: boolean;
+};
+
+/** One document: its name opens the original in a new tab, with its details, tags and (for a filer) its actions. */
+export function DocumentRow({ document: d, canFile, inBundle = false }: Props) {
+  const refresh = useRefreshCabinet();
+  const [asking, setAsking] = useState(false);
+  const permanent = useMutation({
+    mutationFn: (value: boolean) => api.patch(`/api/documents/${d.id}`, { permanent: value }),
+    onSuccess: refresh,
+  });
+  const mayAct = canFile && !inBundle;
+  return (
+    <li className="doc">
+      <div className="doc__head">
+        <a href={`/api/documents/${d.id}/file`} target="_blank" rel="noopener noreferrer" className="doc__name">
+          {d.originalName}
+          <span className="sr-only"> (opens in a new tab)</span>
+        </a>
+        {d.permanent && <span className="tag">Permanent</span>}
+        {d.noPayment && <span className="tag">No payment</span>}
+      </div>
+      <dl className="facts">
+        {factsOf(d).map((f) => (
+          <div key={f.label} className="facts__item">
+            <dt>{f.label}</dt>
+            <dd className={f.mono ? 'mono' : undefined}>{f.value}</dd>
+          </div>
+        ))}
+      </dl>
+      {mayAct && (
+        <div className="doc__actions">
+          {d.type === 'misc' && (
+            <label className="check">
+              <input type="checkbox" checked={d.permanent} disabled={permanent.isPending} onChange={(e) => permanent.mutate(e.target.checked)} />
+              <span>Permanent</span>
+            </label>
+          )}
+          <button type="button" className="button button--light" onClick={() => setAsking(true)}>Move to Trash</button>
+        </div>
+      )}
+      {permanent.error && <p role="alert" className="message message--error">{permanent.error.message}</p>}
+      {asking && (
+        <ConfirmDialog
+          title="Move to Trash"
+          message={`Move "${d.originalName}" to the Trash? You can restore it from the Trash.`}
+          confirmLabel="Move to Trash"
+          onConfirm={async () => {
+            await api.del(`/api/documents/${d.id}`);
+            await refresh();
+          }}
+          onClose={() => setAsking(false)}
+        />
+      )}
+    </li>
+  );
+}

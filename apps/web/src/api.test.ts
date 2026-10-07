@@ -29,6 +29,23 @@ describe('api client', () => {
     ]);
   });
 
+  it('sends an upload as a form, with no JSON header, so the file and its details arrive', async () => {
+    let seen = '';
+    server.use(
+      http.post('/api/things', async ({ request }) => {
+        const form = await request.formData();
+        const file = form.get('file') as File;
+        seen = `${request.headers.get('content-type')?.split(';')[0]} ${file.name} ${await file.text()} ${String(form.get('meta'))}`;
+        return HttpResponse.json({ ok: true });
+      }),
+    );
+    const form = new FormData();
+    form.append('file', new File(['hello'], 'a.pdf', { type: 'application/pdf' }));
+    form.append('meta', '{"kind":"misc"}');
+    await api.postForm('/api/things', form);
+    expect(seen).toBe('multipart/form-data a.pdf hello {"kind":"misc"}');
+  });
+
   it('deletes without a body and copes with an empty reply', async () => {
     server.use(http.delete('/api/things/1', () => new HttpResponse(null, { status: 204 })));
     await expect(api.del('/api/things/1')).resolves.toBeUndefined();

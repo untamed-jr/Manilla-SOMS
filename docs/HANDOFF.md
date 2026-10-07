@@ -31,6 +31,23 @@ Basic AI knowledge, almost no coding knowledge. Report in plain English, ask bef
 3. **Execute Plan 1** with the `superpowers:subagent-driven-development` skill, task by task. After each task, tell the owner in a sentence or two what now works.
 4. When Plan 1 is done, walk the owner through `docs/checklists/plan-1-owner-checklist.md`, then write Plan 2.
 
+## Models and effort
+
+The owner wants to avoid spending usage where it is not needed. The plan already carries the design decisions, so most of the work does not need the top model.
+
+| Work | Model | Effort |
+|---|---|---|
+| Writing the remaining documents (step 1) | Sonnet | Medium |
+| Coordinating the plan (the main session) | Sonnet | Medium |
+| Implementer subagents, Tasks 1 to 9 and 11 to 16 | Sonnet | Medium |
+| Implementer subagent, Task 10 (bundles) | Opus | High |
+| Reviewer subagents, Tasks 4 (sign-in), 6 (file store), 8 (documents), 10 (bundles), 12 (Trash) | Opus | High |
+| Reviewer subagents, all other tasks | Sonnet | Medium |
+| Final whole-branch review at the end of the plan | Opus | High |
+| Writing Plans 2 to 7 | Opus | High |
+
+Pass the model when spawning each subagent rather than changing the session's model. If a Sonnet implementer fails the same task twice, retry it once on Opus instead of looping. Do not use the highest effort setting or the Mythos-tier models; nothing in this project needs them. Start a fresh session for each plan so the context stays small.
+
 ## Decisions that are easy to get wrong
 
 - Version 1.0.0 has the Simple view only. A 3D view was explored and deferred until after 1.0.0.

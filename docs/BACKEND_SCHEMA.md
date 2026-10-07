@@ -45,7 +45,7 @@ From spec section 11.4, with the Plan 1 error code where one exists:
 | A receipt belongs to at most one bundle. | `RECEIPT_IN_USE` |
 | A second receipt needs explicit confirmation. | `MULTIPLE_RECEIPTS` |
 | Only invoices in Open Bills can be bundled; a simultaneous second request fails cleanly. | `INVOICE_NOT_OPEN` |
-| A duplicate invoice number for the same vendor needs confirmation (compared after trimming, upper-casing and removing spaces). | `DUPLICATE_INVOICE` |
+| A duplicate invoice number for the same vendor needs confirmation (compared after trimming, upper-casing and removing spaces, hyphens and dashes). | `DUPLICATE_INVOICE` |
 | An email is moved only after its document is saved; an email already filed cannot be filed again. | Plan 4 |
 | Viewers cannot change anything and cannot see Open Bills unless the setting is on. | `FORBIDDEN` |
 | Card details are returned only after password re-entry, only to Admins and Filers, and every reveal is logged. | Plan 6 |

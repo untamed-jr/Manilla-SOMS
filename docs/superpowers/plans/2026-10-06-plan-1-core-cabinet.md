@@ -339,7 +339,7 @@ it('audits folder.create, folder.rename, folder.archive, folder.restore, folder.
 **Interfaces:**
 - Consumes: `putFile`, `openFile`, `resolveVendor`, `ensureVendorFolder`, `recordAudit`.
 - Produces:
-  - `normalizeInvoiceNumber(s: string): string` trims, upper-cases, and removes spaces.
+  - `normalizeInvoiceNumber(s: string): string` trims, upper-cases (after Unicode NFKC folding), and removes whitespace and hyphens or dashes, so `INV 100` and `INV-100` are the same invoice.
   - `POST /api/documents` (multipart; filer, admin) with field `meta` as JSON, one of:
     - `{ kind: 'invoice', vendorName, invoiceNumber, invoiceDate, poNumber?, totalCents?, destination: 'open_bills' | 'direct', confirmDuplicate?: boolean }`
     - `{ kind: 'receipt', vendorName, paymentDate, totalCents? }` stored with location `unattached`
@@ -669,3 +669,7 @@ Notes picked up while building. Each belongs to the task named.
 - **Plan 5, Close the year:** lock the year row (`FOR UPDATE` when closing, `FOR SHARE` in `requireYearOpen`) so a close cannot slip past a filing that is in progress.
 - **Ask the owner at the Plan 1 checklist:** archiving a folder inside a closed year is currently refused (spec 11.4: a closed year cannot be changed), although spec 4.3 says archive is "always allowed". Reopening the year allows it. Also: a folder title that is already used in a year (even by an archived folder) cannot be reused in that year.
 - **Folder sorting:** folders sort A to Z ignoring case; "Vendor 10" sorts before "Vendor 2". Open Bills (Task 9) uses natural number order. Confirm with the owner whether folders should too.
+- **Plan 1 owner checklist, questions for the owner:** (1) On a filed document, changing the vendor, or moving its date into a different year, is refused; should these corrections instead move the document to the right folder? (2) A misc document's optional `title` is accepted by the upload but not stored (no column); should a title be kept? (3) Misc documents can currently be filed into an archived folder.
+- **Task 12:** remove the temporary 501 `NOT_IMPLEMENTED` reply for deleting a document in documents/routes.ts.
+- **Plans 2 and 4:** `createDocument` records the source as `upload`; scans and email need to pass `scan` and `email`.
+- **Real PostgreSQL test pass (before go-live):** also cover simultaneous duplicate-invoice uploads (the advisory lock in documents/service.ts), besides Tasks 5 and 10.

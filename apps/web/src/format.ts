@@ -48,3 +48,18 @@ export function parseDollars(text: string): DollarsResult {
   const cents = Number(whole) * 100 + Number(fraction.padEnd(2, '0'));
   return cents > MAX_CENTS ? tooLarge : { ok: true, cents };
 }
+
+/**
+ * A moment in time (an ISO timestamp such as a Trash or audit time) as words in the person's own time zone:
+ * "Jan 5, 2027" or, with the time, "Jan 5, 2027, 3:04 PM". Only for timestamps, never for a calendar date (use formatDate).
+ */
+export function formatMoment(iso: string, withTime = false): string {
+  const when = new Date(iso);
+  if (Number.isNaN(when.getTime())) return iso;
+  return when.toLocaleString('en-US', {
+    year: 'numeric',
+    month: 'short',
+    day: 'numeric',
+    ...(withTime ? { hour: 'numeric', minute: '2-digit' } : {}),
+  });
+}

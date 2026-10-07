@@ -34,7 +34,7 @@ apps/server/src/
   cli/                              create-admin and other one-off commands
   test/                             createTestApp helper, fixtures
 apps/web/src/                       api.ts, auth.tsx, pages/, components/
-e2e/                                Playwright end-to-end tests
+e2e/                                Playwright tests and a test-only server (e2e/server.ts, never shipped)
 docs/                               PRD, TRD, flows, design, schema, checklists, spec, plans
 ops/                                backup scripts and install files (Plan 7)
 ```
@@ -54,7 +54,7 @@ Files are validated and saved with `putFile` first, so a bad file is refused ear
 
 ## Dependencies between modules
 
-- `files`, `audit` and `db` depend on nothing else.
+- `files`, `audit` and `db` depend on nothing else. `audit` also serves the admin-only trail (`GET /api/audit`, `GET /api/audit/filters`); each entry may name the vendor it is about.
 - `folders` (vendors, years, folders) uses `audit`.
 - `documents` uses `files`, `folders`, `audit`.
 - `open-bills` and `bundles` use `documents`, `folders`, `audit`.

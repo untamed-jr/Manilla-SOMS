@@ -105,6 +105,7 @@ export async function moveToTrash(tx: Tx, ctx: Ctx, documentId: string): Promise
   const after = await loadDto(tx, ctx, documentId);
   await recordAudit(tx, ctx, {
     action: 'trash.move',
+    vendorId: after.vendorId,
     entityType: 'document',
     entityId: documentId,
     summary: `${ctx.user.name} moved ${describe(before)} to the Trash`,
@@ -162,6 +163,7 @@ export async function restoreFromTrash(tx: Tx, ctx: Ctx, id: string): Promise<Do
   const after = await loadDto(tx, ctx, id);
   await recordAudit(tx, ctx, {
     action: 'trash.restore',
+    vendorId: after.vendorId,
     entityType: 'document',
     entityId: id,
     summary: `${ctx.user.name} restored ${describe(after)} from the Trash`,
@@ -219,6 +221,7 @@ export async function deleteFromTrash(tx: Tx, ctx: Ctx, id: string): Promise<{ s
   await tx.delete(documents).where(and(eq(documents.id, id), eq(documents.organizationId, ctx.orgId)));
   await recordAudit(tx, ctx, {
     action: 'trash.delete',
+    vendorId: before.vendorId,
     entityType: 'document',
     entityId: id,
     summary: `${ctx.user.name} permanently deleted ${describe(before)}`,
@@ -254,6 +257,7 @@ export async function emptyTrash(tx: Tx, ctx: Ctx): Promise<{ count: number; sha
   for (const dto of dtos) {
     await recordAudit(tx, ctx, {
       action: 'trash.delete',
+      vendorId: dto.vendorId,
       entityType: 'document',
       entityId: dto.id,
       summary: `${ctx.user.name} permanently deleted ${describe(dto)} (emptying the Trash)`,

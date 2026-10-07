@@ -1,6 +1,6 @@
 import { and, desc, eq, sql } from 'drizzle-orm';
 import type { Db, Tx } from '../../db/client.ts';
-import { auditEntries } from '../../db/schema.ts';
+import { auditEntries, users, vendors } from '../../db/schema.ts';
 import type { Ctx } from '../../lib/context.ts';
 import { AppError } from '../../lib/errors.ts';
 
@@ -46,7 +46,16 @@ function scrub(value: unknown, ancestors = new WeakSet<object>()): unknown {
 export async function recordAudit(
   tx: Tx,
   ctx: Ctx,
-  e: { action: string; entityType: string; entityId: string; summary: string; before?: unknown; after?: unknown },
+  e: {
+    action: string;
+    entityType: string;
+    entityId: string;
+    summary: string;
+    before?: unknown;
+    after?: unknown;
+    /** The vendor this change is about, if any; lets the trail be filtered by vendor. */
+    vendorId?: string | null;
+  },
 ): Promise<void> {
   await tx.insert(auditEntries).values({
     organizationId: ctx.orgId,
@@ -58,8 +67,11 @@ export async function recordAudit(
     summary: e.summary,
     before: e.before === undefined ? null : scrub(e.before),
     after: e.after === undefined ? null : scrub(e.after),
+    vendorId: e.vendorId ?? null,
   });
 }
+
+export type AuditRow = AuditEntry & { vendorName: string | null };
 
 /**
  * Admin only, newest first. `from` and `to` are YYYY-MM-DD days, both included, read in the database's
@@ -68,18 +80,43 @@ export async function recordAudit(
 export async function listAudit(
   db: Db,
   ctx: Ctx,
-  filter: { userId?: string; action?: string; from?: string; to?: string; limit?: number },
-): Promise<AuditEntry[]> {
-  if (ctx.user.role !== 'admin') throw new AppError('FORBIDDEN', 'Only an admin can see the audit trail.');
+  filter: { userId?: string; action?: string; vendorId?: string; from?: string; to?: string; limit?: number },
+): Promise<AuditRow[]> {
+  requireAdmin(ctx);
   const conditions = [eq(auditEntries.organizationId, ctx.orgId)];
   if (filter.userId) conditions.push(eq(auditEntries.userId, filter.userId));
   if (filter.action) conditions.push(eq(auditEntries.action, filter.action));
+  if (filter.vendorId) conditions.push(eq(auditEntries.vendorId, filter.vendorId));
   if (filter.from) conditions.push(sql`${auditEntries.at} >= ${filter.from}::date`);
   if (filter.to) conditions.push(sql`${auditEntries.at} < ${filter.to}::date + 1`);
-  return db
-    .select()
+  const rows = await db
+    .select({ entry: auditEntries, vendorName: vendors.name })
     .from(auditEntries)
+    .leftJoin(vendors, and(eq(vendors.id, auditEntries.vendorId), eq(vendors.organizationId, ctx.orgId)))
     .where(and(...conditions))
     .orderBy(desc(auditEntries.at), desc(auditEntries.createdAt))
     .limit(filter.limit ?? 200);
+  return rows.map((r) => ({ ...r.entry, vendorName: r.vendorName }));
+}
+
+/** What the audit page offers in its drop-downs: this organization's people and vendors (A to Z), and the actions recorded so far. */
+export async function listAuditFilters(
+  db: Db,
+  ctx: Ctx,
+): Promise<{ users: { id: string; name: string }[]; vendors: { id: string; name: string }[]; actions: string[] }> {
+  requireAdmin(ctx);
+  const [people, vendorRows, actionRows] = await Promise.all([
+    db.select({ id: users.id, name: users.displayName }).from(users).where(eq(users.organizationId, ctx.orgId)).orderBy(sql`lower(${users.displayName})`),
+    db.select({ id: vendors.id, name: vendors.name }).from(vendors).where(eq(vendors.organizationId, ctx.orgId)).orderBy(sql`lower(${vendors.name})`),
+    db
+      .selectDistinct({ action: auditEntries.action })
+      .from(auditEntries)
+      .where(eq(auditEntries.organizationId, ctx.orgId))
+      .orderBy(auditEntries.action),
+  ]);
+  return { users: people, vendors: vendorRows, actions: actionRows.map((r) => r.action) };
+}
+
+function requireAdmin(ctx: Ctx): void {
+  if (ctx.user.role !== 'admin') throw new AppError('FORBIDDEN', 'Only an admin can see the audit trail.');
 }

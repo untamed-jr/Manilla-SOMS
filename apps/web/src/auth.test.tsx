@@ -28,14 +28,14 @@ describe('RequireRole', () => {
   it('lets an admin into Users', async () => {
     useFakeApi({ user: makeUser('admin') });
     renderApp('/users');
-    expect(await screen.findByText('Coming in the next step')).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Users' })).toBeInTheDocument();
     expect(screen.queryByText(DENIED)).not.toBeInTheDocument();
   });
 
   it('lets a filer into the Trash and keeps a viewer out', async () => {
     useFakeApi({ user: makeUser('filer') });
     renderApp('/trash');
-    expect(await screen.findByText('Coming in the next step')).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Trash' })).toBeInTheDocument();
   });
 
   it('keeps a viewer out of the Trash', async () => {

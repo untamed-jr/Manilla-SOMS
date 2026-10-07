@@ -212,6 +212,11 @@ export const auditEntries = pgTable(
     summary: text('summary').notNull(),
     before: jsonb('before'),
     after: jsonb('after'),
+    /** The vendor this entry is about, when there is one, so the trail can be filtered by vendor. */
+    vendorId: uuid('vendor_id').references(() => vendors.id),
   },
-  (t) => [index('audit_entries_org_at_idx').on(t.organizationId, t.at)],
+  (t) => [
+    index('audit_entries_org_at_idx').on(t.organizationId, t.at),
+    index('audit_entries_org_vendor_idx').on(t.organizationId, t.vendorId),
+  ],
 );

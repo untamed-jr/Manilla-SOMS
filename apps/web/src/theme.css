@@ -521,3 +521,42 @@ input[type='search'] { appearance: none; }
 
 .choice .check { display: flex; }
 .chosen-file { margin: -0.5rem 0 1rem; overflow-wrap: anywhere; }
+
+/* Trash, Users and Audit screens */
+.message--note { background: #ffffff; border: 2px solid var(--steel-body); color: var(--text); }
+.check--stacked { display: flex; align-items: flex-start; padding: 0.25rem 0; }
+.check--stacked input { margin-top: 0.5rem; flex: none; }
+.check--stacked .choice__hint { display: block; margin: 0; font-weight: 400; color: var(--muted); }
+.field select {
+  width: 100%;
+  min-height: var(--target);
+  padding: 0 0.75rem;
+  border: 2px solid var(--muted);
+  border-radius: 8px;
+  background: #ffffff;
+  color: var(--text);
+  font: inherit;
+}
+.audit__filters { display: grid; grid-template-columns: 1fr; gap: 0 1rem; }
+.audit { width: 100%; border-collapse: collapse; background: #ffffff; border-radius: 10px; overflow: hidden; box-shadow: 0 1px 3px rgb(43 38 32 / 25%); }
+.audit th, .audit td { text-align: left; vertical-align: top; padding: 0.625rem 0.75rem; border-bottom: 1px solid var(--ground); overflow-wrap: anywhere; }
+.audit th { background: var(--bar); color: var(--text-on-steel); }
+.audit__summary, .audit__vendor { margin: 0 0 0.25rem; }
+.audit summary { display: inline-flex; align-items: center; min-height: var(--target); cursor: pointer; font-weight: 600; }
+.audit__sides { display: grid; grid-template-columns: 1fr; gap: 0.5rem 1.5rem; }
+.audit__side h3 { margin: 0.25rem 0; font-size: 1rem; }
+.facts--stack { flex-direction: column; gap: 0.25rem; }
+.facts--stack .facts--stack { margin: 0.25rem 0 0 0.75rem; }
+@media (min-width: 720px) {
+  .audit__filters { grid-template-columns: repeat(3, 1fr); }
+  .audit__sides { grid-template-columns: 1fr 1fr; }
+}
+@media (max-width: 719px) {
+  /* On a phone each entry is a card; the column names come from data-label. */
+  .audit thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .audit, .audit tbody, .audit tr, .audit td { display: block; width: 100%; }
+  .audit { background: transparent; box-shadow: none; }
+  .audit tr { background: #ffffff; border-radius: 10px; padding: 0.5rem 0.75rem; margin-bottom: 0.75rem; box-shadow: 0 1px 3px rgb(43 38 32 / 25%); }
+  .audit td { border: 0; padding: 0.25rem 0; }
+  .audit td::before { content: attr(data-label); display: block; color: var(--muted); font-size: 0.875rem; }
+}

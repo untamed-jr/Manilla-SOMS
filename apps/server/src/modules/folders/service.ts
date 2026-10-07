@@ -64,6 +64,7 @@ export async function ensureVendorFolder(tx: Tx, ctx: Ctx, vendorId: string, yea
   if (created) {
     await recordAudit(tx, ctx, {
       action: 'folder.create',
+      vendorId: created.vendorId,
       entityType: 'folder',
       entityId: created.id,
       summary: `${ctx.user.name} created the folder ${created.title} for ${year}`,
@@ -215,6 +216,7 @@ export async function updateFolder(db: Db, ctx: Ctx, id: string, input: UpdateFo
         .returning();
       await recordAudit(tx, ctx, {
         action: 'folder.rename',
+        vendorId: before.vendorId,
         entityType: 'folder',
         entityId: id,
         summary: `${ctx.user.name} renamed the folder ${before.title} to ${after!.title}`,
@@ -231,6 +233,7 @@ export async function updateFolder(db: Db, ctx: Ctx, id: string, input: UpdateFo
         .returning();
       await recordAudit(tx, ctx, {
         action: input.archived ? 'folder.archive' : 'folder.restore',
+        vendorId: before.vendorId,
         entityType: 'folder',
         entityId: id,
         summary: `${ctx.user.name} ${input.archived ? 'archived' : 'restored'} the folder ${current.title}`,
@@ -256,6 +259,7 @@ export async function deleteFolder(db: Db, ctx: Ctx, id: string): Promise<void> 
     await tx.delete(folders).where(and(eq(folders.id, id), eq(folders.organizationId, ctx.orgId)));
     await recordAudit(tx, ctx, {
       action: 'folder.delete',
+      vendorId: before.vendorId,
       entityType: 'folder',
       entityId: id,
       summary: `${ctx.user.name} permanently deleted the folder ${before.title} (${before.year})`,

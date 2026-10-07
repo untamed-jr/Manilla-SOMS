@@ -216,6 +216,7 @@ export async function createDocument(
   const dto = await loadDto(tx, ctx, row!.id);
   await recordAudit(tx, ctx, {
     action: 'document.create',
+    vendorId: dto.vendorId,
     entityType: 'document',
     entityId: dto.id,
     summary: `${ctx.user.name} added ${describe(dto)}`,
@@ -295,6 +296,7 @@ export async function updateDocument(tx: Tx, ctx: Ctx, id: string, input: PatchD
   const after = await loadDto(tx, ctx, id);
   await recordAudit(tx, ctx, {
     action: 'document.update',
+    vendorId: after.vendorId,
     entityType: 'document',
     entityId: id,
     summary: `${ctx.user.name} changed ${describe(after)}`,

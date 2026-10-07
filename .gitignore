@@ -6,3 +6,5 @@ coverage/
 .env
 .env.*
 data/
+playwright-report/
+test-results/

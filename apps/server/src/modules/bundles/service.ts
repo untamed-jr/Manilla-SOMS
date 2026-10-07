@@ -185,6 +185,7 @@ export async function createBundle(tx: Tx, ctx: Ctx, input: CreateBundleInput): 
   const after = await loadBundle(tx, ctx, row!.id);
   await recordAudit(tx, ctx, {
     action: 'bundle.create',
+    vendorId: after.vendorId,
     entityType: 'bundle',
     entityId: after.id,
     summary: `${ctx.user.name} bundled ${plural(invoiceIds.length, 'invoice')} from ${after.vendorName} with ${plural(receiptIds.length, 'receipt')} paid on ${after.receiptDate} (${year})`,
@@ -222,6 +223,7 @@ export async function addReceipt(tx: Tx, ctx: Ctx, bundleId: string, input: AddR
   const extra = invoiceIds.length > 0 ? ` and ${plural(invoiceIds.length, 'invoice')}` : '';
   await recordAudit(tx, ctx, {
     action: 'bundle.add_receipt',
+    vendorId: after.vendorId,
     entityType: 'bundle',
     entityId: bundleId,
     summary: `${ctx.user.name} added a receipt paid on ${receipt.docDate}${extra} to the ${after.vendorName} bundle (${after.year})`,
@@ -263,6 +265,7 @@ export async function replaceReceipt(
   const after = await loadBundle(tx, ctx, bundleId);
   await recordAudit(tx, ctx, {
     action: 'bundle.replace_receipt',
+    vendorId: after.vendorId,
     entityType: 'bundle',
     entityId: bundleId,
     summary: `${ctx.user.name} replaced the receipt paid on ${old.docDate} with one paid on ${fresh.docDate} in the ${after.vendorName} bundle (${after.year})`,
@@ -287,6 +290,7 @@ export async function unfileBundle(tx: Tx, ctx: Ctx, bundleId: string): Promise<
   await tx.delete(bundles).where(and(eq(bundles.id, bundleId), eq(bundles.organizationId, ctx.orgId)));
   await recordAudit(tx, ctx, {
     action: 'bundle.unfile',
+    vendorId: before.vendorId,
     entityType: 'bundle',
     entityId: bundleId,
     summary: `${ctx.user.name} unfiled the ${before.vendorName} bundle paid on ${before.receiptDate} (${before.year})`,

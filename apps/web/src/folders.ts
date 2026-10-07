@@ -10,13 +10,13 @@ export const folderKeys = {
 
 /**
  * After any change, read the folders, their items, the drawer counts and the Open Bills count again from the server
- * (unfiling puts invoices back in Open Bills). Resolves when that is done. A Trash key will join this list in a later task.
+ * (unfiling puts invoices back in Open Bills). Resolves when that is done., and the Trash.
  */
 export function useRefreshCabinet(): () => Promise<void> {
   const client = useQueryClient();
   return useCallback(async () => {
     await Promise.all(
-      ['folders', 'years', 'open-bills'].map((key) => client.invalidateQueries({ queryKey: [key] })),
+      ['folders', 'years', 'open-bills', 'trash'].map((key) => client.invalidateQueries({ queryKey: [key] })),
     );
   }, [client]);
 }

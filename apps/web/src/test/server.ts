@@ -1,6 +1,7 @@
 import { delay, http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
 import type { Role, SessionUser, YearSummary } from '@manila/shared';
+import { adminHandlers, type AdminFake } from './admin.ts';
 import { billsModel, type FakeBill } from './bills.ts';
 import { cabinetHandlers, type FakeFolder } from './cabinet.ts';
 import { errorBody } from './errors.ts';
@@ -36,6 +37,8 @@ export type FakeOptions = {
   folders?: FakeFolder[];
   /** Holds every document upload reply until released. */
   holdUpload?: Promise<void>;
+  /** The Trash, users and audit trail, answered like the server. */
+  admin?: AdminFake;
 };
 
 export const makeUser = (role: Role, displayName = `Test ${role}`): TestUser => ({ id: `id-${role}`, displayName, role });
@@ -60,6 +63,7 @@ export function useFakeApi(opts: FakeOptions = {}) {
     viewersSee: opts.viewersSeeOpenBills ?? false,
   });
   const cabinet = cabinetHandlers({ folders, years: yearList, getUser: () => user, holdUpload: opts.holdUpload, bills });
+  const admin = adminHandlers(() => user, opts.admin ?? {});
   server.use(
     http.get('/api/health', () =>
       opts.version === 'fail' ? new HttpResponse(null, { status: 500 }) : HttpResponse.json({ ok: true, version: opts.version ?? 'Beta 0.1.0' }),
@@ -101,6 +105,7 @@ export function useFakeApi(opts: FakeOptions = {}) {
         ]),
     ...bills.handlers,
     ...cabinet.handlers,
+    ...admin.handlers,
   );
-  return Object.assign(sent, { cabinet: cabinet.sent, bills: bills.sent, model: bills });
+  return Object.assign(sent, { cabinet: cabinet.sent, bills: bills.sent, model: bills, admin: admin.sent });
 }

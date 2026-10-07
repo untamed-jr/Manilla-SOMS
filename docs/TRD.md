@@ -61,4 +61,4 @@ Small business scale: a few users at once, tens of thousands of documents over t
 
 ## Commands
 
-All tests `pnpm -r test`; server `pnpm --filter @manila/server test`; web `pnpm --filter @manila/web test`; end-to-end `pnpm exec playwright test`. These are added by Plan 1, Task 1.
+All tests `pnpm -r test`; server `pnpm --filter @manila/server test`; web `pnpm --filter @manila/web test`; end-to-end `pnpm e2e`. These are added by Plan 1.

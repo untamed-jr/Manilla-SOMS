@@ -8,20 +8,15 @@ import { Folder } from './pages/Folder.tsx';
 import { Home } from './pages/Home.tsx';
 import { Login } from './pages/Login.tsx';
 import { OpenBills } from './pages/OpenBills.tsx';
-import { Placeholder } from './pages/Placeholder.tsx';
+import { Audit } from './pages/Audit.tsx';
+import { Trash } from './pages/Trash.tsx';
+import { Users } from './pages/Users.tsx';
 import { usePageTitle } from './usePageTitle.ts';
 
 function NotFound() {
   usePageTitle('Page not found');
   return <p className="status">That page does not exist.</p>;
 }
-
-/** Screens that a later step builds, behind the role that may open them. */
-const COMING = [
-  { path: '/trash', title: 'Trash', roles: ['admin', 'filer'] },
-  { path: '/users', title: 'Users', roles: ['admin'] },
-  { path: '/audit', title: 'Audit trail', roles: ['admin'] },
-] as const;
 
 export function App() {
   const main = useRef<HTMLElement>(null);
@@ -54,17 +49,9 @@ export function App() {
             <Route path="/years/:year" element={<RequireRole><Drawer /></RequireRole>} />
             <Route path="/folders/:id" element={<RequireRole><Folder /></RequireRole>} />
             <Route path="/open-bills" element={<RequireRole><OpenBills /></RequireRole>} />
-            {COMING.map((p) => (
-              <Route
-                key={p.path}
-                path={p.path}
-                element={
-                  <RequireRole roles={'roles' in p ? [...p.roles] : undefined}>
-                    <Placeholder title={p.title} />
-                  </RequireRole>
-                }
-              />
-            ))}
+            <Route path="/trash" element={<RequireRole roles={['admin', 'filer']}><Trash /></RequireRole>} />
+            <Route path="/users" element={<RequireRole roles={['admin']}><Users /></RequireRole>} />
+            <Route path="/audit" element={<RequireRole roles={['admin']}><Audit /></RequireRole>} />
             <Route path="*" element={<NotFound />} />
           </Routes>
         </main>

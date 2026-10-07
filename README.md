@@ -8,7 +8,7 @@ First customer: Sherman Oaks Medical Supplies. Target: version 1.0.0 live on Jan
 
 ## Status
 
-Design approved. Plan 1 (core cabinet) is written and not yet built. Current version: none released.
+Design approved. Plan 1 (core cabinet) is built: sign-in, the cabinet and its folders, Open Bills, bundling a receipt with its invoices, the combined PDF, the Trash, users and the audit trail. Current version: 0.1.0-beta (awaiting the final review and tag). Plans 2 to 7 are not built yet.
 
 ## Where things are
 
@@ -36,6 +36,7 @@ Needs Node.js 22 and pnpm 10. Install once with `pnpm install`.
 - Run all tests: `pnpm -r test`
 - Check the code for type errors: `pnpm typecheck`
 - Run only the screen tests: `pnpm --filter @manila/web test`
+- Run the end-to-end check in a real browser: `pnpm e2e`
 - Build the screens: `pnpm build`
 - Start the server: `pnpm --filter @manila/server start` (needs `DATABASE_URL`; brings the database up to date, then listens on port 3000 and serves the built screens; `/api/health` shows the version)
 - Work on the screens: `pnpm --filter @manila/web dev` (with the server running)

@@ -650,3 +650,13 @@ Component tests: restore removes the row; `Delete permanently` is absent for a f
 - [ ] **Step 3: Implement.** Write the owner checklist as numbered plain-English steps that mirror the three end-to-end tests.
 - [ ] **Step 4: Run** `pnpm -r test && pnpm exec playwright test`. Expected: PASS.
 - [ ] **Step 5: Commit** `feat: Trash, users and audit screens; end-to-end check`, then tag `v0.1.0-beta`.
+
+## Carry-overs from reviews
+
+Notes picked up while building. Each belongs to the task named.
+
+- **Task 16, audit trail:** spec section 9 says the trail is filterable by vendor. `listAudit` and the Audit page need a vendor filter as well as user, action and dates.
+- **Task 16 (audit route):** validate `from` and `to` as `YYYY-MM-DD` with Zod before calling `listAudit`.
+- **Task 6, uploads:** Fastify's own 413 already maps to `FILE_TOO_LARGE`; set the multipart limit to `MAX_UPLOAD_BYTES`.
+- **Task 13, serving the app / go-live:** `main.ts` does not yet run migrations or close the database pool on shutdown. Add a migrate-on-start step and an `onClose` hook before the server is first run for real (no later than Plan 7).
+- **Test speed:** each test makes a fresh in-memory database (about 2 seconds). If the suite becomes slow, migrate once per file and clear tables between tests.

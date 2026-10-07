@@ -1,9 +1,14 @@
-import { and, eq } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import { normalizeVendorName } from '@manila/shared';
 import type { Tx } from '../../db/client.ts';
 import { vendorAliases, vendors } from '../../db/schema.ts';
 import type { Ctx } from '../../lib/context.ts';
 import { AppError } from '../../lib/errors.ts';
+
+/** Serializes whoever is about to claim this spelling: a new vendor with it, or an alias for it. Held to the end of the transaction. */
+async function lockVendorKey(tx: Tx, ctx: Ctx, key: string): Promise<void> {
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`vendor-key:${ctx.orgId}:${key}`}))`);
+}
 
 export type Vendor = typeof vendors.$inferSelect;
 
@@ -29,6 +34,10 @@ export async function resolveVendor(tx: Tx, ctx: Ctx, name: string): Promise<Ven
 
   const existing = await find();
   if (existing) return existing;
+  // One claim on a spelling at a time (shared with addVendorAlias), then look again: a rename may have just taken it.
+  await lockVendorKey(tx, ctx, key);
+  const claimed = await find();
+  if (claimed) return claimed;
   // The unique index on (organization, name_key) decides a race: the loser inserts nothing and reads the winner's row.
   const [created] = await tx
     .insert(vendors)
@@ -62,6 +71,7 @@ export async function addVendorAlias(tx: Tx, ctx: Ctx, vendorId: string, title: 
   };
   const refuse = () =>
     new AppError('VALIDATION', `"${title}" is already used by another vendor. Choose a different name.`);
+  await lockVendorKey(tx, ctx, key);
   const current = await owner();
   if (current === vendorId) return null;
   if (current) throw refuse();

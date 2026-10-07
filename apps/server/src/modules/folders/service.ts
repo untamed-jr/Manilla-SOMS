@@ -1,9 +1,10 @@
 import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import { z } from 'zod';
+import { normalizeVendorName } from '@manila/shared';
 import type { FolderDetail, FolderListItem } from '@manila/shared';
 import type { Db, Tx } from '../../db/client.ts';
-import { bundles, documents, folders, vendors } from '../../db/schema.ts';
+import { bundles, documents, folders, vendorAliases, vendors } from '../../db/schema.ts';
 import type { Ctx } from '../../lib/context.ts';
 import { AppError } from '../../lib/errors.ts';
 import { recordAudit } from '../audit/service.ts';
@@ -40,7 +41,7 @@ const collator = new Intl.Collator('en', { sensitivity: 'base' });
 
 /**
  * The vendor's folder for that year, made if needed (and the year with it). A new folder cannot be made in a closed year.
- * A custom folder (no vendor) of that year with the vendor's name as its title is adopted rather than duplicated, so one
+ * A hand-made folder (no vendor) of that year whose title is a spelling of the vendor's name is adopted rather than duplicated, so one
  * vendor never has two folders of the same title in a year.
  */
 export async function ensureVendorFolder(tx: Tx, ctx: Ctx, vendorId: string, year: number): Promise<Folder> {
@@ -64,20 +65,21 @@ export async function ensureVendorFolder(tx: Tx, ctx: Ctx, vendorId: string, yea
   await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`vendor-folder:${ctx.orgId}:${vendorId}:${year}`}))`);
   const raced = await find();
   if (raced) return raced;
-  const [custom] = await tx
+  // A hand-made folder of this year whose title is a spelling of this vendor (its name or an alias) is adopted.
+  const keys = new Set([vendor.nameKey]);
+  for (const row of await tx
+    .select({ k: vendorAliases.aliasKey })
+    .from(vendorAliases)
+    .where(and(eq(vendorAliases.organizationId, ctx.orgId), eq(vendorAliases.vendorId, vendorId)))) {
+    keys.add(row.k);
+  }
+  const handMade = await tx
     .select()
     .from(folders)
-    .where(
-      and(
-        eq(folders.organizationId, ctx.orgId),
-        eq(folders.year, year),
-        isNull(folders.vendorId),
-        sql`lower(trim(${folders.title})) = ${vendor.name.trim().toLowerCase()}`,
-      ),
-    )
+    .where(and(eq(folders.organizationId, ctx.orgId), eq(folders.year, year), isNull(folders.vendorId)))
     .orderBy(asc(folders.createdAt), asc(folders.id))
-    .limit(1)
     .for('update');
+  const custom = handMade.find((f) => keys.has(normalizeVendorName(f.title)));
   if (custom) {
     const [adopted] = await tx
       .update(folders)
@@ -243,6 +245,29 @@ async function assertTitleFree(tx: Tx, ctx: Ctx, year: number, title: string, ex
   }
 }
 
+/** A hand-made folder may not duplicate a vendor that already has its folder that year (any spelling of the vendor). */
+async function assertNotAVendorWithFolder(tx: Tx, ctx: Ctx, year: number, title: string): Promise<void> {
+  const key = normalizeVendorName(title);
+  const [byName] = await tx
+    .select()
+    .from(vendors)
+    .where(and(eq(vendors.organizationId, ctx.orgId), eq(vendors.nameKey, key)));
+  const [byAlias] = byName
+    ? []
+    : await tx
+        .select({ vendor: vendors })
+        .from(vendorAliases)
+        .innerJoin(vendors, eq(vendors.id, vendorAliases.vendorId))
+        .where(and(eq(vendorAliases.organizationId, ctx.orgId), eq(vendorAliases.aliasKey, key), eq(vendors.organizationId, ctx.orgId)));
+  const vendor = byName ?? byAlias?.vendor;
+  if (!vendor) return;
+  const [has] = await tx
+    .select({ id: folders.id })
+    .from(folders)
+    .where(and(eq(folders.organizationId, ctx.orgId), eq(folders.year, year), eq(folders.vendorId, vendor.id)));
+  if (has) throw new AppError('VALIDATION', `${vendor.name} already has a folder in ${year}. Use that folder instead.`);
+}
+
 function toItem(f: Folder, itemCount = 0, lastFiledOn: string | null = null): FolderListItem {
   return { id: f.id, title: f.title, vendorId: f.vendorId, itemCount, lastFiledOn, archived: f.archivedAt !== null };
 }
@@ -252,6 +277,7 @@ export async function createFolder(db: Db, ctx: Ctx, input: CreateFolderInput): 
     await ensureYear(tx, ctx, input.year);
     await requireYearOpen(tx, ctx, input.year);
     await assertTitleFree(tx, ctx, input.year, input.title);
+    await assertNotAVendorWithFolder(tx, ctx, input.year, input.title);
     const [row] = await tx
       .insert(folders)
       .values({ organizationId: ctx.orgId, year: input.year, title: input.title })

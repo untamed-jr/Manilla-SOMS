@@ -86,6 +86,7 @@ Each has a suggested answer. Say "go with your suggestions" if you agree with al
 22. **Correcting a document's details.** There is no screen yet to correct a document's vendor, invoice number, dates, PO number or total, although the server can do it. Today a typo means moving the document to the Trash and uploading it again. Which plan should add the screen? Suggested: Plan 2.
 23. **Permanent documents and deleting folders.** A Permanent document (such as a W-9) shows in the same vendor's folder every later year, and that folder now counts as not empty, so it cannot be deleted while the document shows. Is that what you want? Suggested: yes.
 24. **A folder you made with a vendor's name.** If you make a folder by hand called "Medline" and then a Medline invoice is filed that year, Manila now uses your folder for Medline instead of making a second "Medline" folder. Is that what you want? Suggested: yes.
+25. **Filing into an archived folder.** An archived folder is hidden from the drawer. If something is filed into it (for example a folder you made by hand and archived, or an archived vendor folder), the new invoice would seem to vanish. Should filing into an archived folder bring it back automatically? Suggested: yes. (Not built yet.)
 
 ## 4. Not built yet
 

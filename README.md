@@ -8,7 +8,7 @@ First customer: Sherman Oaks Medical Supplies. Target: version 1.0.0 live on Jan
 
 ## Status
 
-Design approved. Plan 1 (core cabinet) is built (0.1.0-beta): sign-in, the cabinet and its folders, Open Bills, bundling a receipt with its invoices, the combined PDF, the Trash, users and the audit trail. Plan 1 is built: current version 0.1.0-beta. Plans 2 to 7 are not built yet.
+Design approved. Plan 1 (core cabinet) is built (0.1.0-beta): sign-in, the cabinet and its folders, Open Bills, bundling a receipt with its invoices, the combined PDF, the Trash, users and the audit trail. Current version: 0.1.0-beta. Plans 2 to 7 are not built yet.
 
 ## Where things are
 

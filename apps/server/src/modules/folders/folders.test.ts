@@ -484,6 +484,66 @@ describe('vendors, years and folders', () => {
       expect(await t.db.select().from(folders)).toHaveLength(2);
     });
 
+    it('adopts a hand-made folder by the vendor\'s spelling, not only its exact name', async () => {
+      const a = await t.as('admin');
+      // (A) the invoice is typed with a suffix the folder does not have.
+      const sunrise = await makeFolder(2026, 'Sunrise');
+      expect((await fileFor(a.ctx, 'Sunrise Inc.', 2026)).folder.id).toBe(sunrise.id);
+      // (B) the hand-made folder has the suffix, the vendor was typed without it.
+      const first = await fileFor(a.ctx, 'Drive', 2026);
+      const drive = await makeFolder(2027, 'Drive, Inc.');
+      const second = await fileFor(a.ctx, 'Drive', 2027);
+      expect(second.vendor.id).toBe(first.vendor.id);
+      expect(second.folder.id).toBe(drive.id);
+      expect(await t.db.select().from(folders).where(eq(folders.year, 2027))).toHaveLength(1);
+      expect(await t.db.select().from(folders).where(eq(folders.year, 2026))).toHaveLength(2);
+    });
+
+    it('adopts a hand-made folder named like a renamed vendor folder (an alias)', async () => {
+      const a = await t.as('admin');
+      const inv = await fileFor(a.ctx, 'Invacare', 2026);
+      await a.inject({ method: 'PATCH', url: `/api/folders/${inv.folder.id}`, payload: { title: 'Invacare Corporation USA' } });
+      const custom = await makeFolder(2027, 'Invacare Corporation USA');
+      const next = await fileFor(a.ctx, 'Invacare Corporation USA', 2027);
+      expect(next.vendor.id).toBe(inv.vendor.id);
+      expect(next.folder.id).toBe(custom.id);
+      expect(await t.db.select().from(folders).where(eq(folders.year, 2027))).toHaveLength(1);
+    });
+
+    it('refuses a new folder whose name is a vendor that already has a folder that year', async () => {
+      const a = await t.as('admin');
+      const m = await fileFor(a.ctx, 'Medline', 2026);
+      for (const title of ['Medline, Inc.', 'MEDLINE Inc']) {
+        const res = await a.inject({ method: 'POST', url: '/api/folders', payload: { year: 2026, title } });
+        expect(res.statusCode).toBe(400);
+        expect(res.json().error.code).toBe('VALIDATION');
+        expect(res.json().error.message).toBe('Medline already has a folder in 2026. Use that folder instead.');
+      }
+      // Another year has no Medline folder yet, so a hand-made one is fine (and is adopted later).
+      expect((await a.inject({ method: 'POST', url: '/api/folders', payload: { year: 2027, title: 'Medline, Inc.' } })).statusCode).toBe(200);
+      expect(m.folder.title).toBe('Medline');
+    });
+
+    it('lets a rename and a filing that claim the same new name run together without two vendors sharing it', async () => {
+      const a = await t.as('admin');
+      const inv = await fileFor(a.ctx, 'Invacare', 2026);
+      const [rename, filed] = await Promise.all([
+        a.inject({ method: 'PATCH', url: `/api/folders/${inv.folder.id}`, payload: { title: 'Invacare USA' } }),
+        fileFor(a.ctx, 'Invacare USA', 2026).catch(() => null),
+      ]);
+      const vendorRows = await t.db.select().from(vendors);
+      const aliasRows = await t.db.select().from(vendorAliases);
+      if (rename.statusCode === 200) {
+        expect(vendorRows).toHaveLength(1);
+        expect(aliasRows).toHaveLength(1);
+      } else {
+        expect(rename.statusCode).toBe(400);
+        expect(vendorRows).toHaveLength(2);
+        expect(aliasRows).toHaveLength(0);
+      }
+      expect(filed).not.toBeNull();
+    });
+
     it('stays at one folder when the same vendor is filed many times at once into a same-titled custom folder', async () => {
       const a = await t.as('admin');
       await makeFolder(2026, 'Acme');

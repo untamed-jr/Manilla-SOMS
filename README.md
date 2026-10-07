@@ -35,9 +35,12 @@ Needs Node.js 22 and pnpm 10. Install once with `pnpm install`.
 
 - Run all tests: `pnpm -r test`
 - Check the code for type errors: `pnpm typecheck`
-- Start the server: `pnpm --filter @manila/server start` (listens on port 3000; open `/api/health` to see the version)
+- Run only the screen tests: `pnpm --filter @manila/web test`
+- Build the screens: `pnpm build`
+- Start the server: `pnpm --filter @manila/server start` (needs `DATABASE_URL`; brings the database up to date, then listens on port 3000 and serves the built screens; `/api/health` shows the version)
+- Work on the screens: `pnpm --filter @manila/web dev` (with the server running)
 
-Screens and the database arrive in later tasks of Plan 1.
+The sign-in page and the home screen exist; the other screens arrive in later tasks of Plan 1.
 
 ## Versions
 

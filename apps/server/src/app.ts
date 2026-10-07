@@ -5,6 +5,7 @@ import { displayVersion } from '@manila/shared';
 
 import type { Db } from './db/client.ts';
 import { registerErrorHandler } from './lib/errors.ts';
+import { registerWeb } from './lib/web.ts';
 import { registerAuth } from './modules/auth/routes.ts';
 import { registerBundles } from './modules/bundles/routes.ts';
 import { registerDocuments } from './modules/documents/routes.ts';
@@ -20,7 +21,7 @@ const rootPackage = JSON.parse(
   readFileSync(new URL('../../../package.json', import.meta.url), 'utf8'),
 ) as { version: string };
 
-export async function buildApp(opts: { db: Db; dataDir: string }): Promise<FastifyInstance> {
+export async function buildApp(opts: { db: Db; dataDir: string; webDir?: string }): Promise<FastifyInstance> {
   const app = Fastify();
   registerErrorHandler(app);
   await app.register(cookie);
@@ -33,5 +34,7 @@ export async function buildApp(opts: { db: Db; dataDir: string }): Promise<Fasti
   registerSettings(app, opts.db);
   registerTrash(app, opts.db, opts.dataDir);
   app.get('/api/health', async () => ({ ok: true, version: displayVersion(rootPackage.version) }));
+  // Last, so the web app never shadows an /api route. Left out when there is no built web app (tests, development).
+  if (opts.webDir) await registerWeb(app, opts.webDir);
   return app;
 }

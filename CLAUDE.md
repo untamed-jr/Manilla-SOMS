@@ -64,11 +64,13 @@ The version lives in the root `package.json`. Pre-release versions are `0.y.z-be
 
 ## Commands
 
-Added by Plan 1, Task 1. The web and end-to-end commands start working when those parts are built.
+Added by Plan 1, Task 1. The end-to-end command starts working when that part is built.
 
 - All tests: `pnpm -r test`
 - Type check: `pnpm typecheck`
 - Server tests: `pnpm --filter @manila/server test`
 - Start the server: `pnpm --filter @manila/server start`
-- Web tests (not yet available): `pnpm --filter @manila/web test`
+- Web tests: `pnpm --filter @manila/web test`
+- Build the screens: `pnpm build` (the server serves them from `apps/web/dist` when that folder exists)
+- Screens while developing: `pnpm --filter @manila/web dev` (sends `/api` calls to the server on port 3000)
 - End-to-end (not yet available): `pnpm exec playwright test`

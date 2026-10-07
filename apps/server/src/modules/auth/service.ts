@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { hash, verify } from '@node-rs/argon2';
 import { and, asc, eq } from 'drizzle-orm';
-import type { Role } from '@manila/shared';
+import type { Role, SessionUser } from '@manila/shared';
 import type { Db } from '../../db/client.ts';
 import { organizations, sessions, users } from '../../db/schema.ts';
 import type { Ctx } from '../../lib/context.ts';
@@ -12,7 +12,7 @@ import { getSetting } from '../settings/service.ts';
 export const SESSION_IDLE_KEY = 'session_idle_minutes';
 const DEFAULT_IDLE_MINUTES = 30;
 
-export type SessionUser = { id: string; displayName: string; role: Role };
+export type { SessionUser };
 export type Auth = { ctx: Ctx; sessionId: string };
 
 export function hashPassword(password: string): Promise<string> {

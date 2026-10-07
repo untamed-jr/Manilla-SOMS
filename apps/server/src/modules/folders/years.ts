@@ -1,10 +1,11 @@
+import type { YearSummary } from '@manila/shared';
 import { and, desc, eq, isNull, sql } from 'drizzle-orm';
 import type { Db, Tx } from '../../db/client.ts';
 import { folders, years } from '../../db/schema.ts';
 import type { Ctx } from '../../lib/context.ts';
 import { AppError } from '../../lib/errors.ts';
 
-export type YearSummary = { year: number; status: 'open' | 'closed'; folderCount: number };
+export type { YearSummary };
 
 /** Makes the year's drawer if it does not exist yet. Safe under concurrent calls. */
 export async function ensureYear(tx: Tx, ctx: Ctx, year: number): Promise<void> {

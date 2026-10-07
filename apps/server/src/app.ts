@@ -6,6 +6,7 @@ import { displayVersion } from '@manila/shared';
 import type { Db } from './db/client.ts';
 import { registerErrorHandler } from './lib/errors.ts';
 import { registerAuth } from './modules/auth/routes.ts';
+import { registerBundles } from './modules/bundles/routes.ts';
 import { registerDocuments } from './modules/documents/routes.ts';
 import { registerFolders } from './modules/folders/routes.ts';
 import { registerOpenBills } from './modules/open-bills/routes.ts';
@@ -27,6 +28,7 @@ export async function buildApp(opts: { db: Db; dataDir: string }): Promise<Fasti
   registerFolders(app, opts.db);
   await registerDocuments(app, opts.db, opts.dataDir);
   registerOpenBills(app, opts.db);
+  registerBundles(app, opts.db);
   registerSettings(app, opts.db);
   app.get('/api/health', async () => ({ ok: true, version: displayVersion(rootPackage.version) }));
   return app;

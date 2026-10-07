@@ -127,20 +127,24 @@ export const folders = pgTable(
   ],
 );
 
-export const bundles = pgTable('bundles', {
-  id: id(),
-  organizationId: organizationId(),
-  createdAt: createdAt(),
-  vendorId: uuid('vendor_id')
-    .notNull()
-    .references(() => vendors.id),
-  folderId: uuid('folder_id')
-    .notNull()
-    .references(() => folders.id),
-  createdBy: uuid('created_by')
-    .notNull()
-    .references(() => users.id),
-});
+export const bundles = pgTable(
+  'bundles',
+  {
+    id: id(),
+    organizationId: organizationId(),
+    createdAt: createdAt(),
+    vendorId: uuid('vendor_id')
+      .notNull()
+      .references(() => vendors.id),
+    folderId: uuid('folder_id')
+      .notNull()
+      .references(() => folders.id),
+    createdBy: uuid('created_by')
+      .notNull()
+      .references(() => users.id),
+  },
+  (t) => [index('bundles_org_folder_idx').on(t.organizationId, t.folderId)],
+);
 
 export const documents = pgTable(
   'documents',
@@ -168,6 +172,8 @@ export const documents = pgTable(
     bundleId: uuid('bundle_id').references(() => bundles.id),
     noPayment: boolean('no_payment').notNull().default(false),
     permanent: boolean('permanent').notNull().default(false),
+    /** Set when the Permanent tag is removed: the document keeps showing in later years' folders up to this year. */
+    permanentUntilYear: integer('permanent_until_year'),
     trashedFrom: jsonb('trashed_from'),
     createdBy: uuid('created_by')
       .notNull()
@@ -175,6 +181,8 @@ export const documents = pgTable(
   },
   (t) => [
     index('documents_org_location_idx').on(t.organizationId, t.location),
+    index('documents_org_bundle_idx').on(t.organizationId, t.bundleId),
+    index('documents_org_folder_idx').on(t.organizationId, t.folderId),
     index('documents_org_vendor_invoice_key_idx').on(
       t.organizationId,
       t.vendorId,

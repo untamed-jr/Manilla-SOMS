@@ -1,0 +1,300 @@
+import { and, asc, eq, inArray, min, or } from 'drizzle-orm';
+import type { AddReceiptInput, BundleDto, CreateBundleInput, ReplaceReceiptInput } from '@manila/shared';
+import type { Db, Tx } from '../../db/client.ts';
+import { bundles, documents, folders, vendors } from '../../db/schema.ts';
+import type { Ctx } from '../../lib/context.ts';
+import { AppError } from '../../lib/errors.ts';
+import { recordAudit } from '../audit/service.ts';
+import { requireFiler } from '../documents/service.ts';
+import { ensureVendorFolder, requireYearOpen } from '../folders/service.ts';
+import { loadBundle } from './dto.ts';
+
+/*
+ * Locking. Every change here runs in one transaction and locks rows in the same order: the bundle row first
+ * (when there is one), then the documents, sorted by id. Two overlapping requests therefore queue on the first
+ * row they share instead of deadlocking, and the second one re-reads each document after the first commits:
+ * an invoice the first request bundled is no longer in Open Bills, so the second fails with INVOICE_NOT_OPEN
+ * and changes nothing. The in-memory test database runs one query at a time, so the locks are only provable on
+ * real PostgreSQL (see the Plan 1 carry-over about running the concurrency tests there).
+ */
+
+type DocRow = typeof documents.$inferSelect;
+type BundleRow = typeof bundles.$inferSelect;
+
+const unique = (ids: string[]) => [...new Set(ids)];
+/** The year comes from the text of the date. A calendar date never becomes a Date. */
+const yearOf = (date: string) => Number(date.slice(0, 4));
+
+/** Locks these documents (plus every document of `bundleId`) in id order. Any id not in this organization is NOT_FOUND. */
+async function lockDocuments(tx: Tx, ctx: Ctx, ids: string[], bundleId?: string): Promise<Map<string, DocRow>> {
+  const chosen = inArray(documents.id, ids);
+  const rows = await tx
+    .select()
+    .from(documents)
+    .where(and(eq(documents.organizationId, ctx.orgId), bundleId ? or(chosen, eq(documents.bundleId, bundleId)) : chosen))
+    .orderBy(asc(documents.id))
+    .for('update');
+  const byId = new Map(rows.map((r) => [r.id, r]));
+  if (ids.some((id) => !byId.has(id))) {
+    throw new AppError('NOT_FOUND', 'One of the chosen documents could not be found. Refresh and try again.');
+  }
+  return byId;
+}
+
+/** Locks the bundle row and refuses if its year is closed. */
+async function lockBundle(tx: Tx, ctx: Ctx, id: string): Promise<BundleRow & { year: number }> {
+  const [row] = await tx
+    .select()
+    .from(bundles)
+    .where(and(eq(bundles.id, id), eq(bundles.organizationId, ctx.orgId)))
+    .for('update');
+  if (!row) throw new AppError('NOT_FOUND', 'That bundle could not be found.');
+  const [folder] = await tx
+    .select({ year: folders.year })
+    .from(folders)
+    .where(and(eq(folders.id, row.folderId), eq(folders.organizationId, ctx.orgId)));
+  if (!folder) throw new AppError('NOT_FOUND', 'That bundle could not be found.');
+  await requireYearOpen(tx, ctx, folder.year);
+  return { ...row, year: folder.year };
+}
+
+/** "the Permobil bundle paid on 2027-01-03", so a refusal can name the bundle that already has a receipt. */
+async function nameBundle(tx: Tx, ctx: Ctx, bundleId: string): Promise<string> {
+  const [b] = await tx
+    .select({ vendorName: vendors.name, paidOn: min(documents.docDate) })
+    .from(bundles)
+    .innerJoin(vendors, and(eq(vendors.id, bundles.vendorId), eq(vendors.organizationId, ctx.orgId)))
+    .leftJoin(
+      documents,
+      and(eq(documents.bundleId, bundles.id), eq(documents.organizationId, ctx.orgId), eq(documents.type, 'receipt')),
+    )
+    .where(and(eq(bundles.id, bundleId), eq(bundles.organizationId, ctx.orgId)))
+    .groupBy(vendors.name);
+  if (!b) return 'another bundle';
+  return b.paidOn ? `the ${b.vendorName} bundle paid on ${b.paidOn}` : `a ${b.vendorName} bundle`;
+}
+
+/** The checks every new member passes: right type, invoice still open, receipt still free. */
+async function checkNewMembers(tx: Tx, ctx: Ctx, invoices: DocRow[], receipts: DocRow[]): Promise<void> {
+  if (invoices.some((d) => d.type !== 'invoice')) {
+    throw new AppError('VALIDATION', 'Only invoices can be chosen as the bills a receipt paid.');
+  }
+  if (receipts.some((d) => d.type !== 'receipt')) {
+    throw new AppError('VALIDATION', 'Only a receipt can be attached as the receipt.');
+  }
+  const notOpen = invoices.filter((d) => d.location !== 'open_bills');
+  if (notOpen.length > 0) {
+    throw new AppError(
+      'INVOICE_NOT_OPEN',
+      'One of these invoices is no longer in Open Bills. Someone may have just filed it. Refresh and try again.',
+      { invoiceIds: notOpen.map((d) => d.id) },
+    );
+  }
+  const used = receipts.find((d) => d.location !== 'unattached');
+  if (used) {
+    const message = used.bundleId
+      ? `This receipt is already attached to ${await nameBundle(tx, ctx, used.bundleId)}. A receipt can belong to only one bundle.`
+      : used.location === 'trash'
+        ? 'This receipt is in the Trash. Restore it before attaching it to a bundle.'
+        : 'This receipt cannot be attached to a bundle from where it is now.';
+    throw new AppError('RECEIPT_IN_USE', message, { bundleId: used.bundleId });
+  }
+}
+
+/** The one vendor every document shares (and `vendorId`, when given), else MIXED_VENDORS. */
+function oneVendor(docs: DocRow[], vendorId?: string): string {
+  const ids = new Set(docs.map((d) => d.vendorId));
+  if (vendorId) ids.add(vendorId);
+  const [only] = ids;
+  if (ids.size !== 1 || !only) {
+    throw new AppError('MIXED_VENDORS', 'All invoices and receipts in a bundle must be from the same vendor.');
+  }
+  return only;
+}
+
+/** The earliest payment date among the receipts, which decides the bundle's year. YYYY-MM-DD text sorts as dates. */
+function earliestDate(receipts: DocRow[]): string {
+  const dates = receipts.map((r) => r.docDate);
+  if (dates.some((d) => d === null)) {
+    throw new AppError('VALIDATION', 'A receipt needs its payment date before it can be bundled.');
+  }
+  return (dates as string[]).sort()[0]!;
+}
+
+/** Puts the bundle in the vendor's folder for `year`, made if needed. The year must be open. */
+async function refile(tx: Tx, ctx: Ctx, bundle: BundleRow & { year: number }, year: number): Promise<void> {
+  if (year === bundle.year) return;
+  const folder = await ensureVendorFolder(tx, ctx, bundle.vendorId, year);
+  await tx
+    .update(bundles)
+    .set({ folderId: folder.id })
+    .where(and(eq(bundles.id, bundle.id), eq(bundles.organizationId, ctx.orgId)));
+}
+
+// Documents in a bundle sit in the bundle's folder through bundle_id; their own folder_id stays empty.
+async function attach(tx: Tx, ctx: Ctx, bundleId: string, ids: string[]): Promise<void> {
+  if (ids.length === 0) return;
+  await tx
+    .update(documents)
+    .set({ location: 'bundle', bundleId, folderId: null })
+    .where(and(eq(documents.organizationId, ctx.orgId), inArray(documents.id, ids)));
+}
+
+/** What the audit trail keeps about a bundle: where it is filed and which documents it lists. */
+function auditView(b: BundleDto) {
+  return {
+    vendorId: b.vendorId,
+    folderId: b.folderId,
+    year: b.year,
+    receiptDate: b.receiptDate,
+    receiptIds: b.receipts.map((d) => d.id),
+    invoiceIds: b.invoices.map((d) => d.id),
+  };
+}
+
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
+
+export async function createBundle(tx: Tx, ctx: Ctx, input: CreateBundleInput): Promise<BundleDto> {
+  requireFiler(ctx);
+  const invoiceIds = unique(input.invoiceIds);
+  const receiptIds = unique(input.receiptIds);
+  if (invoiceIds.length === 0 || receiptIds.length === 0) {
+    throw new AppError('VALIDATION', 'A bundle needs at least one invoice and one receipt.');
+  }
+  const locked = await lockDocuments(tx, ctx, [...invoiceIds, ...receiptIds]);
+  const invoices = invoiceIds.map((id) => locked.get(id)!);
+  const receipts = receiptIds.map((id) => locked.get(id)!);
+  await checkNewMembers(tx, ctx, invoices, receipts);
+  const vendorId = oneVendor([...invoices, ...receipts]);
+  const year = yearOf(earliestDate(receipts));
+  await requireYearOpen(tx, ctx, year);
+  if (receipts.length > 1 && !input.confirmMultipleReceipts) {
+    const message =
+      receipts.length === 2
+        ? "You've selected two receipts for this bundle. Did you mean to include both?"
+        : `You've selected ${receipts.length} receipts for this bundle. Did you mean to include all of them?`;
+    throw new AppError('MULTIPLE_RECEIPTS', message);
+  }
+
+  const folder = await ensureVendorFolder(tx, ctx, vendorId, year);
+  const [row] = await tx
+    .insert(bundles)
+    .values({ organizationId: ctx.orgId, vendorId, folderId: folder.id, createdBy: ctx.user.id })
+    .returning();
+  await attach(tx, ctx, row!.id, [...invoiceIds, ...receiptIds]);
+  const after = await loadBundle(tx, ctx, row!.id);
+  await recordAudit(tx, ctx, {
+    action: 'bundle.create',
+    entityType: 'bundle',
+    entityId: after.id,
+    summary: `${ctx.user.name} bundled ${plural(invoiceIds.length, 'invoice')} from ${after.vendorName} with ${plural(receiptIds.length, 'receipt')} paid on ${after.receiptDate} (${year})`,
+    after: auditView(after),
+  });
+  return after;
+}
+
+/** Adds a later receipt, and any further invoices it paid. The bundle moves if the new receipt is the earliest. */
+export async function addReceipt(tx: Tx, ctx: Ctx, bundleId: string, input: AddReceiptInput): Promise<BundleDto> {
+  requireFiler(ctx);
+  const bundle = await lockBundle(tx, ctx, bundleId);
+  const invoiceIds = unique(input.invoiceIds);
+  const locked = await lockDocuments(tx, ctx, [input.receiptId, ...invoiceIds], bundleId);
+  const before = await loadBundle(tx, ctx, bundleId);
+  const receipt = locked.get(input.receiptId)!;
+  const invoices = invoiceIds.map((id) => locked.get(id)!);
+  await checkNewMembers(tx, ctx, invoices, [receipt]);
+  oneVendor([...invoices, receipt], bundle.vendorId);
+  const existing = [...locked.values()].filter((d) => d.bundleId === bundleId && d.type === 'receipt');
+  const year = yearOf(earliestDate([...existing, receipt]));
+  await requireYearOpen(tx, ctx, year);
+  if (!input.confirmMultipleReceipts) {
+    const n = existing.length;
+    const message =
+      n === 1
+        ? 'This bundle already has a receipt. Did you mean to include two?'
+        : `This bundle already has ${n} receipts. Did you mean to add another?`;
+    throw new AppError('MULTIPLE_RECEIPTS', message);
+  }
+
+  await refile(tx, ctx, bundle, year);
+  await attach(tx, ctx, bundleId, [input.receiptId, ...invoiceIds]);
+  const after = await loadBundle(tx, ctx, bundleId);
+  const extra = invoiceIds.length > 0 ? ` and ${plural(invoiceIds.length, 'invoice')}` : '';
+  await recordAudit(tx, ctx, {
+    action: 'bundle.add_receipt',
+    entityType: 'bundle',
+    entityId: bundleId,
+    summary: `${ctx.user.name} added a receipt paid on ${receipt.docDate}${extra} to the ${after.vendorName} bundle (${after.year})`,
+    before: auditView(before),
+    after: auditView(after),
+  });
+  return after;
+}
+
+/** Swaps a wrongly attached receipt for the right one. The old receipt becomes unattached. */
+export async function replaceReceipt(
+  tx: Tx,
+  ctx: Ctx,
+  bundleId: string,
+  receiptId: string,
+  input: ReplaceReceiptInput,
+): Promise<BundleDto> {
+  requireFiler(ctx);
+  const bundle = await lockBundle(tx, ctx, bundleId);
+  const locked = await lockDocuments(tx, ctx, [input.newReceiptId], bundleId);
+  const old = locked.get(receiptId);
+  if (!old || old.bundleId !== bundleId || old.type !== 'receipt') {
+    throw new AppError('NOT_FOUND', 'That receipt is not on this bundle.');
+  }
+  const before = await loadBundle(tx, ctx, bundleId);
+  const fresh = locked.get(input.newReceiptId)!;
+  await checkNewMembers(tx, ctx, [], [fresh]);
+  oneVendor([fresh], bundle.vendorId);
+  const others = [...locked.values()].filter((d) => d.bundleId === bundleId && d.type === 'receipt' && d.id !== receiptId);
+  const year = yearOf(earliestDate([...others, fresh]));
+  await requireYearOpen(tx, ctx, year);
+
+  await refile(tx, ctx, bundle, year);
+  await tx
+    .update(documents)
+    .set({ location: 'unattached', bundleId: null, folderId: null })
+    .where(and(eq(documents.id, receiptId), eq(documents.organizationId, ctx.orgId)));
+  await attach(tx, ctx, bundleId, [fresh.id]);
+  const after = await loadBundle(tx, ctx, bundleId);
+  await recordAudit(tx, ctx, {
+    action: 'bundle.replace_receipt',
+    entityType: 'bundle',
+    entityId: bundleId,
+    summary: `${ctx.user.name} replaced the receipt paid on ${old.docDate} with one paid on ${fresh.docDate} in the ${after.vendorName} bundle (${after.year})`,
+    before: { ...auditView(before), removedReceiptId: receiptId },
+    after: { ...auditView(after), addedReceiptId: fresh.id },
+  });
+  return after;
+}
+
+/** Takes a bundle apart: invoices go back to Open Bills, receipts become unattached, the bundle row is deleted. */
+export async function unfileBundle(tx: Tx, ctx: Ctx, bundleId: string): Promise<void> {
+  requireFiler(ctx);
+  await lockBundle(tx, ctx, bundleId);
+  await lockDocuments(tx, ctx, [], bundleId);
+  const before = await loadBundle(tx, ctx, bundleId);
+  const inBundle = and(eq(documents.organizationId, ctx.orgId), eq(documents.bundleId, bundleId));
+  await tx
+    .update(documents)
+    .set({ location: 'open_bills', bundleId: null, folderId: null })
+    .where(and(inBundle, eq(documents.type, 'invoice')));
+  await tx.update(documents).set({ location: 'unattached', bundleId: null, folderId: null }).where(inBundle);
+  await tx.delete(bundles).where(and(eq(bundles.id, bundleId), eq(bundles.organizationId, ctx.orgId)));
+  await recordAudit(tx, ctx, {
+    action: 'bundle.unfile',
+    entityType: 'bundle',
+    entityId: bundleId,
+    summary: `${ctx.user.name} unfiled the ${before.vendorName} bundle paid on ${before.receiptDate} (${before.year})`,
+    before: auditView(before),
+  });
+}
+
+/** Any signed-in user may open a bundle: it is always filed in the Cabinet. */
+export async function getBundle(db: Db, ctx: Ctx, id: string): Promise<BundleDto> {
+  return loadBundle(db, ctx, id);
+}

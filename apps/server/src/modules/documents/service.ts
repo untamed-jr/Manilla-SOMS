@@ -18,7 +18,8 @@ export type StoredFile = Awaited<ReturnType<typeof putFile>>;
 
 type DocRow = typeof documents.$inferSelect;
 
-function requireFiler(ctx: Ctx): void {
+/** Admins and Filers change things; Viewers only look. Checked here as well as in the routes. */
+export function requireFiler(ctx: Ctx): void {
   if (ctx.user.role === 'viewer') throw new AppError('FORBIDDEN', 'You do not have permission to do that.');
 }
 
@@ -35,6 +36,11 @@ export function cleanFileName(name: string): string {
   // Cut by whole characters (code points), never through the middle of an emoji.
   const cut = Array.from(cleaned).slice(0, 255).join('').trim();
   return cut === '' ? 'document' : cut;
+}
+
+/** This year on the server's clock. An instant, not a calendar-date string, so reading its year is safe. */
+function currentYear(): number {
+  return new Date().getFullYear();
 }
 
 /** The year a document is filed in, or null while it is in Open Bills or unattached (no year yet). */
@@ -265,7 +271,11 @@ export async function updateDocument(tx: Tx, ctx: Ctx, id: string, input: PatchD
   if (input.docDate !== undefined && input.docDate !== row.docDate) set.docDate = input.docDate;
   if (input.poNumber !== undefined && input.poNumber !== row.poNumber) set.poNumber = input.poNumber;
   if (input.totalCents !== undefined && input.totalCents !== row.totalCents) set.totalCents = input.totalCents;
-  if (input.permanent !== undefined && input.permanent !== row.permanent) set.permanent = input.permanent;
+  if (input.permanent !== undefined && input.permanent !== row.permanent) {
+    set.permanent = input.permanent;
+    // Spec 5.1a: once untagged, it still shows in later years up to this one; tagging it again clears that.
+    set.permanentUntilYear = input.permanent ? null : currentYear();
+  }
 
   if (Object.keys(set).length === 0) return before;
 
@@ -286,8 +296,8 @@ export async function updateDocument(tx: Tx, ctx: Ctx, id: string, input: PatchD
     entityType: 'document',
     entityId: id,
     summary: `${ctx.user.name} changed ${describe(after)}`,
-    before: auditView(before),
-    after: auditView(after),
+    before: { ...auditView(before), permanentUntilYear: row.permanentUntilYear },
+    after: { ...auditView(after), permanentUntilYear: 'permanentUntilYear' in set ? set.permanentUntilYear : row.permanentUntilYear },
   });
   return after;
 }

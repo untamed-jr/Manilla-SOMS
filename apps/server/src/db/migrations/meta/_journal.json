@@ -15,6 +15,20 @@
       "when": 1791363402984,
       "tag": "0001_audit_immutable",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1791377037074,
+      "tag": "0002_permanent_until_year",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1791378256587,
+      "tag": "0003_bundle_folder_indexes",
+      "breakpoints": true
     }
   ]
 }

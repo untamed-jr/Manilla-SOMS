@@ -85,3 +85,43 @@ export type DocumentDto = {
   originalName: string;
   mime: string;
 };
+
+// Bundles. Repeated ids are allowed here and ignored by the server.
+const documentIds = z.array(z.uuid()).max(500);
+
+export const createBundleInput = z.strictObject({
+  invoiceIds: documentIds,
+  receiptIds: documentIds,
+  confirmMultipleReceipts: z.boolean().optional(),
+});
+export type CreateBundleInput = z.infer<typeof createBundleInput>;
+
+export const addReceiptInput = z.strictObject({
+  receiptId: z.uuid(),
+  invoiceIds: documentIds,
+  confirmMultipleReceipts: z.boolean().optional(),
+});
+export type AddReceiptInput = z.infer<typeof addReceiptInput>;
+
+export const replaceReceiptInput = z.strictObject({ newReceiptId: z.uuid() });
+export type ReplaceReceiptInput = z.infer<typeof replaceReceiptInput>;
+
+/** A bundle as it leaves the server: receipts by date, then invoices in Open Bills order. */
+export type BundleDto = {
+  id: string;
+  vendorId: string;
+  vendorName: string;
+  folderId: string;
+  year: number;
+  /** The earliest receipt date, which decides the year. */
+  receiptDate: string;
+  /** What the receipts add up to, or null when any receipt has no total. */
+  totalCents: number | null;
+  receipts: DocumentDto[];
+  invoices: DocumentDto[];
+};
+
+/** One entry in a folder, newest first by sortDate (YYYY-MM-DD). */
+export type FolderItem =
+  | { kind: 'bundle'; sortDate: string; bundle: BundleDto }
+  | { kind: 'document'; sortDate: string; document: DocumentDto };

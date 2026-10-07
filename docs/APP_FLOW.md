@@ -20,7 +20,6 @@ Every screen and the paths between them. Behaviour is defined by the spec; scree
 | Search results | top bar | 5 | yes | yes | yes, limited |
 | Settings, Close the year, Archives | `/settings` | 5 | yes | no | no |
 | Card wallet | `/wallet` | 6 | yes | yes | no, and no hint it exists |
-| About (version) | `/about` | not yet assigned (spec section 12 asks for it; Plan 1 shows the version in the footer only) | yes | yes | yes |
 
 Every page has the top bar (with the search box from Plan 5, the user's name and Sign out) and the version in the footer, for example "Beta 0.1.0". Roles are enforced by the server; a screen only hides what the server would refuse.
 

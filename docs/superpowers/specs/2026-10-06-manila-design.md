@@ -380,7 +380,7 @@ Version numbers use the form **x.y.z**:
 
 Until go-live, releases are beta and numbered **0.y.z-beta**, shown in the app as "Beta 0.4.0" for example. The go-live release on January 1, 2027 is **1.0.0**.
 
-The version is shown at the bottom of every screen and on an About page. Every release is listed in a CHANGELOG file in plain English and tagged in GitHub.
+The version is shown at the bottom of every screen. Every release is listed in a CHANGELOG file in plain English and tagged in GitHub.
 
 ## 13. Build order
 

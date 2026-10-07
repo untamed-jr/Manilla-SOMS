@@ -1,0 +1,17 @@
+export const ERROR_CODES = [
+  'UNAUTHENTICATED',
+  'FORBIDDEN',
+  'NOT_FOUND',
+  'VALIDATION',
+  'UNSUPPORTED_FILE',
+  'FILE_TOO_LARGE',
+  'FOLDER_NOT_EMPTY',
+  'DUPLICATE_INVOICE',
+  'MULTIPLE_RECEIPTS',
+  'RECEIPT_IN_USE',
+  'MIXED_VENDORS',
+  'INVOICE_NOT_OPEN',
+  'YEAR_CLOSED',
+] as const;
+
+export type ErrorCode = (typeof ERROR_CODES)[number];

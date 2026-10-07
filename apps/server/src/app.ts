@@ -28,7 +28,7 @@ export async function buildApp(opts: { db: Db; dataDir: string }): Promise<Fasti
   registerFolders(app, opts.db);
   await registerDocuments(app, opts.db, opts.dataDir);
   registerOpenBills(app, opts.db);
-  registerBundles(app, opts.db);
+  registerBundles(app, opts.db, opts.dataDir);
   registerSettings(app, opts.db);
   app.get('/api/health', async () => ({ ok: true, version: displayVersion(rootPackage.version) }));
   return app;

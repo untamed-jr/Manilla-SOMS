@@ -9,11 +9,11 @@ import { createDocument, getDocumentFile, updateDocument } from './service.ts';
 
 const idParams = z.object({ id: z.uuid() });
 
-/** Content-Disposition for an inline original: a plain ASCII fallback plus the real name encoded (RFC 5987). */
-function contentDisposition(name: string): string {
+/** Content-Disposition: a plain ASCII fallback plus the real name encoded (RFC 5987). Inline unless a download is asked for. */
+export function contentDisposition(name: string, kind: 'inline' | 'attachment' = 'inline'): string {
   const ascii = name.replace(/[^ -~]/g, '_').replace(/["\\%;]/g, '_');
   const encoded = encodeURIComponent(name).replace(/['()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
-  return `inline; filename="${ascii}"; filename*=UTF-8''${encoded}`;
+  return `${kind}; filename="${ascii}"; filename*=UTF-8''${encoded}`;
 }
 
 export async function registerDocuments(app: FastifyInstance, db: Db, dataDir: string): Promise<void> {

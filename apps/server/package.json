@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "start": "tsx src/main.ts",
+    "create-admin": "tsx src/cli/create-admin.ts",
     "test": "vitest run",
     "typecheck": "tsc --noEmit"
   },

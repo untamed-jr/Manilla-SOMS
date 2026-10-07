@@ -59,7 +59,7 @@ async function idleMinutes(db: Db, orgId: string): Promise<number> {
 }
 
 /** Manila serves one organization per installation, so sign-in uses the first one. */
-async function loginOrgId(db: Db): Promise<string | null> {
+export async function loginOrgId(db: Db): Promise<string | null> {
   const [org] = await db
     .select({ id: organizations.id })
     .from(organizations)

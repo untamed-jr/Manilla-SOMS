@@ -6,6 +6,7 @@ import { displayVersion } from '@manila/shared';
 import type { Db } from './db/client.ts';
 import { registerErrorHandler } from './lib/errors.ts';
 import { registerAuth } from './modules/auth/routes.ts';
+import { registerUsers } from './modules/users/routes.ts';
 
 export type { Db };
 
@@ -18,6 +19,7 @@ export async function buildApp(opts: { db: Db; dataDir: string }): Promise<Fasti
   registerErrorHandler(app);
   await app.register(cookie);
   registerAuth(app, opts.db);
+  registerUsers(app, opts.db);
   app.get('/api/health', async () => ({ ok: true, version: displayVersion(rootPackage.version) }));
   return app;
 }

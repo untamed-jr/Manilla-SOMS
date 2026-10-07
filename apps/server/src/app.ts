@@ -2,8 +2,9 @@ import { readFileSync } from 'node:fs';
 import Fastify, { type FastifyInstance } from 'fastify';
 import { displayVersion } from '@manila/shared';
 
-/** Placeholder until Task 2 adds the real database client. */
-export type Db = unknown;
+import type { Db } from './db/client.ts';
+
+export type { Db };
 
 const rootPackage = JSON.parse(
   readFileSync(new URL('../../../package.json', import.meta.url), 'utf8'),

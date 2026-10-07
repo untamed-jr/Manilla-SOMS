@@ -20,7 +20,7 @@ The owner has basic AI knowledge and almost no coding knowledge.
 
 ## Models and effort: always tell the owner
 
-The owner wants to avoid wasting usage and does not know when a model change is needed. The recommended model and effort for each kind of work are in `docs/HANDOFF.md` under "Models and effort".
+The owner wants to avoid wasting usage and does not know when a model change is needed. The recommended model and effort for each kind of work are in `docs/IMPLEMENTATION_PLAN.md` under "Models and effort".
 
 - At the start of every session, say which model and effort the session is running on and whether that matches the recommendation for the work ahead.
 - Whenever a different model or effort is called for, say plainly which of these applies:

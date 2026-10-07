@@ -81,6 +81,11 @@ Each has a suggested answer. Say "go with your suggestions" if you agree with al
 17. **Combined PDF limits.** A bundle can have at most 500 pages, and a very large photo (above any phone camera) gets a placeholder page naming the file instead of the picture. The original is always kept and opens on its own. Acceptable? Suggested: yes.
 18. **Viewers and Open Bills.** The Admin can switch on whether Viewers see Open Bills, but the screen for that setting comes with Plan 5. Until then it stays off. Acceptable? Suggested: yes.
 19. **Software licence.** The iPhone photo reader contains a component under a licence (LGPL-3.0) that matters only if Manila is later sold to other businesses. It is fine for Sherman Oaks. Should this be checked before any sale? Suggested: yes, before it is sold.
+20. **Credit memos.** A credit memo (money the vendor owes back) is filed directly, but a total cannot be negative. Should a credit memo carry a negative total? Suggested: yes, allow a negative total on credit memos only.
+21. **Renaming a vendor's folder.** Renaming a folder (for example "Invacare" to "Invacare Corporation USA") now also makes the new name count as another spelling of the same vendor, so invoices typed either way go to the same folder. It does not rename the vendor's folders in other years or the vendor in Open Bills. Should it? Suggested: no, keep it to the folder you renamed.
+22. **Correcting a document's details.** There is no screen yet to correct a document's vendor, invoice number, dates, PO number or total, although the server can do it. Today a typo means moving the document to the Trash and uploading it again. Which plan should add the screen? Suggested: Plan 2.
+23. **Permanent documents and deleting folders.** A Permanent document (such as a W-9) shows in the same vendor's folder every later year, and that folder now counts as not empty, so it cannot be deleted while the document shows. Is that what you want? Suggested: yes.
+24. **A folder you made with a vendor's name.** If you make a folder by hand called "Medline" and then a Medline invoice is filed that year, Manila now uses your folder for Medline instead of making a second "Medline" folder. Is that what you want? Suggested: yes.
 
 ## 4. Not built yet
 
@@ -92,3 +97,4 @@ Each has a suggested answer. Say "go with your suggestions" if you agree with al
 - The card wallet (Plan 6, Sherman Oaks only)
 - Installing on the Windows server, backups and remote access (Plan 7)
 - A settings screen (Plan 5)
+- A screen to correct a document's vendor, invoice number, dates, PO number or total (see question 22)

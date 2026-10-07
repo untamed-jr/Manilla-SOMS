@@ -97,7 +97,7 @@ Each server module exposes a `service.ts` of plain functions taking `(db, ctx, i
 **Interfaces:**
 - Produces: `displayVersion(v: string): string`; `buildApp(opts: { db: Db; dataDir: string }): Promise<FastifyInstance>`; `createTestApp(): Promise<{ app: FastifyInstance; db: Db; dataDir: string; close(): Promise<void> }>`; route `GET /api/health -> { ok: true, version: string }`.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```ts
 // version.test.ts
@@ -115,10 +115,10 @@ it('reports health and version', async () => {
 });
 ```
 
-- [ ] **Step 2: Run** `pnpm -r test`. Expected: FAIL, modules not found.
-- [ ] **Step 3: Implement.** Root `package.json` version `0.1.0-beta`. `createTestApp` uses a temporary directory for `dataDir`; `db` may be a stub until Task 2.
-- [ ] **Step 4: Run** `pnpm -r test`. Expected: PASS.
-- [ ] **Step 5: Commit** `chore: workspace, health check and version display`.
+- [x] **Step 2: Run** `pnpm -r test`. Expected: FAIL, modules not found.
+- [x] **Step 3: Implement.** Root `package.json` version `0.1.0-beta`. `createTestApp` uses a temporary directory for `dataDir`; `db` may be a stub until Task 2.
+- [x] **Step 4: Run** `pnpm -r test`. Expected: PASS.
+- [x] **Step 5: Commit** `chore: workspace, health check and version display`.
 
 ### Task 2: Database schema
 
@@ -146,7 +146,7 @@ it('reports health and version', async () => {
 
 `doc_date` is the invoice date for invoices and the payment date for receipts. A database trigger raises an exception on `UPDATE` or `DELETE` of `audit_entries`.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```ts
 it('applies migrations and seeds one organization', async () => {
@@ -162,10 +162,10 @@ it('refuses to change audit entries', async () => {
 it('allows only one vendor folder per vendor per year', async () => { /* second insert rejects */ });
 ```
 
-- [ ] **Step 2: Run** server tests. Expected: FAIL.
-- [ ] **Step 3: Implement** the schema, generate the migration with `drizzle-kit generate`, add the trigger in a hand-written migration, wire `createTestApp` to `createTestDb`.
-- [ ] **Step 4: Run** server tests. Expected: PASS.
-- [ ] **Step 5: Commit** `feat: database schema and migrations`.
+- [x] **Step 2: Run** server tests. Expected: FAIL.
+- [x] **Step 3: Implement** the schema, generate the migration with `drizzle-kit generate`, add the trigger in a hand-written migration, wire `createTestApp` to `createTestDb`.
+- [x] **Step 4: Run** server tests. Expected: PASS.
+- [x] **Step 5: Commit** `feat: database schema and migrations`.
 
 ### Task 3: Errors, request context and audit service
 
@@ -181,7 +181,7 @@ it('allows only one vendor folder per vendor per year', async () => { /* second 
   - `recordAudit(tx: Tx, ctx: Ctx, e: { action: string; entityType: string; entityId: string; summary: string; before?: unknown; after?: unknown }): Promise<void>`
   - `listAudit(db, ctx, filter: { userId?: string; action?: string; from?: string; to?: string; limit?: number }): Promise<AuditEntry[]>` (admin only, newest first, default limit 200)
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```ts
 it('records who, what and before/after', async () => {
@@ -195,10 +195,10 @@ it('hides the audit trail from non-admins', async () => {
 it('maps FOLDER_NOT_EMPTY to 409 with the error body', async () => { /* register a throwing route, inject, assert */ });
 ```
 
-- [ ] **Step 2: Run.** Expected: FAIL.
-- [ ] **Step 3: Implement.** Register one Fastify error handler in `buildApp` that maps `AppError` and Zod errors.
-- [ ] **Step 4: Run.** Expected: PASS.
-- [ ] **Step 5: Commit** `feat: errors, request context and audit trail`.
+- [x] **Step 2: Run.** Expected: FAIL.
+- [x] **Step 3: Implement.** Register one Fastify error handler in `buildApp` that maps `AppError` and Zod errors.
+- [x] **Step 4: Run.** Expected: PASS.
+- [x] **Step 5: Commit** `feat: errors, request context and audit trail`.
 
 ### Task 4: Sign-in, sessions and role guard
 
@@ -215,7 +215,7 @@ it('maps FOLDER_NOT_EMPTY to 409 with the error body', async () => { /* register
   - Test helper: `t.as(role: Role): Promise<{ inject(opts): Promise<Response>; ctx: Ctx }>` creates a user of that role and returns an authenticated injector.
 - Session token is 32 random bytes; only its SHA-256 is stored. Idle limit comes from setting `session_idle_minutes`, default 30.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```ts
 it('signs in with the right password and rejects the wrong one', ...);     // 200 then 401 UNAUTHENTICATED
@@ -227,10 +227,10 @@ it('requireRole blocks other roles with 403 FORBIDDEN', ...);
 it('writes auth.login and auth.logout audit entries', ...);
 ```
 
-- [ ] **Step 2: Run.** Expected: FAIL.
-- [ ] **Step 3: Implement** with `@node-rs/argon2` for hashing and `@fastify/cookie`.
-- [ ] **Step 4: Run.** Expected: PASS.
-- [ ] **Step 5: Commit** `feat: sign-in, sessions and role guard`.
+- [x] **Step 2: Run.** Expected: FAIL.
+- [x] **Step 3: Implement** with `@node-rs/argon2` for hashing and `@fastify/cookie`.
+- [x] **Step 4: Run.** Expected: PASS.
+- [x] **Step 5: Commit** `feat: sign-in, sessions and role guard`.
 
 ### Task 5: User management and first-admin setup
 
@@ -242,7 +242,7 @@ it('writes auth.login and auth.logout audit entries', ...);
 - Produces: `GET /api/users`, `POST /api/users { username, displayName, password, role }`, `PATCH /api/users/:id { displayName?, role?, active?, password? }`, all admin only. CLI `pnpm --filter @manila/server create-admin <username> <displayName>` prompts for a password.
 - Passwords need at least 12 characters. The last active admin cannot be deactivated or demoted (`VALIDATION`).
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```ts
 it('lets an admin create a filer who can then sign in', ...);
@@ -253,10 +253,10 @@ it('signs a user out everywhere when deactivated', ...);                    // t
 it('audits user.create and user.update without storing passwords', ...);    // before/after contain no hash
 ```
 
-- [ ] **Step 2: Run.** Expected: FAIL.
-- [ ] **Step 3: Implement.**
-- [ ] **Step 4: Run.** Expected: PASS.
-- [ ] **Step 5: Commit** `feat: user management`.
+- [x] **Step 2: Run.** Expected: FAIL.
+- [x] **Step 3: Implement.**
+- [x] **Step 4: Run.** Expected: PASS.
+- [x] **Step 5: Commit** `feat: user management`.
 
 ### Task 6: File store
 
@@ -272,7 +272,7 @@ it('audits user.create and user.update without storing passwords', ...);    // b
   - `MAX_UPLOAD_BYTES = 50 * 1024 * 1024`
 - Files are written to `<dataDir>/files/<first 2 hex>/<next 2 hex>/<sha256>` through a temporary file and an atomic rename, then set read-only.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```ts
 it('stores a PDF under its sha256 and returns its details', ...);
@@ -286,10 +286,10 @@ it('accepts JPG, PNG and HEIC', ...);
 it('returns bytes identical to what was stored', ...);
 ```
 
-- [ ] **Step 2: Run.** Expected: FAIL.
-- [ ] **Step 3: Implement.** Sniff by magic bytes: `%PDF-`, `FF D8 FF`, the PNG signature, and an `ftyp` box with brand `heic`, `heix`, `mif1` or `msf1`.
-- [ ] **Step 4: Run.** Expected: PASS.
-- [ ] **Step 5: Commit** `feat: content-addressed file store`.
+- [x] **Step 2: Run.** Expected: FAIL.
+- [x] **Step 3: Implement.** Sniff by magic bytes: `%PDF-`, `FF D8 FF`, the PNG signature, and an `ftyp` box with brand `heic`, `heix`, `mif1` or `msf1`.
+- [x] **Step 4: Run.** Expected: PASS.
+- [x] **Step 5: Commit** `feat: content-addressed file store`.
 
 ### Task 7: Vendors, years and folders
 
@@ -306,7 +306,7 @@ it('returns bytes identical to what was stored', ...);
   - `isFolderEmpty(tx, folderId: string): Promise<boolean>` false if any document or bundle references it, including documents in the Trash whose `trashed_from.folderId` is this folder.
   - Routes: `GET /api/years -> [{ year, status, folderCount }]` newest first; `GET /api/years/:year/folders?q=&letter=&archived=false -> [{ id, title, vendorId, itemCount, lastFiledOn, archived }]` A to Z; `POST /api/folders { year, title }` (filer, admin); `PATCH /api/folders/:id { title?, archived? }` (filer, admin); `DELETE /api/folders/:id` (admin).
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```ts
 it('normalizes vendor names', () => {
@@ -325,10 +325,10 @@ it('gives viewers read-only access', ...);                                  // G
 it('audits folder.create, folder.rename, folder.archive, folder.restore, folder.delete', ...);
 ```
 
-- [ ] **Step 2: Run.** Expected: FAIL.
-- [ ] **Step 3: Implement.**
-- [ ] **Step 4: Run.** Expected: PASS.
-- [ ] **Step 5: Commit** `feat: vendors, years and folders`.
+- [x] **Step 2: Run.** Expected: FAIL.
+- [x] **Step 3: Implement.**
+- [x] **Step 4: Run.** Expected: PASS.
+- [x] **Step 5: Commit** `feat: vendors, years and folders`.
 
 ### Task 8: Uploading and editing documents
 
@@ -352,7 +352,7 @@ it('audits folder.create, folder.rename, folder.archive, folder.restore, folder.
   - `DocumentDto = { id, type, vendorId, vendorName, invoiceNumber, docDate, poNumber, totalCents, location, folderId, bundleId, noPayment, permanent, source, originalName, mime }`
 - `destination: 'direct'` sets `noPayment: true`, location `folder`, and the folder from `ensureVendorFolder(vendor, year of invoiceDate)`.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```ts
 it('files an invoice into Open Bills and creates the vendor', ...);
@@ -377,10 +377,10 @@ it('refuses a viewer the file of an open bill', ...);                       // 4
 it('audits document.create and document.update with before and after', ...);
 ```
 
-- [ ] **Step 2: Run.** Expected: FAIL.
-- [ ] **Step 3: Implement** with `@fastify/multipart`, limit `MAX_UPLOAD_BYTES`.
-- [ ] **Step 4: Run.** Expected: PASS.
-- [ ] **Step 5: Commit** `feat: document upload, edit and download`.
+- [x] **Step 2: Run.** Expected: FAIL.
+- [x] **Step 3: Implement** with `@fastify/multipart`, limit `MAX_UPLOAD_BYTES`.
+- [x] **Step 4: Run.** Expected: PASS.
+- [x] **Step 5: Commit** `feat: document upload, edit and download`.
 
 ### Task 9: Open Bills list
 
@@ -395,7 +395,7 @@ it('audits document.create and document.update with before and after', ...);
   - `getSetting<T>(db, ctx, key, fallback: T)`, `setSetting(tx, ctx, key, value)` (admin; audited). Setting `viewers_see_open_bills`, default `false`.
   - `GET /api/settings`, `PUT /api/settings/:key` (admin).
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```ts
 it('orders by vendor, then date, then natural invoice number', () => {
@@ -410,10 +410,10 @@ it('hides Open Bills from viewers by default', ...);                        // 4
 it('shows Open Bills to viewers once the admin turns the setting on', ...);
 ```
 
-- [ ] **Step 2: Run.** Expected: FAIL.
-- [ ] **Step 3: Implement.**
-- [ ] **Step 4: Run.** Expected: PASS.
-- [ ] **Step 5: Commit** `feat: Open Bills list, search and viewer setting`.
+- [x] **Step 2: Run.** Expected: FAIL.
+- [x] **Step 3: Implement.**
+- [x] **Step 4: Run.** Expected: PASS.
+- [x] **Step 5: Commit** `feat: Open Bills list, search and viewer setting`.
 
 ### Task 10: Bundles
 
@@ -439,7 +439,7 @@ it('shows Open Bills to viewers once the admin turns the setting on', ...);
   - a bundle ending with more than one receipt needs `confirmMultipleReceipts: true`, else `MULTIPLE_RECEIPTS`
   - the folder is `ensureVendorFolder(vendor, year of the earliest receipt date)`; adding an earlier receipt later moves the bundle to that year's folder
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```ts
 it('bundles three invoices under one receipt, in date and number order', ...);
@@ -469,10 +469,10 @@ it('refuses bundling to viewers', ...);                                     // 4
 it('audits bundle.create, bundle.add_receipt, bundle.replace_receipt, bundle.unfile', ...);
 ```
 
-- [ ] **Step 2: Run.** Expected: FAIL.
-- [ ] **Step 3: Implement.** Derive the year with `Number(dateString.slice(0, 4))`; never construct a `Date` from a calendar date.
-- [ ] **Step 4: Run.** Expected: PASS.
-- [ ] **Step 5: Commit** `feat: bundles`.
+- [x] **Step 2: Run.** Expected: FAIL.
+- [x] **Step 3: Implement.** Derive the year with `Number(dateString.slice(0, 4))`; never construct a `Date` from a calendar date.
+- [x] **Step 4: Run.** Expected: PASS.
+- [x] **Step 5: Commit** `feat: bundles`.
 
 ### Task 11: Combined PDF
 
@@ -485,7 +485,7 @@ it('audits bundle.create, bundle.add_receipt, bundle.replace_receipt, bundle.unf
 - Produces: `buildBundlePdf(dataDir: string, docs: Array<{ sha256: string; mime: string }>): Promise<Uint8Array>`; `GET /api/bundles/:id/pdf` streams it as `application/pdf` with filename `<VENDOR> <receiptDate>.pdf`.
 - PDFs are appended page by page with pdf-lib. Images are converted to JPEG with sharp (HEIC included) and placed one per US Letter page, scaled to fit inside half-inch margins, never enlarged.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```ts
 it('puts the receipt first, then invoices in order', async () => {
@@ -495,10 +495,10 @@ it('leaves the stored originals byte-identical', ...);                      // s
 it('falls back to a placeholder page when a PDF cannot be parsed', ...);    // page text names the file
 ```
 
-- [ ] **Step 2: Run.** Expected: FAIL.
-- [ ] **Step 3: Implement.**
-- [ ] **Step 4: Run.** Expected: PASS.
-- [ ] **Step 5: Commit** `feat: combined bundle PDF`.
+- [x] **Step 2: Run.** Expected: FAIL.
+- [x] **Step 3: Implement.**
+- [x] **Step 4: Run.** Expected: PASS.
+- [x] **Step 5: Commit** `feat: combined bundle PDF`.
 
 ### Task 12: Trash
 
@@ -515,7 +515,7 @@ it('falls back to a placeholder page when a PDF cannot be parsed', ...);    // p
   - `DELETE /api/trash/:id` and `DELETE /api/trash` (admin). Removes rows; removes the file from disk only when no other document row shares its `sha256`.
   - `POST /api/trash/prompt-answered` (admin) stores today's date.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```ts
 it('moves an open bill to the Trash and out of Open Bills', ...);
@@ -529,10 +529,10 @@ it('prompts the admin after 90 days and not before', ...);                  // f
 it('audits trash.move, trash.restore, trash.delete and trash.empty', ...);
 ```
 
-- [ ] **Step 2: Run.** Expected: FAIL.
-- [ ] **Step 3: Implement.**
-- [ ] **Step 4: Run.** Expected: PASS.
-- [ ] **Step 5: Commit** `feat: Trash with restore and permanent delete`.
+- [x] **Step 2: Run.** Expected: FAIL.
+- [x] **Step 3: Implement.**
+- [x] **Step 4: Run.** Expected: PASS.
+- [x] **Step 5: Commit** `feat: Trash with restore and permanent delete`.
 
 ### Task 13: Web app shell, sign-in and home screen
 
@@ -547,7 +547,7 @@ it('audits trash.move, trash.restore, trash.delete and trash.empty', ...);
 - Look follows design D on the "Cabinet layout options" canvas: steel cabinet (`#55616B` body, `#7C8892` drawer fronts), manila folders (`#EBD59C` body, `#E3C87F` tab), page ground `#E7E3DA`, top bar `#2F363C`, text `#2B2620`; fonts Public Sans and IBM Plex Mono; every control at least 44 px tall.
 - Home shows drawers newest first; the two newest as drawers and, when there are more, a `View older years (N)` button that toggles the rest. The Open Bills folder shows the open count, uses `position: sticky`, and is hidden from viewers unless the setting allows it. The version from `/api/health` appears in the footer of every page.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```tsx
 it('signs in and lands on Home', ...);
@@ -558,10 +558,10 @@ it('hides the Open Bills folder from a viewer', ...);
 it('shows "Beta 0.1.0" in the footer', ...);
 ```
 
-- [ ] **Step 2: Run** `pnpm --filter @manila/web test`. Expected: FAIL.
-- [ ] **Step 3: Implement.**
-- [ ] **Step 4: Run.** Expected: PASS.
-- [ ] **Step 5: Commit** `feat: web shell, sign-in and cabinet home`.
+- [x] **Step 2: Run** `pnpm --filter @manila/web test`. Expected: FAIL.
+- [x] **Step 3: Implement.**
+- [x] **Step 4: Run.** Expected: PASS.
+- [x] **Step 5: Commit** `feat: web shell, sign-in and cabinet home`.
 
 ### Task 14: Drawer and folder screens
 
@@ -574,7 +574,7 @@ it('shows "Beta 0.1.0" in the footer', ...);
 - Drawer: search box labelled `Find a vendor folder` (filters as you type, debounced 150 ms), an `All` plus A to Z strip with letters that have no folders disabled, the line `Showing N of M folders`, `+ New folder`, and per-folder Rename, Archive and Delete in a menu. Delete is shown only to admins and only when `itemCount` is 0.
 - Folder: items newest first. A bundle row expands to show receipts then invoices, each opening its file in a new tab, plus `Download bundle`. Tags: `Paid`, `No payment`, `Permanent`. `Upload document` accepts PDF and images by button or drag and drop. Filers and admins see `Unfile` on a bundle and `Move to Trash` on a document.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```tsx
 it('filters folders by typing and by letter, and reports the count', ...);
@@ -586,10 +586,10 @@ it('expands a bundle to receipt first, then invoices', ...);
 it('hides upload, unfile and trash actions from a viewer', ...);
 ```
 
-- [ ] **Step 2: Run.** Expected: FAIL.
-- [ ] **Step 3: Implement.**
-- [ ] **Step 4: Run.** Expected: PASS.
-- [ ] **Step 5: Commit** `feat: drawer and folder screens`.
+- [x] **Step 2: Run.** Expected: FAIL.
+- [x] **Step 3: Implement.**
+- [x] **Step 4: Run.** Expected: PASS.
+- [x] **Step 5: Commit** `feat: drawer and folder screens`.
 
 ### Task 15: Open Bills screen and bundling
 
@@ -603,7 +603,7 @@ it('hides upload, unfile and trash actions from a viewer', ...);
 - `Attach receipt` is enabled when at least one bill is ticked and all ticked bills share a vendor. The dialog takes one or more receipt files with a payment date each, uploads them as receipts, then creates the bundle.
 - On `DUPLICATE_INVOICE` show `This vendor already has invoice # <n>. File it anyway?`. On `MULTIPLE_RECEIPTS` show `You've selected two receipts for this bundle. Did you mean to include both?` when bundling, or `This bundle already has a receipt. Did you mean to include two?` when adding later. Confirming repeats the request with the confirm flag. After confirming a second receipt added later, reopen the invoice selection with the bundle's invoices marked as included.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```tsx
 it('groups bills by vendor and filters by search and vendor button', ...);
@@ -615,10 +615,10 @@ it('asks before bundling two receipts and proceeds on confirm', ...);
 it('shows which bundle already has a receipt when the server says RECEIPT_IN_USE', ...);
 ```
 
-- [ ] **Step 2: Run.** Expected: FAIL.
-- [ ] **Step 3: Implement.**
-- [ ] **Step 4: Run.** Expected: PASS.
-- [ ] **Step 5: Commit** `feat: Open Bills screen and bundling`.
+- [x] **Step 2: Run.** Expected: FAIL.
+- [x] **Step 3: Implement.**
+- [x] **Step 4: Run.** Expected: PASS.
+- [x] **Step 5: Commit** `feat: Open Bills screen and bundling`.
 
 ### Task 16: Trash, users and audit screens, and the end-to-end check
 
@@ -631,7 +631,7 @@ it('shows which bundle already has a receipt when the server says RECEIPT_IN_USE
 - Produces: `GET /api/audit?userId=&action=&from=&to=` (admin). Trash page with per-item `Restore` and, for admins, `Delete permanently` and `Empty Trash`, plus the 90-day prompt `The Trash has N items. Clear it now?`. Users page (admin). Audit page (admin) with filters for user, action and date range.
 - The Playwright config launches Chromium from `/opt/pw-browsers/chromium` when that path exists.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```ts
 // e2e/core.spec.ts, against a server started on PGlite with one admin and one filer
@@ -646,10 +646,10 @@ test('an admin sees the bundle steps in the audit trail', ...);
 
 Component tests: restore removes the row; `Delete permanently` is absent for a filer; the 90-day prompt appears when `promptToClear` is true.
 
-- [ ] **Step 2: Run** `pnpm --filter @manila/web test && pnpm exec playwright test`. Expected: FAIL.
-- [ ] **Step 3: Implement.** Write the owner checklist as numbered plain-English steps that mirror the three end-to-end tests.
-- [ ] **Step 4: Run** `pnpm -r test && pnpm exec playwright test`. Expected: PASS.
-- [ ] **Step 5: Commit** `feat: Trash, users and audit screens; end-to-end check`, then tag `v0.1.0-beta`.
+- [x] **Step 2: Run** `pnpm --filter @manila/web test && pnpm exec playwright test`. Expected: FAIL.
+- [x] **Step 3: Implement.** Write the owner checklist as numbered plain-English steps that mirror the three end-to-end tests.
+- [x] **Step 4: Run** `pnpm -r test && pnpm exec playwright test`. Expected: PASS.
+- [x] **Step 5: Commit** `feat: Trash, users and audit screens; end-to-end check`, then tag `v0.1.0-beta`.
 
 ## Carry-overs from reviews
 
@@ -660,7 +660,7 @@ Notes picked up while building. Each belongs to the task named.
 - **Task 6, uploads:** Fastify's own 413 already maps to `FILE_TOO_LARGE`; set the multipart limit to `MAX_UPLOAD_BYTES`.
 - **Task 13, serving the app / go-live:** `main.ts` does not yet run migrations or close the database pool on shutdown. Add a migrate-on-start step and an `onClose` hook before the server is first run for real (no later than Plan 7).
 - **Test speed:** each test makes a fresh in-memory database (about 2 seconds). If the suite becomes slow, migrate once per file and clear tables between tests.
-- **Plan 7 / CI, real PostgreSQL:** the tests run on an in-memory database that handles one query at a time, so concurrency tests (last-admin rule in Task 5, simultaneous bundling in Task 10) show the counting logic but cannot prove row locking. Run those two tests once against a real PostgreSQL before go-live.
+- **Plan 7 / CI, real PostgreSQL:** **DONE on PostgreSQL 16 by the final review (re-run on the Windows server in Plan 7).** The tests run on an in-memory database that handles one query at a time, so concurrency tests (last-admin rule in Task 5, simultaneous bundling in Task 10) show the counting logic but cannot prove row locking. Run those two tests once against a real PostgreSQL before go-live.
 - **create-admin CLI (polish):** when there is no keyboard attached it should print a plain message and exit 1 instead of a stack trace.
 - **Plan 7, Windows server and housekeeping:** keep the data folder on NTFS (the file store uses hard links). On the real server, run `store.test.ts` once and confirm a stored file stays read-only after upload. The backup or housekeeping job should ignore or remove `.tmp-*` files older than a day (left only by a crash). On Linux the file store would also need a directory fsync.
 - **Task 8, upload wording:** Fastify's own 413 says "That upload is too large." while the file store says "That file is too large (limit 50 MB)."; make them match.
@@ -672,12 +672,12 @@ Notes picked up while building. Each belongs to the task named.
 - **Plan 1 owner checklist, questions for the owner:** (1) On a filed document, changing the vendor, or moving its date into a different year, is refused; should these corrections instead move the document to the right folder? (2) A misc document's optional `title` is accepted by the upload but not stored (no column); should a title be kept? (3) Misc documents can currently be filed into an archived folder.
 - **Task 12:** remove the temporary 501 `NOT_IMPLEMENTED` reply for deleting a document in documents/routes.ts.
 - **Plans 2 and 4:** `createDocument` records the source as `upload`; scans and email need to pass `scan` and `email`.
-- **Real PostgreSQL test pass (before go-live):** also cover simultaneous duplicate-invoice uploads (the advisory lock in documents/service.ts), besides Tasks 5 and 10.
+- **Real PostgreSQL test pass (before go-live):** **DONE on PostgreSQL 16 by the final review (re-run on the Windows server in Plan 7).** Also cover simultaneous duplicate-invoice uploads (the advisory lock in documents/service.ts), besides Tasks 5 and 10.
 - **Ask the owner at the Plan 1 checklist (bundles):** (1) The Permanent tag cannot be added or removed on a document once its year is closed (spec 11.4 locks closed years; spec 5.1a lets Admins and Filers change the tag). Should the Permanent tag be an exception? (2) "Stays visible in the years up to that point" was built as: up to and including the calendar year in which the tag was removed. Confirm. (3) A bundle's total shows the sum of its receipts' totals. (4) For three or more receipts the warning reads "You've selected N receipts for this bundle. Did you mean to include all of them?"
 - **Task 15 (web):** show the server's message for MULTIPLE_RECEIPTS rather than fixed "two" wording, so the 3+ wording is not lost. The API has no separate "add invoices" step: when a second receipt is added later, the screen must collect the extra invoices first and send one request with the receipt, the extra invoices and the confirm flag.
 - **Plan 7:** set the database session time zone explicitly (items without a date sort by their created day, which uses the database time zone).
 - **Later hardening (optional):** a clear message instead of a 500 if an admin deletes an empty folder at the very moment a bundle is filed into it; move `requireFiler` into `lib/context.ts`; share the test helpers that insert vendors and documents.
-- **End of plan:** run the whole suite once with the clock set into December 2026 and January 2027, to catch any test that depends on today's date.
+- **End of plan:** **DONE: seven clocks and time zones, all passed.** Run the whole suite once with the clock set into December 2026 and January 2027, to catch any test that depends on today's date.
 - **Before the product is published or sold (licensing):** the HEIC decoder (`heic-convert`, via `libheif-js`) contains LGPL-3.0 code; check that shipping it is acceptable. `heic-convert` itself is lightly maintained. Everything runs on the server and nothing is sent anywhere.
 - **Combined PDF limits (tell the owner in plain English):** a bundle can be at most 500 pages; a photo bigger than 100 megapixels, or a HEIC photo bigger than 50 megapixels (above any phone camera), gets a placeholder page naming the file instead of the picture. The original is always kept and opens on its own.
 - **Plan 7 (Windows install):** confirm the combined PDF with a real iPhone HEIC photo on the Windows server (tests used a generated HEVC sample).
@@ -685,7 +685,7 @@ Notes picked up while building. Each belongs to the task named.
 - **Plan 7 (leftover files and Windows):** leftover unused files can come from a crash between commit and cleanup, a failed delete, or an upload whose transaction failed. A sweep job must take the content lock for each file, check rows across all organizations, and skip files younger than a grace period. Run the `deleteFile` tests on the NTFS server; also check deleting while a download of the same file is in progress, and an identical upload straight after a delete. In `deleteFile`, only retry the read-only fix on Windows.
 - **Later (performance):** add an index on `documents(sha256)`; avoid per-item reloads in empty-Trash; log the reason when removing a file fails.
 - **Task 16 and Plan 5 (screens):** the Settings screen should hide `trash_prompt_last_answered` (admin-only, audited, visible in GET /api/settings). The Trash screen shows `trashedByName`.
-- **Real PostgreSQL pass:** also run the content-lock race (an upload against a permanent delete).
+- **Real PostgreSQL pass:** **DONE on PostgreSQL 16 by the final review (re-run on the Windows server in Plan 7).** Also run the content-lock race (an upload against a permanent delete).
 - **Owner checklist (Trash):** restoring an item can put it back inside an archived folder (hidden); a Permanent document in a closed year cannot be moved to the Trash; until the 90-day question has ever been answered, the admin is asked as soon as the Trash has an item.
 - **Final review note:** `removeUnusedFiles` is the one deliberate query not filtered by organization (a read-only existence check across companies, because stored files are shared by content).
 - **Later (web performance):** Home reads the whole Open Bills list just to show its count and refetches on window focus; add a light `/api/open-bills/count` when convenient. Forward TanStack Query's abort signal to `fetch`.
@@ -695,3 +695,11 @@ Notes picked up while building. Each belongs to the task named.
 - **Later polish (screens):** the Audit page shows times in the browser's time zone while the date filter uses the database's; set `TZ` in the web test config so tests do not depend on the machine; keep the previous Audit table on screen while a filter changes; skip a heading level fix under Audit details; tell a person who changes their own password why they were signed out; hide raw ids and internal codes in Audit "Details" when it is polished.
 - **Later (performance):** add `(organization_id, action)` index or a fixed action list for `GET /api/audit/filters`.
 - **Later (e2e):** add the Users screen and the 90-day Trash question to the end-to-end run; add screenshot-on-failure.
+- **Plan 7, sign-in attempts:** throttle sign-in attempts per username and per address, and record failed sign-ins. Owner question: how strict? Suggested: 5 wrong tries, then a short growing wait, no lock-out.
+- **Plan 7, HTTPS:** serve Manila over HTTPS (Tailscale certificates or an internal certificate), then set the cookie Secure flag and HSTS.
+- **Plan 7, production mode:** set `NODE_ENV=production` on the server.
+- **Plan 7, firewall:** the Windows firewall should allow only the office network and the tailnet.
+- **Plan 7, database role:** connect the app with a database role that has no TRUNCATE or DDL rights (the audit trail also refuses UPDATE, DELETE and TRUNCATE by trigger, but a role without those rights is a second lock).
+- **Plan 7, first run:** the order is: start the server (it sets up the database), then run `create-admin`.
+- **Dependencies, when convenient:** upgrade vitest (4.1.11 or later) and react-router (7.18 or later). `pnpm audit` reported two critical advisories in tinypool via vitest (test-only) and an open-redirect advisory in react-router 6 that this app does not trigger.
+- **Ask the owner at the Plan 1 checklist (final review):** (a) Credit memos: spec 5.5 files them directly, but totals cannot be negative. Should a credit memo carry a negative total? (b) What should renaming a vendor folder do beyond what was built? The new name now also counts as a spelling of the same vendor; should it also rename the vendor in other years and in Open Bills? (c) There is no screen to correct a document's vendor, invoice number, dates, PO or total (the server supports it). Assign to Plan 2 or 3; today a typo means Trash and upload again. (d) New behaviour: a Permanent document counts as content of the later-year folders that show it, so those folders cannot be deleted while it shows. (e) New behaviour: a folder made by hand with the same title as a vendor is adopted by that vendor when the vendor's invoice is filed that year, instead of a second folder being made.

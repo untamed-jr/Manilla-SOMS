@@ -2,7 +2,7 @@
 
 Used when a plan is run with subagent-driven development: the main session coordinates, and fresh subagents build and check one task at a time. The standing rules are in `CLAUDE.md`. The spec (`docs/superpowers/specs/2026-10-06-manila-design.md`) wins over everything here.
 
-Models and effort for each role are in `docs/HANDOFF.md` under "Models and effort". Pass the model when spawning each subagent.
+Models and effort for each role are in `docs/IMPLEMENTATION_PLAN.md` under "Models and effort". Pass the model when spawning each subagent.
 
 ## The loop for each task
 

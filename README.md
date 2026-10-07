@@ -8,7 +8,7 @@ First customer: Sherman Oaks Medical Supplies. Target: version 1.0.0 live on Jan
 
 ## Status
 
-Design approved. Plan 1 (core cabinet) is built: sign-in, the cabinet and its folders, Open Bills, bundling a receipt with its invoices, the combined PDF, the Trash, users and the audit trail. Current version: 0.1.0-beta (awaiting the final review and tag). Plans 2 to 7 are not built yet.
+Design approved. Plan 1 (core cabinet) is built (0.1.0-beta): sign-in, the cabinet and its folders, Open Bills, bundling a receipt with its invoices, the combined PDF, the Trash, users and the audit trail. Plan 1 is built: current version 0.1.0-beta. Plans 2 to 7 are not built yet.
 
 ## Where things are
 
@@ -41,7 +41,26 @@ Needs Node.js 22 and pnpm 10. Install once with `pnpm install`.
 - Start the server: `pnpm --filter @manila/server start` (needs `DATABASE_URL`; brings the database up to date, then listens on port 3000 and serves the built screens; `/api/health` shows the version)
 - Work on the screens: `pnpm --filter @manila/web dev` (with the server running)
 
-The sign-in page and the home screen exist; the other screens arrive in later tasks of Plan 1.
+### First run (for a technical helper)
+
+1. Make an empty PostgreSQL database and set `DATABASE_URL` to its address, for example `postgres://user:password@localhost:5432/manila`.
+2. Build the screens once with `pnpm build`.
+3. Start the server once with `pnpm --filter @manila/server start`. This sets up the database tables. Leave it running.
+4. In a second window, with the same `DATABASE_URL`, make the first Admin: `pnpm --filter @manila/server create-admin <username> "<Display Name>"`. It asks for a password (at least 12 characters) twice.
+5. Open `http://localhost:3000` and sign in with that login. The Admin adds everyone else from the Users screen.
+
+### Settings
+
+Set in the server's environment, never in the repository.
+
+| Setting | What it does |
+|---|---|
+| `DATABASE_URL` | Address of the PostgreSQL database. Required. |
+| `PORT` | Port the server listens on. Default `3000`. |
+| `MANILA_DATA_DIR` | Folder where uploaded files are kept. Default `./data`, relative to `apps/server`. Keep it backed up. |
+| `MANILA_WEB_DIR` | Folder holding the built screens. Default `apps/web/dist`. |
+| `LOG_LEVEL` | How much the server writes to its log: `error`, `warn`, `info` (default) or `debug`. Cookies and request bodies are never logged. |
+| `ORGANIZATION_NAME` | Company name used by `create-admin` the first time it runs. Default "My Company". |
 
 ## Versions
 

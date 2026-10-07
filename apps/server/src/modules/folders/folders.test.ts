@@ -1,0 +1,390 @@
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { and, eq } from 'drizzle-orm';
+import { auditEntries, bundles, documents, folders, organizations, vendorAliases, vendors, years } from '../../db/schema.ts';
+import { createTestApp, TEST_ORG_ID } from '../../test/helpers.ts';
+import { ensureVendorFolder, ensureYear, isFolderEmpty, resolveVendor } from './service.ts';
+
+type T = Awaited<ReturnType<typeof createTestApp>>;
+let t: T;
+
+beforeEach(async () => {
+  t = await createTestApp();
+});
+afterEach(async () => {
+  await t.close();
+});
+
+async function ctx() {
+  return (await t.as('admin')).ctx;
+}
+
+async function makeFolder(year: number, title: string, vendorId: string | null = null) {
+  await t.db.insert(years).values({ organizationId: TEST_ORG_ID, year }).onConflictDoNothing();
+  const [row] = await t.db.insert(folders).values({ organizationId: TEST_ORG_ID, year, title, vendorId }).returning();
+  return row!;
+}
+
+async function makeDoc(
+  userId: string,
+  folderId: string | null,
+  extra: Partial<typeof documents.$inferInsert> = {},
+) {
+  const [row] = await t.db
+    .insert(documents)
+    .values({
+      organizationId: TEST_ORG_ID,
+      sha256: 'a'.repeat(64),
+      mime: 'application/pdf',
+      sizeBytes: 10,
+      originalName: 'x.pdf',
+      type: 'misc',
+      source: 'upload',
+      location: 'folder',
+      folderId,
+      createdBy: userId,
+      ...extra,
+    })
+    .returning();
+  return row!;
+}
+
+describe('vendors, years and folders', () => {
+  it('resolves name variants to one vendor and one folder per year', async () => {
+    const c = await ctx();
+    const ids = new Set<string>();
+    const folderIds = new Set<string>();
+    for (const name of ['Permobil', 'PERMOBIL ', 'permobil', 'Permobil, Inc.', 'Permobil  Inc']) {
+      await t.db.transaction(async (tx) => {
+        const v = await resolveVendor(tx, c, name);
+        ids.add(v.id);
+        folderIds.add((await ensureVendorFolder(tx, c, v.id, 2026)).id);
+      });
+    }
+    expect(ids.size).toBe(1);
+    expect(folderIds.size).toBe(1);
+    const [v] = await t.db.select().from(vendors);
+    expect(v!.name).toBe('Permobil'); // the name as first typed
+    expect(v!.nameKey).toBe('permobil');
+    expect(await t.db.select().from(folders)).toHaveLength(1);
+  });
+
+  it('resolves through an alias and keeps vendors separate per organization key', async () => {
+    const c = await ctx();
+    const { vendorAliases } = await import('../../db/schema.ts');
+    const v = await t.db.transaction((tx) => resolveVendor(tx, c, 'Permobil'));
+    await t.db.insert(vendorAliases).values({ organizationId: TEST_ORG_ID, vendorId: v.id, aliasKey: 'pmi' });
+    const again = await t.db.transaction((tx) => resolveVendor(tx, c, 'PMI '));
+    expect(again.id).toBe(v.id);
+    const other = await t.db.transaction((tx) => resolveVendor(tx, c, 'Other Vendor'));
+    expect(other.id).not.toBe(v.id);
+  });
+
+  it('refuses an empty vendor name', async () => {
+    const c = await ctx();
+    await expect(t.db.transaction((tx) => resolveVendor(tx, c, '   '))).rejects.toMatchObject({ code: 'VALIDATION' });
+  });
+
+  // The in-memory database runs one query at a time, so this checks the find-or-create logic for repeated and
+  // overlapping calls, not true parallelism. Real parallel behaviour is covered only by the carry-over to run on PostgreSQL.
+  it('finds the same vendor and folder for many overlapping requests with name variants', async () => {
+    const c = await ctx();
+    const names = ['Acme Supply', 'ACME SUPPLY ', 'acme supply, Inc.', 'Acme  Supply', 'acme supply'];
+    const results = await Promise.all(
+      names.flatMap((n) =>
+        [0, 1].map(() =>
+          t.db.transaction(async (tx) => {
+            const v = await resolveVendor(tx, c, n);
+            const f = await ensureVendorFolder(tx, c, v.id, 2026);
+            return { v: v.id, f: f.id };
+          }),
+        ),
+      ),
+    );
+    expect(new Set(results.map((r) => r.v)).size).toBe(1);
+    expect(new Set(results.map((r) => r.f)).size).toBe(1);
+    expect(await t.db.select().from(vendors)).toHaveLength(1);
+    expect(await t.db.select().from(folders)).toHaveLength(1);
+    expect(await t.db.select().from(years)).toHaveLength(1);
+  });
+
+  it('creates the year the first time something needs it', async () => {
+    const c = await ctx();
+    expect(await t.db.select().from(years)).toHaveLength(0);
+    await t.db.transaction((tx) => ensureYear(tx, c, 2027));
+    await t.db.transaction((tx) => ensureYear(tx, c, 2027));
+    const rows = await t.db.select().from(years);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ year: 2027, status: 'open' });
+
+    const v = await t.db.transaction((tx) => resolveVendor(tx, c, 'Zed'));
+    await t.db.transaction((tx) => ensureVendorFolder(tx, c, v.id, 2028));
+    expect((await t.db.select().from(years)).map((y) => y.year).sort()).toEqual([2027, 2028]);
+  });
+
+  it('does not create a new folder in a closed year but returns an existing one', async () => {
+    const c = await ctx();
+    const v = await t.db.transaction((tx) => resolveVendor(tx, c, 'Zed'));
+    const existing = await t.db.transaction((tx) => ensureVendorFolder(tx, c, v.id, 2025));
+    await t.db.update(years).set({ status: 'closed' }).where(eq(years.year, 2025));
+    expect((await t.db.transaction((tx) => ensureVendorFolder(tx, c, v.id, 2025))).id).toBe(existing.id);
+    const v2 = await t.db.transaction((tx) => resolveVendor(tx, c, 'New Vendor'));
+    await expect(t.db.transaction((tx) => ensureVendorFolder(tx, c, v2.id, 2025))).rejects.toMatchObject({
+      code: 'YEAR_CLOSED',
+    });
+  });
+
+  it('lists years newest first with folder counts', async () => {
+    const a = await t.as('viewer');
+    await makeFolder(2025, 'A');
+    await makeFolder(2026, 'B');
+    await makeFolder(2026, 'C');
+    const res = await a.inject({ method: 'GET', url: '/api/years' });
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toEqual([
+      { year: 2026, status: 'open', folderCount: 2 },
+      { year: 2025, status: 'open', folderCount: 1 },
+    ]);
+  });
+
+  it('lists folders A to Z, ignoring case, and filters by q and letter', async () => {
+    const a = await t.as('viewer');
+    for (const title of ['zeta', 'Alpha Co', 'beta', 'Apex', 'ALPHA', 'Gamma Alpha']) await makeFolder(2026, title);
+    await makeFolder(2025, 'Other year');
+    const get = async (qs = '') => {
+      const res = await a.inject({ method: 'GET', url: `/api/years/2026/folders${qs}` });
+      expect(res.statusCode).toBe(200);
+      return res.json().map((f: { title: string }) => f.title);
+    };
+    expect(await get()).toEqual(['Alpha Co', 'ALPHA', 'Apex', 'beta', 'Gamma Alpha', 'zeta'].sort((x, y) => x.toLowerCase().localeCompare(y.toLowerCase())));
+    expect((await get()).map((s: string) => s.toLowerCase())).toEqual(['alpha', 'alpha co', 'apex', 'beta', 'gamma alpha', 'zeta']);
+    expect((await get('?q=ALPHA')).map((s: string) => s.toLowerCase())).toEqual(['alpha', 'alpha co', 'gamma alpha']);
+    expect(await get('?q=%25')).toEqual([]);
+    expect((await get('?letter=a')).map((s: string) => s.toLowerCase())).toEqual(['alpha', 'alpha co', 'apex']);
+    expect(await get('?letter=Z')).toEqual(['zeta']);
+  });
+
+  it('reports item counts, last filed date and archived flag', async () => {
+    const a = await t.as('admin');
+    const f = await makeFolder(2026, 'Counted');
+    const empty = await makeFolder(2026, 'Empty');
+    await makeDoc(a.ctx.user.id, f.id, { docDate: '2026-03-05' });
+    await makeDoc(a.ctx.user.id, f.id, { docDate: '2026-12-31' });
+    const [b] = await t.db
+      .insert(bundles)
+      .values({ organizationId: TEST_ORG_ID, vendorId: (await t.db.insert(vendors).values({ organizationId: TEST_ORG_ID, name: 'V', nameKey: 'v' }).returning())[0]!.id, folderId: f.id, createdBy: a.ctx.user.id })
+      .returning();
+    await makeDoc(a.ctx.user.id, null, { location: 'bundle', bundleId: b!.id, type: 'invoice', docDate: '2026-04-01' });
+    const res = await a.inject({ method: 'GET', url: '/api/years/2026/folders' });
+    const rows = res.json();
+    expect(rows.find((r: { id: string }) => r.id === f.id)).toMatchObject({
+      title: 'Counted',
+      vendorId: null,
+      itemCount: 3,
+      lastFiledOn: '2026-12-31',
+      archived: false,
+    });
+    expect(rows.find((r: { id: string }) => r.id === empty.id)).toMatchObject({ itemCount: 0, lastFiledOn: null });
+  });
+
+  it('hides archived folders unless asked', async () => {
+    const a = await t.as('filer');
+    const f = await makeFolder(2026, 'Old');
+    await makeFolder(2026, 'Current');
+    const patch = await a.inject({ method: 'PATCH', url: `/api/folders/${f.id}`, payload: { archived: true } });
+    expect(patch.statusCode).toBe(200);
+    const shown = await a.inject({ method: 'GET', url: '/api/years/2026/folders' });
+    expect(shown.json().map((x: { title: string }) => x.title)).toEqual(['Current']);
+    const arch = await a.inject({ method: 'GET', url: '/api/years/2026/folders?archived=true' });
+    expect(arch.json().map((x: { title: string; archived: boolean }) => [x.title, x.archived])).toEqual([['Old', true]]);
+  });
+
+  it('lets a filer create, rename and archive but not delete', async () => {
+    const a = await t.as('filer');
+    const created = await a.inject({ method: 'POST', url: '/api/folders', payload: { year: 2026, title: '  Contracts ' } });
+    expect(created.statusCode).toBe(200);
+    expect(created.json().folder).toMatchObject({ title: 'Contracts', vendorId: null, archived: false, itemCount: 0, lastFiledOn: null });
+    const id = created.json().folder.id;
+    const renamed = await a.inject({ method: 'PATCH', url: `/api/folders/${id}`, payload: { title: 'Leases' } });
+    expect(renamed.json().folder.title).toBe('Leases');
+    const archived = await a.inject({ method: 'PATCH', url: `/api/folders/${id}`, payload: { archived: true } });
+    expect(archived.json().folder.archived).toBe(true);
+    const del = await a.inject({ method: 'DELETE', url: `/api/folders/${id}` });
+    expect(del.statusCode).toBe(403);
+    expect(await t.db.select().from(folders).where(eq(folders.id, id))).toHaveLength(1);
+  });
+
+  it('trims titles and refuses empty or duplicate ones', async () => {
+    const a = await t.as('filer');
+    const post = (title: string, year = 2026) => a.inject({ method: 'POST', url: '/api/folders', payload: { year, title } });
+    expect((await post('   ')).statusCode).toBe(400);
+    expect((await post('Leases')).statusCode).toBe(200);
+    const dup = await post(' LEASES ');
+    expect(dup.statusCode).toBe(400);
+    expect(dup.json().error.code).toBe('VALIDATION');
+    expect(dup.json().error.message).toBe('A folder called "LEASES" already exists in 2026.');
+    expect((await post('Leases', 2027)).statusCode).toBe(200);
+    const other = (await post('Other')).json().folder.id;
+    const clash = await a.inject({ method: 'PATCH', url: `/api/folders/${other}`, payload: { title: 'leases' } });
+    expect(clash.statusCode).toBe(400);
+    expect((await a.inject({ method: 'PATCH', url: `/api/folders/${other}`, payload: { title: '  ' } })).statusCode).toBe(400);
+    expect((await a.inject({ method: 'PATCH', url: `/api/folders/${other}`, payload: {} })).statusCode).toBe(400);
+    // Renaming to a different case of its own title is allowed.
+    expect((await a.inject({ method: 'PATCH', url: `/api/folders/${other}`, payload: { title: 'OTHER' } })).statusCode).toBe(200);
+  });
+
+  it('creates the year when a folder is made in a new year', async () => {
+    const a = await t.as('filer');
+    await a.inject({ method: 'POST', url: '/api/folders', payload: { year: 2031, title: 'New' } });
+    expect((await t.db.select().from(years)).map((y) => y.year)).toEqual([2031]);
+  });
+
+  it('refuses changes to folders in a closed year', async () => {
+    const a = await t.as('admin');
+    const f = await makeFolder(2025, 'Locked');
+    await t.db.update(years).set({ status: 'closed' }).where(eq(years.year, 2025));
+    const expectClosed = (res: { statusCode: number; json(): { error: { code: string } } }) => {
+      expect(res.statusCode).toBe(409);
+      expect(res.json().error.code).toBe('YEAR_CLOSED');
+    };
+    expectClosed(await a.inject({ method: 'POST', url: '/api/folders', payload: { year: 2025, title: 'New' } }));
+    expectClosed(await a.inject({ method: 'PATCH', url: `/api/folders/${f.id}`, payload: { title: 'Renamed' } }));
+    expectClosed(await a.inject({ method: 'PATCH', url: `/api/folders/${f.id}`, payload: { archived: true } }));
+    expectClosed(await a.inject({ method: 'DELETE', url: `/api/folders/${f.id}` }));
+    // Browsing still works.
+    expect((await a.inject({ method: 'GET', url: '/api/years/2025/folders' })).statusCode).toBe(200);
+  });
+
+  it('deletes an empty folder', async () => {
+    const a = await t.as('admin');
+    const f = await makeFolder(2026, 'Empty');
+    const res = await a.inject({ method: 'DELETE', url: `/api/folders/${f.id}` });
+    expect(res.statusCode).toBe(200);
+    expect(await t.db.select().from(folders)).toHaveLength(0);
+    expect((await a.inject({ method: 'DELETE', url: `/api/folders/${f.id}` })).statusCode).toBe(404);
+  });
+
+  it('refuses to delete a folder holding a document', async () => {
+    const a = await t.as('admin');
+    const f = await makeFolder(2026, 'Full');
+    await makeDoc(a.ctx.user.id, f.id);
+    const res = await a.inject({ method: 'DELETE', url: `/api/folders/${f.id}` });
+    expect(res.statusCode).toBe(409);
+    expect(res.json().error.code).toBe('FOLDER_NOT_EMPTY');
+  });
+
+  it('refuses to delete a folder whose only document is in the Trash', async () => {
+    const a = await t.as('admin');
+    const f = await makeFolder(2026, 'Was full');
+    await makeDoc(a.ctx.user.id, null, { location: 'trash', trashedFrom: { location: 'folder', folderId: f.id } });
+    expect(await t.db.transaction((tx) => isFolderEmpty(tx, f.id))).toBe(false);
+    const res = await a.inject({ method: 'DELETE', url: `/api/folders/${f.id}` });
+    expect(res.statusCode).toBe(409);
+    expect(res.json().error.code).toBe('FOLDER_NOT_EMPTY');
+  });
+
+  it('refuses to delete a folder holding a bundle or a Permanent document', async () => {
+    const a = await t.as('admin');
+    const [v] = await t.db.insert(vendors).values({ organizationId: TEST_ORG_ID, name: 'V', nameKey: 'v' }).returning();
+    const withBundle = await makeFolder(2026, 'Bundled', v!.id);
+    await t.db.insert(bundles).values({ organizationId: TEST_ORG_ID, vendorId: v!.id, folderId: withBundle.id, createdBy: a.ctx.user.id });
+    const withPermanent = await makeFolder(2026, 'Permanent');
+    await makeDoc(a.ctx.user.id, withPermanent.id, { permanent: true });
+    for (const f of [withBundle, withPermanent]) {
+      const res = await a.inject({ method: 'DELETE', url: `/api/folders/${f.id}` });
+      expect(res.statusCode).toBe(409);
+      expect(res.json().error.code).toBe('FOLDER_NOT_EMPTY');
+    }
+    const unrelated = await makeFolder(2026, 'Unrelated');
+    await makeDoc(a.ctx.user.id, null, { location: 'trash', trashedFrom: { location: 'folder', folderId: withBundle.id } });
+    expect(await t.db.transaction((tx) => isFolderEmpty(tx, unrelated.id))).toBe(true);
+  });
+
+  it('gives viewers read-only access', async () => {
+    const v = await t.as('viewer');
+    const f = await makeFolder(2026, 'Seen');
+    expect((await v.inject({ method: 'GET', url: '/api/years' })).statusCode).toBe(200);
+    expect((await v.inject({ method: 'GET', url: '/api/years/2026/folders' })).statusCode).toBe(200);
+    expect((await v.inject({ method: 'POST', url: '/api/folders', payload: { year: 2026, title: 'X' } })).statusCode).toBe(403);
+    expect((await v.inject({ method: 'PATCH', url: `/api/folders/${f.id}`, payload: { title: 'Y' } })).statusCode).toBe(403);
+    expect((await v.inject({ method: 'DELETE', url: `/api/folders/${f.id}` })).statusCode).toBe(403);
+    expect((await t.app.inject({ method: 'GET', url: '/api/years' })).statusCode).toBe(401);
+  });
+
+  it('validates the year and ids', async () => {
+    const a = await t.as('admin');
+    expect((await a.inject({ method: 'GET', url: '/api/years/abc/folders' })).statusCode).toBe(400);
+    expect((await a.inject({ method: 'POST', url: '/api/folders', payload: { year: 'x', title: 'T' } })).statusCode).toBe(400);
+    expect((await a.inject({ method: 'PATCH', url: '/api/folders/not-a-uuid', payload: { title: 'T' } })).statusCode).toBe(400);
+    const missing = await a.inject({ method: 'PATCH', url: '/api/folders/00000000-0000-4000-8000-0000000000aa', payload: { title: 'T' } });
+    expect(missing.statusCode).toBe(404);
+  });
+
+  it('audits folder.create, folder.rename, folder.archive, folder.restore, folder.delete', async () => {
+    const a = await t.as('admin');
+    const id = (await a.inject({ method: 'POST', url: '/api/folders', payload: { year: 2026, title: 'Leases' } })).json().folder.id;
+    await a.inject({ method: 'PATCH', url: `/api/folders/${id}`, payload: { title: 'Contracts' } });
+    await a.inject({ method: 'PATCH', url: `/api/folders/${id}`, payload: { archived: true } });
+    await a.inject({ method: 'PATCH', url: `/api/folders/${id}`, payload: { archived: false } });
+    await a.inject({ method: 'DELETE', url: `/api/folders/${id}` });
+    const rows = (await t.db.select().from(auditEntries).where(and(eq(auditEntries.entityType, 'folder'), eq(auditEntries.entityId, id)))).sort(
+      (x, y) => x.createdAt.getTime() - y.createdAt.getTime(),
+    );
+    expect(rows.map((r) => r.action)).toEqual(['folder.create', 'folder.rename', 'folder.archive', 'folder.restore', 'folder.delete']);
+    expect(rows[0]).toMatchObject({ userId: a.ctx.user.id, before: null, after: { title: 'Leases', year: 2026, archived: false } });
+    expect(rows[1]).toMatchObject({ before: { title: 'Leases' }, after: { title: 'Contracts' } });
+    expect(rows[2]).toMatchObject({ before: { archived: false }, after: { archived: true } });
+    expect(rows[3]).toMatchObject({ before: { archived: true }, after: { archived: false } });
+    expect(rows[4]).toMatchObject({ before: { title: 'Contracts' }, after: null });
+  });
+
+  it('writes no audit entry and keeps the folder when a change is refused', async () => {
+    const a = await t.as('admin');
+    const f = await makeFolder(2026, 'Keep');
+    await makeDoc(a.ctx.user.id, f.id);
+    await a.inject({ method: 'DELETE', url: `/api/folders/${f.id}` });
+    expect(await t.db.select().from(auditEntries).where(eq(auditEntries.action, 'folder.delete'))).toHaveLength(0);
+  });
+
+  it('keeps organizations apart', async () => {
+    const OTHER = '00000000-0000-4000-8000-000000000002';
+    await t.db.insert(organizations).values({ id: OTHER, name: 'Other Org' });
+    await t.db.insert(years).values({ organizationId: OTHER, year: 2024 });
+    await t.db.insert(years).values({ organizationId: OTHER, year: 2026 });
+    const [bv] = await t.db.insert(vendors).values({ organizationId: OTHER, name: 'Permobil', nameKey: 'permobil' }).returning();
+    const [bf] = await t.db.insert(folders).values({ organizationId: OTHER, year: 2026, title: 'Theirs', vendorId: bv!.id }).returning();
+
+    const a = await t.as('admin');
+    await makeFolder(2026, 'Ours');
+    const yearsRes = await a.inject({ method: 'GET', url: '/api/years' });
+    expect(yearsRes.json().map((y: { year: number }) => y.year)).toEqual([2026]);
+    expect(yearsRes.json()[0].folderCount).toBe(1);
+    const list = await a.inject({ method: 'GET', url: '/api/years/2026/folders' });
+    expect(list.json().map((f: { title: string }) => f.title)).toEqual(['Ours']);
+
+    const mine = await t.db.transaction((tx) => resolveVendor(tx, a.ctx, 'PERMOBIL'));
+    expect(mine.id).not.toBe(bv!.id);
+    expect(mine.organizationId).toBe(TEST_ORG_ID);
+    const theirs = await t.db.select().from(vendors).where(eq(vendors.id, bv!.id));
+    expect(theirs[0]).toMatchObject({ name: 'Permobil', nameKey: 'permobil', organizationId: OTHER });
+    expect(await t.db.select().from(vendors)).toHaveLength(2);
+
+    // Aliases never cross organizations, whichever side of the alias row is wrong.
+    const alias = (organizationId: string, vendorId: string, aliasKey: string) =>
+      t.db.insert(vendorAliases).values({ organizationId, vendorId, aliasKey });
+    await alias(OTHER, bv!.id, 'pmi'); // their alias, their vendor
+    await alias(TEST_ORG_ID, bv!.id, 'corrupt'); // our alias row pointing at their vendor
+    await alias(OTHER, mine.id, 'zzz'); // their alias row pointing at our vendor
+    for (const name of ['PMI', 'Corrupt', 'ZZZ']) {
+      const v = await t.db.transaction((tx) => resolveVendor(tx, a.ctx, name));
+      expect(v.organizationId).toBe(TEST_ORG_ID);
+      expect(v.id).not.toBe(bv!.id);
+      if (name === 'ZZZ') expect(v.id).not.toBe(mine.id);
+    }
+
+    const patch = await a.inject({ method: 'PATCH', url: `/api/folders/${bf!.id}`, payload: { title: 'Mine now' } });
+    expect(patch.statusCode).toBe(404);
+    const del = await a.inject({ method: 'DELETE', url: `/api/folders/${bf!.id}` });
+    expect(del.statusCode).toBe(404);
+    expect((await t.db.select().from(folders).where(eq(folders.id, bf!.id)))[0]!.title).toBe('Theirs');
+  });
+});

@@ -2,6 +2,7 @@ import { and, eq, ne, sql } from 'drizzle-orm';
 import {
   normalizeInvoiceNumber,
   type DocumentDto,
+  type DocumentType,
   type PatchDocumentInput,
   type UploadMeta,
 } from '@manila/shared';
@@ -71,6 +72,13 @@ export async function loadDto(db: Db | Tx, ctx: Ctx, id: string): Promise<Docume
   return toDto(r.d, r.vendorName);
 }
 
+/** The reason a document was filed without a payment, as the screens get it. */
+function noPaymentReasonOf(d: DocRow): DocumentDto['noPaymentReason'] {
+  if (d.noPaymentReasonCode === 'card_refund') return { code: 'card_refund' };
+  if (d.noPaymentReasonCode === 'other' && d.noPaymentReason) return { code: 'other', text: d.noPaymentReason };
+  return null;
+}
+
 /** The shape every document leaves the server in. Other modules reuse it rather than mapping rows themselves. */
 export function toDto(d: DocRow, vendorName: string | null): DocumentDto {
   return {
@@ -86,6 +94,8 @@ export function toDto(d: DocRow, vendorName: string | null): DocumentDto {
     folderId: d.folderId,
     bundleId: d.bundleId,
     noPayment: d.noPayment,
+    noPaymentReason: noPaymentReasonOf(d),
+    label: d.label,
     permanent: d.permanent,
     source: d.source,
     originalName: d.originalName,
@@ -100,8 +110,31 @@ export function auditView(d: DocumentDto) {
 }
 
 export function describe(d: DocumentDto): string {
-  const what = d.type === 'invoice' ? `invoice ${d.invoiceNumber}` : d.type === 'receipt' ? 'a receipt' : `the document ${d.originalName}`;
+  const what =
+    d.type === 'invoice'
+      ? `invoice ${d.invoiceNumber}`
+      : d.type === 'credit_memo'
+        ? `credit memo ${d.invoiceNumber}`
+        : d.type === 'receipt'
+          ? 'a receipt'
+          : `the document ${d.label ?? d.originalName}`;
   return d.vendorName ? `${what} from ${d.vendorName}` : what;
+}
+
+/** A credit memo's total is below zero; every other total is never below zero. Zod checks it too, and so does the database. */
+function checkTotalSign(type: DocumentType, totalCents: number): void {
+  if (!Number.isSafeInteger(totalCents)) throw new AppError('VALIDATION', 'A total must be a whole number of cents.');
+  if (type === 'credit_memo' && totalCents >= 0) throw new AppError('VALIDATION', 'A credit memo is an amount below zero.');
+  if (type !== 'credit_memo' && totalCents < 0) throw new AppError('VALIDATION', 'Only a credit memo can be below zero.');
+}
+
+/** The "What is it?" label: trimmed, 1 to 80 characters. */
+function checkLabel(label: string): string {
+  const trimmed = label.trim();
+  if (trimmed.length < 1 || Array.from(trimmed).length > 80) {
+    throw new AppError('VALIDATION', 'Say what the document is in 1 to 80 characters, for example W-9.');
+  }
+  return trimmed;
 }
 
 /**
@@ -110,25 +143,30 @@ export function describe(d: DocumentDto): string {
  * The lock lasts until the transaction ends. The in-memory test database handles one query at a time, so
  * this is only provable on real PostgreSQL (see the Plan 1 carry-over about running concurrency tests there).
  */
-async function lockInvoiceKey(tx: Tx, ctx: Ctx, vendorId: string, key: string): Promise<void> {
-  await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`${ctx.orgId}:${vendorId}:${key}`}))`);
+async function lockInvoiceKey(tx: Tx, ctx: Ctx, vendorId: string, type: DocumentType, key: string): Promise<void> {
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`${ctx.orgId}:${vendorId}:${type}:${key}`}))`);
 }
 
-/** Throws DUPLICATE_INVOICE if this vendor already has an invoice with the same number (ignoring the Trash and `exceptId`). */
-async function checkDuplicate(tx: Tx, ctx: Ctx, vendorId: string, key: string, exceptId?: string): Promise<void> {
+/**
+ * Throws DUPLICATE_INVOICE if this vendor already has a document of the same type (an invoice, or a credit memo) with the
+ * same number, ignoring the Trash and `exceptId`. Invoice 100 and credit memo 100 are not duplicates of each other.
+ */
+async function checkDuplicate(tx: Tx, ctx: Ctx, vendorId: string, type: 'invoice' | 'credit_memo', key: string, exceptId?: string): Promise<void> {
   const conditions = [
     eq(documents.organizationId, ctx.orgId),
     eq(documents.vendorId, vendorId),
-    eq(documents.type, 'invoice'),
+    eq(documents.type, type),
     eq(documents.invoiceNumberKey, key),
     ne(documents.location, 'trash'),
   ];
   if (exceptId) conditions.push(ne(documents.id, exceptId));
   const [dup] = await tx.select({ id: documents.id }).from(documents).where(and(...conditions)).limit(1);
   if (dup) {
+    const what = type === 'credit_memo' ? 'a credit memo' : 'an invoice';
+    const other = type === 'credit_memo' ? 'credit memo' : 'invoice';
     throw new AppError(
       'DUPLICATE_INVOICE',
-      'This vendor already has an invoice with that number. Continue only if it is really a different invoice.',
+      `This vendor already has ${what} with that number. Continue only if it is really a different ${other}.`,
       { existingId: dup.id },
     );
   }
@@ -159,35 +197,41 @@ export async function createDocument(
   };
 
   let row: DocRow;
-  if (meta.kind === 'invoice') {
+  if (meta.kind === 'invoice' || meta.kind === 'credit_memo') {
+    const type = meta.kind;
+    const number = meta.kind === 'invoice' ? meta.invoiceNumber : meta.creditMemoNumber;
+    const date = meta.kind === 'invoice' ? meta.invoiceDate : meta.creditMemoDate;
+    if (number.trim() === '') throw new AppError('VALIDATION', `${type === 'credit_memo' ? 'A credit memo' : 'An invoice'} needs a number.`);
+    checkTotalSign(type, meta.totalCents);
     const vendor = await resolveVendor(tx, ctx, meta.vendorName);
-    const key = normalizeInvoiceNumber(meta.invoiceNumber);
-    await lockInvoiceKey(tx, ctx, vendor.id, key);
-    if (!meta.confirmDuplicate) await checkDuplicate(tx, ctx, vendor.id, key);
-    const invoice = {
+    const key = normalizeInvoiceNumber(number);
+    await lockInvoiceKey(tx, ctx, vendor.id, type, key);
+    if (!meta.confirmDuplicate) await checkDuplicate(tx, ctx, vendor.id, type, key);
+    const bill = {
       ...base,
-      type: 'invoice' as const,
+      type,
       vendorId: vendor.id,
-      invoiceNumber: meta.invoiceNumber,
+      invoiceNumber: number,
       invoiceNumberKey: key,
-      docDate: meta.invoiceDate,
+      docDate: date,
       poNumber: meta.poNumber ?? null,
-      totalCents: meta.totalCents ?? null,
+      totalCents: meta.totalCents,
     };
     if (meta.destination === 'open_bills') {
-      [row] = await tx.insert(documents).values({ ...invoice, location: 'open_bills' }).returning();
+      [row] = await tx.insert(documents).values({ ...bill, location: 'open_bills' }).returning();
     } else {
       // The year is read from the text; a calendar date never becomes a Date.
-      const year = Number(meta.invoiceDate.slice(0, 4));
+      const year = Number(date.slice(0, 4));
       await ensureYear(tx, ctx, year);
       await requireYearOpen(tx, ctx, year); // ensureVendorFolder only checks when it has to make the folder
       const folder = await ensureVendorFolder(tx, ctx, vendor.id, year);
       [row] = await tx
         .insert(documents)
-        .values({ ...invoice, location: 'folder', folderId: folder.id, noPayment: true })
+        .values({ ...bill, location: 'folder', folderId: folder.id, noPayment: true })
         .returning();
     }
   } else if (meta.kind === 'receipt') {
+    if (meta.totalCents !== undefined) checkTotalSign('receipt', meta.totalCents);
     const vendor = await resolveVendor(tx, ctx, meta.vendorName);
     [row] = await tx
       .insert(documents)
@@ -209,7 +253,7 @@ export async function createDocument(
     await requireYearOpen(tx, ctx, folder.year);
     [row] = await tx
       .insert(documents)
-      .values({ ...base, type: 'misc', location: 'folder', folderId: folder.id })
+      .values({ ...base, type: 'misc', label: checkLabel(meta.label), location: 'folder', folderId: folder.id })
       .returning();
   }
 
@@ -225,7 +269,7 @@ export async function createDocument(
   return dto;
 }
 
-const INVOICE_ONLY = ['invoiceNumber', 'poNumber'] as const;
+const NUMBERED_ONLY = ['invoiceNumber', 'poNumber'] as const;
 
 /** Corrects a document's details. Only while its year is open; an invoice number change re-checks for duplicates. */
 export async function updateDocument(tx: Tx, ctx: Ctx, id: string, input: PatchDocumentInput): Promise<DocumentDto> {
@@ -242,14 +286,17 @@ export async function updateDocument(tx: Tx, ctx: Ctx, id: string, input: PatchD
   if (year !== null) await requireYearOpen(tx, ctx, year);
 
   if (input.permanent !== undefined && row.type !== 'misc') {
-    throw new AppError('VALIDATION', 'Only a misc document can be marked Permanent.');
+    throw new AppError('VALIDATION', 'Only an other document can be marked Permanent.');
   }
-  if (row.type !== 'invoice' && INVOICE_ONLY.some((k) => input[k] !== undefined)) {
-    throw new AppError('VALIDATION', 'Only an invoice has an invoice number or a PO number.');
+  const numbered = row.type === 'invoice' || row.type === 'credit_memo';
+  if (!numbered && NUMBERED_ONLY.some((k) => input[k] !== undefined)) {
+    throw new AppError('VALIDATION', 'Only an invoice or a credit memo has a number or a PO number.');
   }
   if (row.type === 'misc' && input.vendorName !== undefined) {
-    throw new AppError('VALIDATION', 'A misc document does not have a vendor.');
+    throw new AppError('VALIDATION', 'An other document does not have a vendor.');
   }
+  if (input.totalCents === null) throw new AppError('VALIDATION', 'A total cannot be removed. Enter the right amount instead.');
+  if (input.totalCents !== undefined) checkTotalSign(row.type, input.totalCents);
   // Documents already in a folder or bundle sit under their vendor and year, so those two cannot be edited away from it.
   const filed = row.location === 'folder' || row.location === 'bundle';
   if (filed && input.vendorName !== undefined) {
@@ -282,13 +329,13 @@ export async function updateDocument(tx: Tx, ctx: Ctx, id: string, input: PatchD
 
   if (Object.keys(set).length === 0) return before;
 
-  if (row.type === 'invoice' && vendorId && (set.vendorId !== undefined || set.invoiceNumberKey !== undefined)) {
+  if ((row.type === 'invoice' || row.type === 'credit_memo') && vendorId && (set.vendorId !== undefined || set.invoiceNumberKey !== undefined)) {
     const keyChanged = set.invoiceNumberKey !== undefined && set.invoiceNumberKey !== row.invoiceNumberKey;
     if (set.vendorId !== undefined || keyChanged) {
-      await lockInvoiceKey(tx, ctx, vendorId, set.invoiceNumberKey ?? row.invoiceNumberKey ?? '');
+      await lockInvoiceKey(tx, ctx, vendorId, row.type, set.invoiceNumberKey ?? row.invoiceNumberKey ?? '');
     }
     if ((set.vendorId !== undefined || keyChanged) && !input.confirmDuplicate) {
-      await checkDuplicate(tx, ctx, vendorId, set.invoiceNumberKey ?? row.invoiceNumberKey ?? '', id);
+      await checkDuplicate(tx, ctx, vendorId, row.type, set.invoiceNumberKey ?? row.invoiceNumberKey ?? '', id);
     }
   }
 

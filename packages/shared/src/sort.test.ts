@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { compareOpenBills, naturalCompare } from './sort.ts';
+import { compareOpenBillRows, compareOpenBills, naturalCompare } from './sort.ts';
 
 const b = (vendorName: string | null, docDate: string | null, invoiceNumber: string | null) => ({ vendorName, docDate, invoiceNumber });
 const label = (r: { vendorName: string | null; invoiceNumber: string | null }) => `${r.vendorName}:${r.invoiceNumber}`;
@@ -37,5 +37,22 @@ describe('compareOpenBills', () => {
       'Zed|null|1',
       'null|null|null',
     ]);
+  });
+});
+
+describe('compareOpenBillRows', () => {
+  const r = (vendorName: string, type: 'invoice' | 'credit_memo', docDate: string | null, invoiceNumber: string | null) => ({ vendorName, type, docDate, invoiceNumber });
+  it('puts a vendor\'s credit memos before its invoices, each by date then number', () => {
+    const rows = [
+      r('Permobil', 'invoice', '2027-01-03', '7'),
+      r('Permobil', 'credit_memo', '2027-01-05', 'CM-2'),
+      r('Invacare', 'invoice', '2027-01-01', '1'),
+      r('Permobil', 'credit_memo', '2027-01-02', 'CM-10'),
+    ];
+    expect(rows.sort(compareOpenBillRows).map((x) => x.invoiceNumber)).toEqual(['1', 'CM-10', 'CM-2', '7']);
+  });
+  it('sorts credit memos of one date by natural number, and still orders vendors first', () => {
+    const rows = [r('b', 'credit_memo', '2027-01-02', 'CM-10'), r('a', 'invoice', '2027-05-05', '1'), r('b', 'credit_memo', '2027-01-02', 'CM-9')];
+    expect(rows.sort(compareOpenBillRows).map((x) => `${x.vendorName}:${x.invoiceNumber}`)).toEqual(['a:1', 'b:CM-9', 'b:CM-10']);
   });
 });

@@ -4,6 +4,7 @@ import type { DocumentDto } from '@manila/shared';
 import { api } from '../api.ts';
 import { useSession } from '../auth.tsx';
 import { ConfirmDialog } from '../components/ConfirmDialog.tsx';
+import { displayName, TYPE_NAMES } from '../documentNames.ts';
 import { useRefreshCabinet } from '../folders.ts';
 import { formatCentsOrNote, formatDate, formatMoment } from '../format.ts';
 import { usePageTitle } from '../usePageTitle.ts';
@@ -11,7 +12,6 @@ import { usePageTitle } from '../usePageTitle.ts';
 type TrashItem = DocumentDto & { trashedAt: string | null; trashedBy: string | null; trashedByName: string | null };
 type TrashAnswer = { items: TrashItem[]; promptToClear: boolean };
 
-const TYPE_NAMES: Record<DocumentDto['type'], string> = { invoice: 'Invoice', receipt: 'Receipt', misc: 'Document' };
 const countText = (n: number) => `${n} ${n === 1 ? 'item' : 'items'}`;
 
 function movedText(item: TrashItem): string {
@@ -75,12 +75,12 @@ export function Trash() {
           {items.map((item) => (
             <li key={item.id} className="doc" aria-labelledby={`${headings}-${item.id}`}>
               <div className="doc__head">
-                <span id={`${headings}-${item.id}`} className="doc__name">{item.originalName}</span>
+                <span id={`${headings}-${item.id}`} className="doc__name">{displayName(item)}</span>
               </div>
               <dl className="facts">
                 <div className="facts__item"><dt>Type</dt><dd>{TYPE_NAMES[item.type]}</dd></div>
                 {item.vendorName && <div className="facts__item"><dt>Vendor</dt><dd>{item.vendorName}</dd></div>}
-                {item.invoiceNumber && <div className="facts__item"><dt>Invoice number</dt><dd className="mono">{item.invoiceNumber}</dd></div>}
+                {item.invoiceNumber && <div className="facts__item"><dt>{item.type === 'credit_memo' ? 'Credit memo number' : 'Invoice number'}</dt><dd className="mono">{item.invoiceNumber}</dd></div>}
                 {item.docDate && <div className="facts__item"><dt>Date</dt><dd>{formatDate(item.docDate)}</dd></div>}
                 {item.totalCents !== null && <div className="facts__item"><dt>Amount</dt><dd className="mono">{formatCentsOrNote(item.totalCents)}</dd></div>}
               </dl>
@@ -90,13 +90,13 @@ export function Trash() {
                   type="button"
                   className="button button--light"
                   disabled={restore.isPending}
-                  aria-label={`Restore ${item.originalName}`}
+                  aria-label={`Restore ${displayName(item)}`}
                   onClick={() => !restore.isPending && restore.mutate(item.id)}
                 >
                   Restore
                 </button>
                 {isAdmin && (
-                  <button type="button" className="button button--light" aria-label={`Delete permanently ${item.originalName}`} onClick={() => setDialog({ kind: 'one', item })}>
+                  <button type="button" className="button button--light" aria-label={`Delete permanently ${displayName(item)}`} onClick={() => setDialog({ kind: 'one', item })}>
                     Delete permanently
                   </button>
                 )}
@@ -109,7 +109,7 @@ export function Trash() {
       {dialog?.kind === 'one' && (
         <ConfirmDialog
           title="Delete permanently"
-          message={`Permanently delete "${dialog.item.originalName}" from the Trash? This cannot be undone.`}
+          message={`Permanently delete "${displayName(dialog.item)}" from the Trash? This cannot be undone.`}
           confirmLabel="Delete permanently"
           onConfirm={async () => {
             await api.del(`/api/trash/${dialog.item.id}`);

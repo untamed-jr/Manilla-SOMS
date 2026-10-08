@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatCents, formatDate, parseDollars } from './format.ts';
+import { formatCents, formatCentsOrNote, formatDate, parseDollars } from './format.ts';
 
 describe('formatCents', () => {
   it.each([
@@ -18,8 +18,13 @@ describe('formatCents', () => {
     expect(formatCents(cents)).toBe(text);
   });
 
-  it('refuses amounts that are not whole, non-negative cents', () => {
-    for (const bad of [1.5, -1, Number.NaN, Infinity]) expect(() => formatCents(bad)).toThrow(RangeError);
+  it('writes an amount below zero with a leading minus', () => {
+    expect(formatCents(-25000)).toBe('-$250.00');
+    expect(formatCents(-5)).toBe('-$0.05');
+  });
+
+  it('refuses amounts that are not whole cents', () => {
+    for (const bad of [1.5, Number.NaN, Infinity]) expect(() => formatCents(bad)).toThrow(RangeError);
   });
 });
 
@@ -75,5 +80,12 @@ describe('parseDollars', () => {
     const result = parseDollars(text);
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.message).toMatch(message);
+  });
+});
+
+describe('formatCentsOrNote', () => {
+  it('shows a credit memo amount, and a note for an amount that is not whole cents', () => {
+    expect(formatCentsOrNote(-25000)).toBe('-$250.00');
+    expect(formatCentsOrNote(1.5)).toBe('Amount unavailable');
   });
 });

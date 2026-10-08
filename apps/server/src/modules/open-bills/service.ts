@@ -1,5 +1,5 @@
-import { and, eq } from 'drizzle-orm';
-import { compareOpenBills, compareVendorNames, type DocumentDto } from '@manila/shared';
+import { and, eq, inArray } from 'drizzle-orm';
+import { compareOpenBillRows, compareVendorNames, type DocumentDto } from '@manila/shared';
 import type { Db } from '../../db/client.ts';
 import { documents, vendors } from '../../db/schema.ts';
 import type { Ctx } from '../../lib/context.ts';
@@ -19,9 +19,11 @@ export type OpenBillsResult = {
  * Spaces, "$" and commas are dropped; what is left must be digits with an optional point and at most two decimals
  * ("4210", "4,210.00", "$4,210.5", "4210."). Whole-number arithmetic only. A search is an exact amount, never a
  * prefix: "4210.0" means $4,210.00, so it does not match $4,210.50 or $42,100.
+ * One leading minus sign is allowed and ignored, because a search matches the amount without its sign: "250" and
+ * "-250" both find a credit memo of -$250.00.
  */
 export function parseAmountCents(q: string): number | null {
-  const m = /^(\d{1,12})(?:\.(\d{0,2}))?$/.exec(q.replace(/[\s$,]/g, ''));
+  const m = /^-?(\d{1,12})(?:\.(\d{0,2}))?$/.exec(q.replace(/[\s$,]/g, ''));
   if (!m) return null;
   return Number(m[1]) * 100 + Number((m[2] ?? '').padEnd(2, '0'));
 }
@@ -41,7 +43,7 @@ export async function listOpenBills(
     .select({ d: documents, vendorName: vendors.name })
     .from(documents)
     .innerJoin(vendors, and(eq(vendors.id, documents.vendorId), eq(vendors.organizationId, ctx.orgId)))
-    .where(and(eq(documents.organizationId, ctx.orgId), eq(documents.type, 'invoice'), eq(documents.location, 'open_bills')));
+    .where(and(eq(documents.organizationId, ctx.orgId), inArray(documents.type, ['invoice', 'credit_memo']), eq(documents.location, 'open_bills')));
   const all = rows.map((r) => toDto(r.d, r.vendorName));
 
   const counts = new Map<string, { vendorId: string; vendorName: string; count: number }>();
@@ -61,8 +63,8 @@ export async function listOpenBills(
       (b.vendorName ?? '').toLowerCase().includes(q) ||
       (b.invoiceNumber ?? '').toLowerCase().includes(q) ||
       (b.poNumber ?? '').toLowerCase().includes(q) ||
-      (cents !== null && b.totalCents === cents));
-  const shown = all.filter(matches).sort(compareOpenBills);
+      (cents !== null && b.totalCents !== null && Math.abs(b.totalCents) === cents));
+  const shown = all.filter(matches).sort(compareOpenBillRows);
 
   const groups = new Map<string, OpenBillsResult['groups'][number]>();
   for (const b of shown) {

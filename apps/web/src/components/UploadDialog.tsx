@@ -1,5 +1,6 @@
 import { useMutation } from '@tanstack/react-query';
-import { useState, type DragEvent } from 'react';
+import { useId, useState, type DragEvent } from 'react';
+import { OTHER_DOCUMENT_SUGGESTIONS } from '@manila/shared';
 import { api } from '../api.ts';
 import { PICKER_HINT } from '../fileTypes.ts';
 import { useRefreshCabinet } from '../folders.ts';
@@ -12,15 +13,18 @@ type Props = {
   onClose: () => void;
 };
 
-/** Adds one file to this folder. The server checks it and says why if it will not take it. */
+/** Adds one other document to this folder, named by what it is. The server checks it and says why if it will not take it. */
 export function UploadDialog({ folderId, initialFile = null, onClose }: Props) {
   const refresh = useRefreshCabinet();
   const [file, setFile] = useState<File | null>(initialFile);
+  const [what, setWhat] = useState('');
+  const suggestions = useId();
+  const label = what.trim();
   const upload = useMutation({
     mutationFn: async (chosen: File) => {
       const form = new FormData();
       form.append('file', chosen);
-      form.append('meta', JSON.stringify({ kind: 'misc', folderId }));
+      form.append('meta', JSON.stringify({ kind: 'misc', folderId, label }));
       await api.postForm('/api/documents', form);
       await refresh();
     },
@@ -41,10 +45,17 @@ export function UploadDialog({ folderId, initialFile = null, onClose }: Props) {
         <p>Or drag a file here. PDF, JPG, PNG and HEIC files can be stored.</p>
         {file && <p className="dropzone__file">{file.name}</p>}
       </div>
+      <label className="field">
+        <span>What is it?</span>
+        <input type="text" list={suggestions} required maxLength={80} autoComplete="off" value={what} disabled={upload.isPending} onChange={(e) => setWhat(e.target.value)} />
+        <datalist id={suggestions}>
+          {OTHER_DOCUMENT_SUGGESTIONS.map((name) => <option key={name} value={name} />)}
+        </datalist>
+      </label>
       {upload.error && <p role="alert" className="message message--error">{upload.error.message}</p>}
       <div className="dialog__actions">
         <button type="button" className="button button--light" disabled={upload.isPending} onClick={onClose}>Cancel</button>
-        <button type="button" className="button" disabled={!file || upload.isPending} onClick={() => file && !upload.isPending && upload.mutate(file)}>
+        <button type="button" className="button" disabled={!file || label === '' || upload.isPending} onClick={() => file && label !== '' && !upload.isPending && upload.mutate(file)}>
           {upload.isPending ? 'Uploading…' : 'Upload'}
         </button>
       </div>

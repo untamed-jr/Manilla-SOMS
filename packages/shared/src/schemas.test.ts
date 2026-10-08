@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { isCalendarDate, patchDocumentInput, uploadMeta } from './schemas.ts';
+import { OTHER_DOCUMENT_SUGGESTIONS } from './document-types.ts';
+import { isCalendarDate, noPaymentReason, patchDocumentInput, uploadMeta } from './schemas.ts';
 
 describe('isCalendarDate', () => {
   it('accepts real dates and rejects impossible ones', () => {
@@ -10,7 +11,7 @@ describe('isCalendarDate', () => {
 });
 
 describe('uploadMeta', () => {
-  const inv = { kind: 'invoice', vendorName: ' Permobil ', invoiceNumber: 'INV-1', invoiceDate: '2026-12-30', destination: 'open_bills' };
+  const inv = { kind: 'invoice', vendorName: ' Permobil ', invoiceNumber: 'INV-1', invoiceDate: '2026-12-30', totalCents: 1000, destination: 'open_bills' };
   it('accepts an invoice and trims strings', () => {
     const m = uploadMeta.parse(inv);
     expect(m.kind === 'invoice' && m.vendorName).toBe('Permobil');
@@ -24,9 +25,62 @@ describe('uploadMeta', () => {
   });
   it('accepts receipts and misc, refuses unknown kinds and blank vendors', () => {
     expect(uploadMeta.safeParse({ kind: 'receipt', vendorName: 'A', paymentDate: '2027-01-01' }).success).toBe(true);
-    expect(uploadMeta.safeParse({ kind: 'misc', folderId: '00000000-0000-4000-8000-000000000009' }).success).toBe(true);
+    expect(uploadMeta.safeParse({ kind: 'misc', folderId: '00000000-0000-4000-8000-000000000009', label: 'W-9' }).success).toBe(true);
     expect(uploadMeta.safeParse({ kind: 'memo' }).success).toBe(false);
     expect(uploadMeta.safeParse({ ...inv, vendorName: '   ' }).success).toBe(false);
+  });
+});
+
+describe('uploadMeta totals and credit memos', () => {
+  const inv = { kind: 'invoice', vendorName: 'Permobil', invoiceNumber: 'INV-1', invoiceDate: '2026-12-30', destination: 'open_bills' };
+  const cm = { kind: 'credit_memo', vendorName: 'Permobil', creditMemoNumber: 'CM-1', creditMemoDate: '2026-12-30', totalCents: -25000, destination: 'open_bills' };
+  const FOLDER = '00000000-0000-4000-8000-000000000009';
+  const message = (r: { success: boolean; error?: { issues: { message: string }[] } }) => r.error?.issues[0]?.message;
+
+  it('requires an invoice total, with $0.00 allowed', () => {
+    const missing = uploadMeta.safeParse(inv);
+    expect(missing.success).toBe(false);
+    expect(message(missing)).toBe('Enter the invoice total.');
+    expect(uploadMeta.safeParse({ ...inv, totalCents: 0 }).success).toBe(true);
+  });
+  it('accepts a credit memo and requires its number and a total below zero', () => {
+    expect(uploadMeta.safeParse(cm).success).toBe(true);
+    for (const totalCents of [0, 25000, -1.5, -2147483649]) expect(uploadMeta.safeParse({ ...cm, totalCents }).success).toBe(false);
+    expect(uploadMeta.safeParse({ ...cm, totalCents: undefined }).success).toBe(false);
+    expect(uploadMeta.safeParse({ ...cm, creditMemoNumber: '  ' }).success).toBe(false);
+    expect(uploadMeta.safeParse({ ...cm, creditMemoNumber: undefined }).success).toBe(false);
+    expect(uploadMeta.safeParse({ ...cm, creditMemoDate: '2026-02-30' }).success).toBe(false);
+    expect(uploadMeta.safeParse({ ...cm, totalCents: -2147483648 }).success).toBe(true);
+  });
+  it('does not take invoice fields on a credit memo, or the other way round', () => {
+    expect(uploadMeta.safeParse({ ...cm, invoiceNumber: 'X' }).success).toBe(false);
+    expect(uploadMeta.safeParse({ ...inv, totalCents: 5, creditMemoNumber: 'X' }).success).toBe(false);
+  });
+  it('requires the "What is it?" label of an other document, trimmed, 1 to 80 characters', () => {
+    const missing = uploadMeta.safeParse({ kind: 'misc', folderId: FOLDER });
+    expect(missing.success).toBe(false);
+    expect(message(missing)).toBe('Say what the document is, for example W-9.');
+    expect(uploadMeta.safeParse({ kind: 'misc', folderId: FOLDER, label: '   ' }).success).toBe(false);
+    expect(uploadMeta.safeParse({ kind: 'misc', folderId: FOLDER, label: 'x'.repeat(81) }).success).toBe(false);
+    const ok = uploadMeta.parse({ kind: 'misc', folderId: FOLDER, label: `  ${'x'.repeat(80)} ` });
+    expect(ok.kind === 'misc' && ok.label).toBe('x'.repeat(80));
+  });
+  it('no longer takes the old title', () => {
+    expect(uploadMeta.safeParse({ kind: 'misc', folderId: FOLDER, label: 'W-9', title: 'W-9' }).success).toBe(false);
+  });
+  it('suggests W-9, Contract, Statement and Misc', () => {
+    expect([...OTHER_DOCUMENT_SUGGESTIONS]).toEqual(['W-9', 'Contract', 'Statement', 'Misc']);
+  });
+});
+
+describe('noPaymentReason', () => {
+  it('is a card refund, or other with 1 to 120 characters of text', () => {
+    expect(noPaymentReason.safeParse({ code: 'card_refund' }).success).toBe(true);
+    expect(noPaymentReason.parse({ code: 'other', text: '  vendor error ' })).toEqual({ code: 'other', text: 'vendor error' });
+    for (const bad of [{ code: 'other' }, { code: 'other', text: '  ' }, { code: 'other', text: 'x'.repeat(121) }, { code: 'card_refund', text: 'x' }, { code: 'cash' }]) {
+      expect(noPaymentReason.safeParse(bad).success).toBe(false);
+    }
+    expect(noPaymentReason.safeParse({ code: 'other', text: '' }).error?.issues[0]?.message).toBe('Say why it is filed without a payment.');
   });
 });
 

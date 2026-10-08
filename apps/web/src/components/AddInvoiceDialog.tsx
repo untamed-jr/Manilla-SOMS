@@ -31,6 +31,7 @@ export function AddInvoiceDialog({ vendors, onClose }: Props) {
     if (!fields.date) throw new Error('Enter the invoice date.');
     const total = parseDollars(fields.total);
     if (!total.ok) throw new Error(total.message);
+    if (total.cents === null) throw new Error('Enter the invoice total.');
     const form = new FormData();
     form.append('file', chosen);
     form.append(
@@ -41,7 +42,7 @@ export function AddInvoiceDialog({ vendors, onClose }: Props) {
         invoiceNumber,
         invoiceDate: fields.date,
         ...(fields.po.trim() ? { poNumber: fields.po.trim() } : {}),
-        ...(total.cents !== null ? { totalCents: total.cents } : {}),
+        totalCents: total.cents,
         destination: fields.destination,
         ...(confirmDuplicate ? { confirmDuplicate: true } : {}),
       }),

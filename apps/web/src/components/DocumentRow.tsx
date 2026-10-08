@@ -2,19 +2,19 @@ import { useMutation } from '@tanstack/react-query';
 import { useState, type ReactNode } from 'react';
 import type { DocumentDto } from '@manila/shared';
 import { api } from '../api.ts';
+import { displayName, noPaymentText, TYPE_NAMES } from '../documentNames.ts';
 import { formatCentsOrNote, formatDate } from '../format.ts';
 import { useRefreshCabinet } from '../folders.ts';
 import { ConfirmDialog } from './ConfirmDialog.tsx';
-
-const TYPE_NAMES: Record<DocumentDto['type'], string> = { invoice: 'Invoice', receipt: 'Receipt', misc: 'Document' };
 
 type Fact = { label: string; value: string; mono?: boolean };
 
 function factsOf(d: DocumentDto): Fact[] {
   const facts: Fact[] = [{ label: 'Type', value: TYPE_NAMES[d.type] }];
   if (d.vendorName) facts.push({ label: 'Vendor', value: d.vendorName });
-  if (d.invoiceNumber) facts.push({ label: 'Invoice number', value: d.invoiceNumber, mono: true });
-  if (d.docDate) facts.push({ label: 'Date', value: formatDate(d.docDate) });
+  const credit = d.type === 'credit_memo';
+  if (d.invoiceNumber) facts.push({ label: credit ? 'Credit memo number' : 'Invoice number', value: d.invoiceNumber, mono: true });
+  if (d.docDate) facts.push({ label: credit ? 'Credit memo date' : 'Date', value: formatDate(d.docDate) });
   if (d.poNumber) facts.push({ label: 'PO number', value: d.poNumber, mono: true });
   if (d.totalCents !== null) facts.push({ label: 'Amount', value: formatCentsOrNote(d.totalCents), mono: true });
   return facts;
@@ -43,11 +43,11 @@ export function DocumentRow({ document: d, canFile, inBundle = false, actions }:
     <li className="doc">
       <div className="doc__head">
         <a href={`/api/documents/${d.id}/file`} target="_blank" rel="noopener noreferrer" className="doc__name">
-          {d.originalName}
+          {displayName(d)}
           <span className="sr-only"> (opens in a new tab)</span>
         </a>
         {d.permanent && <span className="tag">Permanent</span>}
-        {d.noPayment && <span className="tag">No payment</span>}
+        {d.noPayment && <span className="tag">{noPaymentText(d)}</span>}
       </div>
       <dl className="facts">
         {factsOf(d).map((f) => (
@@ -73,7 +73,7 @@ export function DocumentRow({ document: d, canFile, inBundle = false, actions }:
       {asking && (
         <ConfirmDialog
           title="Move to Trash"
-          message={`Move "${d.originalName}" to the Trash? You can restore it from the Trash.`}
+          message={`Move "${displayName(d)}" to the Trash? You can restore it from the Trash.`}
           confirmLabel="Move to Trash"
           onConfirm={async () => {
             await api.del(`/api/documents/${d.id}`);

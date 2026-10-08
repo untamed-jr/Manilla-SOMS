@@ -34,6 +34,8 @@ export function trashItem(o: Partial<FakeTrashItem> & { id: string }): FakeTrash
     folderId: null,
     bundleId: null,
     noPayment: false,
+    noPaymentReason: null,
+    label: null,
     permanent: false,
     source: 'upload',
     originalName: 'inv-100.pdf',

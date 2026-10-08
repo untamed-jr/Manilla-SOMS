@@ -168,7 +168,7 @@ describe('Folder page', () => {
 
   it('shows a note instead of breaking when an amount from the server is not a valid number of cents', async () => {
     const f = permobil();
-    f.items!.push(documentItem({ id: 'bad', originalName: 'bad-amount.pdf', totalCents: -5, folderId: FOLDER_ID }, '2026-01-01'));
+    f.items!.push(documentItem({ id: 'bad', originalName: 'bad-amount.pdf', totalCents: 1.5, folderId: FOLDER_ID }, '2026-01-01'));
     await openFolder('viewer', f);
     expect(row('bad-amount.pdf').getByText('Amount unavailable')).toBeInTheDocument();
     expect(row('inv-300.pdf').getByText('$0.05')).toBeInTheDocument();
@@ -182,13 +182,14 @@ describe('Folder page', () => {
       const input = box.getByLabelText('Choose a file');
       expect(input).toHaveAttribute('accept', expect.stringMatching(/pdf/));
       expect(input).toHaveAttribute('accept', expect.stringMatching(/heic/i));
-      expect(box.queryByRole('textbox')).not.toBeInTheDocument(); // the server keeps no title
       await user.upload(input, file('contract.pdf'));
       expect(box.getByText('contract.pdf')).toBeInTheDocument();
+      await user.type(box.getByLabelText('What is it?'), '  Lease 2026 ');
       await user.click(box.getByRole('button', { name: 'Upload' }));
       await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
-      expect(sent.cabinet.uploads).toEqual([{ name: 'contract.pdf', meta: { kind: 'misc', folderId: FOLDER_ID } }]);
-      expect(await screen.findByText('contract.pdf')).toBeInTheDocument();
+      expect(sent.cabinet.uploads).toEqual([{ name: 'contract.pdf', meta: { kind: 'misc', folderId: FOLDER_ID, label: 'Lease 2026' } }]);
+      // The list names it by what it is, not by the file name.
+      expect(await screen.findByRole('link', { name: /Lease 2026/ })).toBeInTheDocument();
       expect(items()).toHaveLength(5);
     });
 
@@ -198,6 +199,7 @@ describe('Folder page', () => {
       const box = within(await screen.findByRole('dialog'));
       // The accept hint only guides the picker; the server decides, so a person can still send anything.
       fireEvent.change(box.getByLabelText('Choose a file'), { target: { files: [new File(['hello'], 'notes.docx')] } });
+      await user.type(box.getByLabelText('What is it?'), 'Notes');
       await user.click(box.getByRole('button', { name: 'Upload' }));
       expect(await box.findByRole('alert')).toHaveTextContent('Only PDF, JPG, PNG and HEIC files can be stored.');
       expect(sent.cabinet.uploads).toHaveLength(1);
@@ -212,12 +214,32 @@ describe('Folder page', () => {
       expect(sent.cabinet.uploads).toEqual([]);
     });
 
+    it('asks "What is it?", with suggestions, and will not upload without an answer', async () => {
+      const { sent, user } = await openFolder('filer');
+      await user.click(screen.getByRole('button', { name: 'Upload document' }));
+      const box = within(await screen.findByRole('dialog'));
+      const what = box.getByLabelText('What is it?');
+      expect(what).toBeRequired();
+      expect(what).toHaveAttribute('maxlength', '80');
+      const options = Array.from(document.querySelectorAll('datalist option')).map((o) => o.getAttribute('value'));
+      expect(options).toEqual(['W-9', 'Contract', 'Statement', 'Misc']);
+      expect(what).toHaveAttribute('list', document.querySelector('datalist')!.id);
+      await user.upload(box.getByLabelText('Choose a file'), file('w9.pdf'));
+      expect(box.getByRole('button', { name: 'Upload' })).toBeDisabled();
+      await user.type(what, '   ');
+      expect(box.getByRole('button', { name: 'Upload' })).toBeDisabled();
+      await user.type(what, 'W-9');
+      expect(box.getByRole('button', { name: 'Upload' })).toBeEnabled();
+      expect(sent.cabinet.uploads).toEqual([]);
+    });
+
     it('shows the server message when the year is closed', async () => {
       const years: TestYear[] = [{ year: 2026, status: 'closed', folderCount: 1 }];
       const { user } = await openFolder('filer', permobil(), { years });
       await user.click(screen.getByRole('button', { name: 'Upload document' }));
       const box = within(await screen.findByRole('dialog'));
       await user.upload(box.getByLabelText('Choose a file'), file());
+      await user.type(box.getByLabelText('What is it?'), 'Lease');
       await user.click(box.getByRole('button', { name: 'Upload' }));
       expect(await box.findByRole('alert')).toHaveTextContent('2026 is closed.');
     });
@@ -228,6 +250,7 @@ describe('Folder page', () => {
       const box = within(await screen.findByRole('dialog', { name: 'Upload document' }));
       expect(box.getByText('dropped.pdf')).toBeInTheDocument();
       expect(sent.cabinet.uploads).toEqual([]); // nothing is sent until the person says Upload
+      await user.type(box.getByLabelText('What is it?'), 'Dropped');
       await user.click(box.getByRole('button', { name: 'Upload' }));
       await waitFor(() => expect(sent.cabinet.uploads).toHaveLength(1));
     });
@@ -253,7 +276,60 @@ describe('Folder page', () => {
       const box = within(await screen.findByRole('dialog'));
       fireEvent.drop(box.getByText(/drag a file here/i), { dataTransfer: { files: [file('from-drop.pdf')] } });
       expect(box.getByText('from-drop.pdf')).toBeInTheDocument();
+      await user.type(box.getByLabelText('What is it?'), 'Dropped');
       expect(box.getByRole('button', { name: 'Upload' })).toBeEnabled();
+    });
+  });
+
+  describe('names and tags', () => {
+    function mixed(): FakeFolder {
+      const f = permobil();
+      f.items!.unshift(
+        documentItem({ id: 'cm', type: 'credit_memo', vendorName: 'Permobil', invoiceNumber: 'CM-7', docDate: '2026-05-02', totalCents: -25000, noPayment: true, noPaymentReason: { code: 'card_refund' }, originalName: 'cm-7.pdf', folderId: FOLDER_ID }, '2026-05-02'),
+        documentItem({ id: 'lease', label: 'Lease 2026', originalName: 'scan0042.pdf', folderId: FOLDER_ID }, '2026-04-01'),
+        documentItem({ id: 'old', originalName: 'old-scan.pdf', folderId: FOLDER_ID }, '2026-04-01'),
+        documentItem({ id: 'zero', type: 'invoice', vendorName: 'Permobil', invoiceNumber: 'INV-400', docDate: '2026-04-02', totalCents: 12000, noPayment: true, noPaymentReason: { code: 'other', text: 'Vendor error' }, originalName: 'inv-400.pdf', folderId: FOLDER_ID }, '2026-04-02'),
+      );
+      return f;
+    }
+
+    it('names an other document by its label and an older one by its file name', async () => {
+      await openFolder('viewer', mixed());
+      const lease = row('Lease 2026');
+      expect(lease.getByRole('link', { name: /Lease 2026/ })).toHaveAttribute('href', '/api/documents/lease/file');
+      expect(lease.getByText('Other document')).toBeInTheDocument();
+      expect(lease.queryByText('scan0042.pdf')).not.toBeInTheDocument();
+      expect(row('old-scan.pdf').getByRole('link', { name: /old-scan\.pdf/ })).toBeInTheDocument();
+    });
+
+    it('shows a credit memo with its number, date, amount below zero and the reason it was filed away', async () => {
+      await openFolder('viewer', mixed());
+      const cm = row('cm-7.pdf');
+      expect(cm.getByText('Credit memo')).toBeInTheDocument();
+      expect(cm.getByText('Credit memo number')).toBeInTheDocument();
+      expect(cm.getByText('CM-7')).toHaveClass('mono');
+      expect(cm.getByText('Credit memo date')).toBeInTheDocument();
+      expect(cm.getByText('May 2, 2026')).toBeInTheDocument();
+      expect(cm.getByText('-$250.00')).toBeInTheDocument();
+      expect(cm.getByText('No payment: refunded to our credit card', { selector: '.tag' })).toBeInTheDocument();
+    });
+
+    it('shows the typed reason beside the tag, and a plain "No payment" when there is none', async () => {
+      await openFolder('viewer', mixed());
+      expect(row('inv-400.pdf').getByText('No payment: Vendor error', { selector: '.tag' })).toBeInTheDocument();
+      expect(row('inv-300.pdf').getByText('No payment', { selector: '.tag' })).toBeInTheDocument();
+    });
+
+    it('moves a credit memo to the Trash by name', async () => {
+      const { user } = await openFolder('filer', mixed());
+      await user.click(row('cm-7.pdf').getByRole('button', { name: 'Move to Trash' }));
+      expect(await screen.findByText('Move "cm-7.pdf" to the Trash? You can restore it from the Trash.')).toBeInTheDocument();
+    });
+
+    it('names an other document by its label when asking to move it to the Trash', async () => {
+      const { user } = await openFolder('filer', mixed());
+      await user.click(row('Lease 2026').getByRole('button', { name: 'Move to Trash' }));
+      expect(await screen.findByText('Move "Lease 2026" to the Trash? You can restore it from the Trash.')).toBeInTheDocument();
     });
   });
 

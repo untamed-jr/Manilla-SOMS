@@ -447,6 +447,8 @@ it('hides the section from a viewer', ...);
   - Open Bills: **Add document** replaces **Add invoice**. Folder page: **Add document** replaces **Upload document** and opens with Other document and that folder; a file dropped on the page opens it with the file.
   - Save button: "Save". Every send goes through `useConfirmFlow`.
 
+- **Test to add in Task 6:** a web test for a duplicate credit memo number (the fake's per-type duplicate check is not exercised by any screen yet).
+
 - [ ] **Step 1: Write the failing tests**
 
 ```tsx

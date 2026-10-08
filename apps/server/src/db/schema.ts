@@ -156,7 +156,7 @@ export const documents = pgTable(
     mime: text('mime').notNull(),
     sizeBytes: integer('size_bytes').notNull(),
     originalName: text('original_name').notNull(),
-    type: text('type').$type<'invoice' | 'receipt' | 'misc'>().notNull(),
+    type: text('type').$type<'invoice' | 'receipt' | 'credit_memo' | 'misc'>().notNull(),
     vendorId: uuid('vendor_id').references(() => vendors.id),
     invoiceNumber: text('invoice_number'),
     invoiceNumberKey: text('invoice_number_key'),
@@ -171,6 +171,11 @@ export const documents = pgTable(
     folderId: uuid('folder_id').references(() => folders.id),
     bundleId: uuid('bundle_id').references(() => bundles.id),
     noPayment: boolean('no_payment').notNull().default(false),
+    /** Why a document with a dollar amount was filed without a payment: a card refund, or another reason in words. */
+    noPaymentReasonCode: text('no_payment_reason_code').$type<'card_refund' | 'other'>(),
+    noPaymentReason: text('no_payment_reason'),
+    /** The "What is it?" name of an other document (type misc). */
+    label: text('label'),
     permanent: boolean('permanent').notNull().default(false),
     /** Set when the Permanent tag is removed: the document keeps showing in later years' folders up to this year. */
     permanentUntilYear: integer('permanent_until_year'),
@@ -188,7 +193,19 @@ export const documents = pgTable(
       t.vendorId,
       t.invoiceNumberKey,
     ),
-    check('documents_type_valid', sql`${t.type} in ('invoice', 'receipt', 'misc')`),
+    check('documents_type_valid', sql`${t.type} in ('invoice', 'receipt', 'credit_memo', 'misc')`),
+    // A credit memo's total is below zero; everything else is never below zero. "Has a total" is checked by Zod and the
+    // service, not here, so rows made before totals were required still load.
+    check(
+      'documents_total_sign',
+      sql`(${t.type} = 'credit_memo' and ${t.totalCents} is not null and ${t.totalCents} < 0) or (${t.type} <> 'credit_memo' and (${t.totalCents} is null or ${t.totalCents} >= 0))`,
+    ),
+    check('documents_label_misc_only', sql`${t.label} is null or ${t.type} = 'misc'`),
+    check('documents_no_payment_reason_code_valid', sql`${t.noPaymentReasonCode} in ('card_refund', 'other')`),
+    check(
+      'documents_no_payment_reason_shape',
+      sql`(${t.noPaymentReasonCode} is null and ${t.noPaymentReason} is null) or (${t.noPaymentReasonCode} = 'card_refund' and ${t.noPaymentReason} is null) or (${t.noPaymentReasonCode} is not null and ${t.noPaymentReasonCode} = 'other' and ${t.noPaymentReason} is not null and char_length(${t.noPaymentReason}) between 1 and 120)`,
+    ),
     check('documents_source_valid', sql`${t.source} in ('upload', 'email', 'scan')`),
     check(
       'documents_location_valid',

@@ -43,6 +43,13 @@
       "when": 1791404540098,
       "tag": "0005_audit_no_truncate",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1791466791726,
+      "tag": "0006_credit_memos_and_labels",
+      "breakpoints": true
     }
   ]
 }

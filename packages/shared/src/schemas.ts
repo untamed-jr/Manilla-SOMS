@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { DocumentType } from './document-types.ts';
 
 /** True only for a real calendar day written exactly as YYYY-MM-DD. Pure arithmetic: no Date is built. */
 export function isCalendarDate(s: string): boolean {
@@ -18,14 +19,34 @@ export const calendarDate = z.string().refine(isCalendarDate, 'Use a real date w
 /** Whole cents, never negative ($0.00 is valid), and within what the database column holds. */
 export const cents = z.number().int().min(0).max(2_147_483_647);
 
+/** Whole cents below zero, for a credit memo. $0.00 is not a credit memo. */
+export const negativeCents = z.number().int().min(-2_147_483_648).max(-1);
+
+/** An invoice total is required; $0.00 is allowed. */
+const invoiceTotal = z.number({ error: 'Enter the invoice total.' }).int().min(0).max(2_147_483_647);
+
 const vendorName = z.string().trim().min(1, 'A vendor needs a name.').max(200);
 const invoiceNumber = z.string().trim().min(1, 'An invoice needs a number.').max(100);
+const creditMemoNumber = z.string().trim().min(1, 'A credit memo needs a number.').max(100);
 // An empty box means "none".
 const optionalText = z
   .string()
   .trim()
   .max(100)
   .transform((s) => (s === '' ? null : s));
+
+/** The short "What is it?" name of an other document: trimmed, 1 to 80 characters. */
+const documentLabel = z.string({ error: 'Say what the document is, for example W-9.' }).trim().min(1, 'Say what the document is, for example W-9.').max(80, 'Keep it to 80 characters or fewer.');
+
+/** Why an invoice or credit memo with a dollar amount was filed without a payment. */
+export const noPaymentReason = z.discriminatedUnion('code', [
+  z.strictObject({ code: z.literal('card_refund') }),
+  z.strictObject({
+    code: z.literal('other'),
+    text: z.string({ error: 'Say why it is filed without a payment.' }).trim().min(1, 'Say why it is filed without a payment.').max(120, 'Keep the reason to 120 characters or fewer.'),
+  }),
+]);
+export type NoPaymentReason = z.infer<typeof noPaymentReason>;
 
 export const uploadMeta = z.discriminatedUnion('kind', [
   z.strictObject({
@@ -34,7 +55,17 @@ export const uploadMeta = z.discriminatedUnion('kind', [
     invoiceNumber,
     invoiceDate: calendarDate,
     poNumber: optionalText.optional(),
-    totalCents: cents.optional(),
+    totalCents: invoiceTotal,
+    destination: z.enum(['open_bills', 'direct']),
+    confirmDuplicate: z.boolean().optional(),
+  }),
+  z.strictObject({
+    kind: z.literal('credit_memo'),
+    vendorName,
+    creditMemoNumber,
+    creditMemoDate: calendarDate,
+    poNumber: optionalText.optional(),
+    totalCents: negativeCents,
     destination: z.enum(['open_bills', 'direct']),
     confirmDuplicate: z.boolean().optional(),
   }),
@@ -47,7 +78,7 @@ export const uploadMeta = z.discriminatedUnion('kind', [
   z.strictObject({
     kind: z.literal('misc'),
     folderId: z.uuid(),
-    title: z.string().trim().max(200).optional(),
+    label: documentLabel,
   }),
 ]);
 export type UploadMeta = z.infer<typeof uploadMeta>;
@@ -58,7 +89,8 @@ export const patchDocumentInput = z
     invoiceNumber: invoiceNumber.optional(),
     docDate: calendarDate.optional(),
     poNumber: optionalText.nullable().optional(),
-    totalCents: cents.nullable().optional(),
+    // The sign depends on the document's type (a credit memo is below zero), so the server checks it against the stored type.
+    totalCents: z.number().int().min(-2_147_483_648).max(2_147_483_647).nullable().optional(),
     permanent: z.boolean().optional(),
     confirmDuplicate: z.boolean().optional(),
   })
@@ -69,7 +101,7 @@ export type PatchDocumentInput = z.infer<typeof patchDocumentInput>;
 
 export type DocumentDto = {
   id: string;
-  type: 'invoice' | 'receipt' | 'misc';
+  type: DocumentType;
   vendorId: string | null;
   vendorName: string | null;
   invoiceNumber: string | null;
@@ -80,6 +112,10 @@ export type DocumentDto = {
   folderId: string | null;
   bundleId: string | null;
   noPayment: boolean;
+  /** Why a document with a dollar amount was filed without a payment, or null. */
+  noPaymentReason: NoPaymentReason | null;
+  /** The "What is it?" label of an other document; null for every other type. */
+  label: string | null;
   permanent: boolean;
   source: 'upload' | 'email' | 'scan';
   originalName: string;

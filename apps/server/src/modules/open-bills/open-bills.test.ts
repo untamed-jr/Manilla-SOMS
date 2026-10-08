@@ -36,7 +36,7 @@ let n = 0;
 async function bill(
   vendorName: string,
   invoiceNumber: string,
-  o: { date?: string; po?: string | null; cents?: number | null; location?: 'open_bills' | 'unattached' | 'bundle' | 'folder' | 'trash'; type?: 'invoice' | 'receipt'; orgId?: string } = {},
+  o: { date?: string; po?: string | null; cents?: number | null; location?: 'open_bills' | 'unattached' | 'bundle' | 'folder' | 'trash'; type?: 'invoice' | 'receipt' | 'credit_memo'; orgId?: string } = {},
 ) {
   const orgId = o.orgId ?? TEST_ORG_ID;
   const [d] = await t.db
@@ -128,6 +128,69 @@ describe('GET /api/open-bills', () => {
     expect(await q('4,210.5')).toEqual(['A-3']);
     expect(await q('421.00')).toEqual(['A-2']);
     expect(await q('4210.000')).toEqual([]);
+  });
+
+  it('lists credit memos on top of their vendor\'s invoices and counts them', async () => {
+    await bill('Permobil', '7', { date: '2027-01-03', cents: 1000 });
+    await bill('Permobil', 'CM-2', { date: '2027-01-05', cents: -500, type: 'credit_memo' });
+    await bill('Invacare', '1', { date: '2027-01-01', cents: 100 });
+    await bill('Permobil', 'CM-10', { date: '2027-01-02', cents: -700, type: 'credit_memo' });
+    await bill('Permobil', 'CM-GONE', { cents: -700, type: 'credit_memo', location: 'folder' });
+    const body = (await list(filer)).json();
+    expect(numbers(body)).toEqual(['1', 'CM-10', 'CM-2', '7']);
+    expect(body.groups.map((g: any) => g.vendorName)).toEqual(['Invacare', 'Permobil']);
+    expect(body.groups[1].bills.map((b: any) => b.type)).toEqual(['credit_memo', 'credit_memo', 'invoice']);
+    expect(body.groups[1].bills[0]).toMatchObject({ totalCents: -700, label: null, noPaymentReason: null });
+    expect(body).toMatchObject({ total: 4, shown: 4 });
+    expect(body.vendors).toEqual([
+      expect.objectContaining({ vendorName: 'Invacare', count: 1 }),
+      expect.objectContaining({ vendorName: 'Permobil', count: 3 }),
+    ]);
+  });
+
+  it('puts a credit memo on top even when it is newer than the invoices', async () => {
+    await bill('Permobil', 'A', { date: '2026-01-01', cents: 1 });
+    await bill('Permobil', 'CM-1', { date: '2027-06-01', cents: -1, type: 'credit_memo' });
+    expect(numbers((await list(filer)).json())).toEqual(['CM-1', 'A']);
+  });
+
+  it('finds a credit memo by amount with or without the minus sign', async () => {
+    await bill('Permobil', 'CM-1', { cents: -25000, type: 'credit_memo' });
+    await bill('Permobil', 'A-1', { cents: 421000 });
+    await bill('Permobil', 'A-2', { cents: 30000 });
+    const q = async (s: string) => numbers((await list(admin, `?q=${encodeURIComponent(s)}`)).json());
+    for (const s of ['250', '-250', '250.00', '-250.00', '$250', '-$250.00', '- 250', '-$ 250.0']) {
+      expect(await q(s), s).toEqual(['CM-1']);
+    }
+    expect(await q('-4210')).toEqual(['A-1']);
+    expect(await q('2500')).toEqual([]);
+    expect(await q('--250')).toEqual([]);
+  });
+
+  it('finds a credit memo by its number and PO number', async () => {
+    await bill('Permobil', 'CM-55', { cents: -1, type: 'credit_memo', po: 'PO-9' });
+    const q = async (s: string) => numbers((await list(admin, `?q=${s}`)).json());
+    expect(await q('cm-55')).toEqual(['CM-55']);
+    expect(await q('po-9')).toEqual(['CM-55']);
+  });
+
+  it('never lists another organization\'s credit memos', async () => {
+    const [other] = await t.db.insert(organizations).values({ name: 'Other' }).returning();
+    await bill('Permobil', 'CM-THEIRS', { cents: -1, type: 'credit_memo', orgId: other!.id });
+    expect(await list(filer).then((r) => r.json())).toMatchObject({ total: 0 });
+  });
+
+  it('does not list or count another organization\'s document even when it points at this organization\'s vendor', async () => {
+    const mine = await bill('Permobil', 'MINE-1');
+    const [other] = await t.db.insert(organizations).values({ name: 'Other' }).returning();
+    // The vendor foreign key is a single column, so the database allows this row; the query must still filter by organization.
+    const { id: _id, createdAt: _c, ...rest } = mine;
+    await t.db.insert(documents).values({ ...rest, organizationId: other!.id, invoiceNumber: 'THEIRS-1', type: 'invoice' });
+    await t.db.insert(documents).values({ ...rest, organizationId: other!.id, invoiceNumber: 'THEIRS-CM', type: 'credit_memo', totalCents: -5 });
+    const body = (await list(admin)).json();
+    expect(numbers(body)).toEqual(['MINE-1']);
+    expect(body).toMatchObject({ total: 1, shown: 1 });
+    expect(body.vendors).toEqual([expect.objectContaining({ count: 1 })]);
   });
 
   it('treats % and _ in q literally', async () => {

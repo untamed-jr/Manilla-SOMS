@@ -1,5 +1,6 @@
 import { http, HttpResponse, type JsonBodyType } from 'msw';
 import {
+  compareOpenBillRows,
   compareOpenBills,
   compareVendorNames,
   isCalendarDate,
@@ -54,7 +55,7 @@ const plainDoc = (d: DocumentDto): DocumentDto => d;
 
 /** What a person typed as an amount, in cents, or null: the same rule as the server's search. */
 function amountCents(q: string): number | null {
-  const m = /^(\d{1,12})(?:\.(\d{0,2}))?$/.exec(q.replace(/[\s$,]/g, ''));
+  const m = /^-?(\d{1,12})(?:\.(\d{0,2}))?$/.exec(q.replace(/[\s$,]/g, ''));
   return m ? Number(m[1]) * 100 + Number((m[2] ?? '').padEnd(2, '0')) : null;
 }
 
@@ -103,6 +104,8 @@ export function billsModel(opts: BillsOptions) {
     folderId: null,
     bundleId: null,
     noPayment: false,
+    noPaymentReason: null,
+    label: null,
     permanent: false,
     source: 'upload',
     originalName: 'document.pdf',
@@ -226,39 +229,47 @@ export function billsModel(opts: BillsOptions) {
     for (const d of docs) Object.assign(d, { location: 'bundle', bundleId, folderId: null });
   };
 
-  /** Builds an uploaded invoice or receipt. A misc upload is the folder fake's own business. */
+  /** Builds an uploaded invoice, credit memo or receipt. An other document is the folder fake's own business. */
   function createFromUpload(meta: Record<string, unknown>, name: string): DocumentDto {
     requireFiler();
     const text = (v: unknown) => (typeof v === 'string' ? v.trim() : '');
     const bad = () => new Refusal('VALIDATION', 'Some of the information is missing or not valid.', 400);
-    if (meta.totalCents !== undefined && !(Number.isInteger(meta.totalCents) && (meta.totalCents as number) >= 0)) throw bad();
+    // The server's ranges: invoice and receipt amounts 0 to 2147483647, a credit memo -2147483648 to -1.
+    const isWhole = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v);
+    const inRange = (v: number, credit: boolean) => (credit ? v >= -2_147_483_648 && v <= -1 : v >= 0 && v <= 2_147_483_647);
+    if (meta.totalCents !== undefined && !(isWhole(meta.totalCents) && inRange(meta.totalCents, meta.kind === 'credit_memo'))) throw bad();
     const totalCents = typeof meta.totalCents === 'number' ? meta.totalCents : null;
-    if (meta.kind === 'invoice') {
-      const invoiceDate = text(meta.invoiceDate);
-      if (!text(meta.vendorName) || !text(meta.invoiceNumber) || !isCalendarDate(invoiceDate)) throw bad();
+    if (meta.kind === 'invoice' || meta.kind === 'credit_memo') {
+      const credit = meta.kind === 'credit_memo';
+      const date = text(credit ? meta.creditMemoDate : meta.invoiceDate);
+      const number = text(credit ? meta.creditMemoNumber : meta.invoiceNumber);
+      if (!text(meta.vendorName) || !number || !isCalendarDate(date)) throw bad();
       if (meta.destination !== 'open_bills' && meta.destination !== 'direct') throw bad();
+      // The total is required; a credit memo's is below zero and an invoice's is not (the server's rule, in Zod, the service and the database).
+      if (totalCents === null) throw bad();
       const vendor = vendorFor(text(meta.vendorName));
-      const number = text(meta.invoiceNumber);
       if (!meta.confirmDuplicate) {
         const key = normalizeInvoiceNumber(number);
         const dup = everyDocument().find(
-          (d) => d.type === 'invoice' && d.vendorId === vendor.id && normalizeInvoiceNumber(d.invoiceNumber ?? '') === key && d.location !== 'trash',
+          (d) => d.type === meta.kind && d.vendorId === vendor.id && normalizeInvoiceNumber(d.invoiceNumber ?? '') === key && d.location !== 'trash',
         );
         if (dup) {
           throw new Refusal(
             'DUPLICATE_INVOICE',
-            'This vendor already has an invoice with that number. Continue only if it is really a different invoice.',
+            credit
+              ? 'This vendor already has a credit memo with that number. Continue only if it is really a different credit memo.'
+              : 'This vendor already has an invoice with that number. Continue only if it is really a different invoice.',
             409,
             { existingId: dup.id },
           );
         }
       }
       const base = {
-        type: 'invoice' as const,
+        type: credit ? ('credit_memo' as const) : ('invoice' as const),
         vendorId: vendor.id,
         vendorName: vendor.name,
         invoiceNumber: number,
-        docDate: invoiceDate,
+        docDate: date,
         poNumber: text(meta.poNumber) || null,
         totalCents,
         originalName: name,
@@ -268,11 +279,11 @@ export function billsModel(opts: BillsOptions) {
         openBills.push(created);
         return created;
       }
-      const year = Number(invoiceDate.slice(0, 4));
+      const year = Number(date.slice(0, 4));
       requireYearOpen(year);
       const folder = ensureFolder(vendor, year);
       const created = doc({ ...base, location: 'folder', folderId: folder.id, noPayment: true });
-      folder.items!.unshift({ kind: 'document', sortDate: invoiceDate, document: created });
+      folder.items!.unshift({ kind: 'document', sortDate: date, document: created });
       return created;
     }
     const paymentDate = text(meta.paymentDate);
@@ -403,9 +414,9 @@ export function billsModel(opts: BillsOptions) {
                 (b.vendorName ?? '').toLowerCase().includes(q) ||
                 (b.invoiceNumber ?? '').toLowerCase().includes(q) ||
                 (b.poNumber ?? '').toLowerCase().includes(q) ||
-                (cents !== null && b.totalCents === cents)),
+                (cents !== null && b.totalCents !== null && Math.abs(b.totalCents) === cents)),
           )
-          .sort(compareOpenBills);
+          .sort(compareOpenBillRows);
         const groups = new Map<string, { vendorId: string; vendorName: string; bills: DocumentDto[] }>();
         for (const b of shown) {
           const g = groups.get(b.vendorId!) ?? { vendorId: b.vendorId!, vendorName: b.vendorName!, bills: [] };

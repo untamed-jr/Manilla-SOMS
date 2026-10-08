@@ -2,6 +2,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http } from 'msw';
 import { describe, expect, it } from 'vitest';
+import { api } from '../api.ts';
 import { renderApp } from '../test/render.tsx';
 import { errorBody, makeUser, server, useFakeApi, type FakeOptions } from '../test/server.ts';
 import type { FakeBill } from '../test/bills.ts';
@@ -39,7 +40,9 @@ async function fillInvoice(
   await user.type(d.getByLabelText('Invoice number'), v.number);
   dateInput(d.getByLabelText('Invoice date'), v.date);
   if (v.po) await user.type(d.getByLabelText('PO number (optional)'), v.po);
-  if (v.total) await user.type(d.getByLabelText('Total (optional)'), v.total);
+  // A total is required now; most tests do not care what it is.
+  const total = v.total ?? '10.00';
+  if (total) await user.type(d.getByLabelText('Total'), total);
 }
 
 /** Fills the Attach receipt dialog with one receipt. */
@@ -73,7 +76,7 @@ describe('Open Bills page', () => {
   });
 
   it('shows "Amount unavailable" for an amount the server should never send', async () => {
-    await openPage('filer', { openBills: [{ vendorName: 'Permobil', invoiceNumber: 'INV-1', totalCents: -5 }] });
+    await openPage('filer', { openBills: [{ vendorName: 'Permobil', invoiceNumber: 'INV-1', totalCents: 1.5 }] });
     expect(screen.getByText('Amount unavailable')).toBeInTheDocument();
   });
 
@@ -393,8 +396,8 @@ describe('Add invoice', () => {
     await user.click(inOpen);
     expect(inOpen).toBeChecked();
     // Typing another zero amount does not take the choice back.
-    await user.clear(dialog().getByLabelText('Total (optional)'));
-    await user.type(dialog().getByLabelText('Total (optional)'), '0');
+    await user.clear(dialog().getByLabelText('Total'));
+    await user.type(dialog().getByLabelText('Total'), '0');
     expect(inOpen).toBeChecked();
     await user.click(dialog().getByRole('button', { name: 'Save invoice' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
@@ -403,7 +406,7 @@ describe('Add invoice', () => {
 
   it('also pre-selects File directly for a total typed as just 0', async () => {
     const { user } = await open();
-    await user.type(dialog().getByLabelText('Total (optional)'), '0');
+    await user.type(dialog().getByLabelText('Total'), '0');
     expect(dialog().getByRole('radio', { name: 'File directly' })).toBeChecked();
   });
 
@@ -467,6 +470,15 @@ describe('Add invoice', () => {
     expect(sent.cabinet.uploads).toHaveLength(0);
   });
 
+  it('asks for the invoice total, and no longer calls it optional', async () => {
+    const { sent, user } = await open();
+    expect(dialog().queryByText(/Total \(optional\)/)).not.toBeInTheDocument();
+    await fillInvoice(user, { vendor: 'Permobil', number: 'INV-400', date: '2026-12-31', total: '' });
+    await user.click(dialog().getByRole('button', { name: 'Save invoice' }));
+    expect(await dialog().findByRole('alert')).toHaveTextContent('Enter the invoice total.');
+    expect(sent.cabinet.uploads).toHaveLength(0);
+  });
+
   it('asks for the missing details in plain words instead of sending the form', async () => {
     const { sent, user } = await open();
     await user.upload(dialog().getByLabelText('Invoice file'), pdf());
@@ -499,6 +511,75 @@ describe('Add invoice', () => {
       globalThis.Date = original;
     }
     expect(seen).toEqual([]);
+  });
+});
+
+describe('credit memos in Open Bills', () => {
+  const withCredit = (): FakeBill[] => [
+    ...bills(),
+    { vendorName: 'Permobil', invoiceNumber: 'CM-7', type: 'credit_memo', docDate: '2027-01-02', poNumber: 'PO-5', totalCents: -12500 },
+  ];
+
+  it('lists a credit memo on top of its vendor\'s invoices, marked, with its amount below zero and no tick box', async () => {
+    await openPage('filer', { openBills: withCredit() });
+    const rows = within(screen.getByRole('region', { name: 'Permobil' })).getAllByRole('listitem');
+    expect(rows).toHaveLength(3);
+    const credit = within(rows[0]!);
+    expect(credit.getByText('Credit memo', { selector: '.tag' })).toBeInTheDocument();
+    expect(credit.getByText('Credit memo number')).toBeInTheDocument();
+    expect(credit.getByText('CM-7')).toHaveClass('mono');
+    expect(credit.getByText('Credit memo date')).toBeInTheDocument();
+    expect(credit.getByText('Jan 2, 2027')).toBeInTheDocument();
+    expect(credit.getByText('PO-5')).toBeInTheDocument();
+    expect(credit.getByText('-$125.00')).toBeInTheDocument();
+    expect(credit.queryByRole('checkbox')).not.toBeInTheDocument();
+    expect(credit.getByRole('link', { name: /Open original/ })).toBeInTheDocument();
+    expect(credit.getByRole('button', { name: /Move to Trash credit memo CM-7 from Permobil/ })).toBeInTheDocument();
+    expect(within(rows[1]!).getByText('INV-100')).toBeInTheDocument();
+    expect(within(rows[1]!).queryByText('Credit memo', { selector: '.tag' })).not.toBeInTheDocument();
+  });
+
+  it('counts credit memos with the bills and finds one by amount with or without the minus', async () => {
+    const { sent, user } = await openPage('filer', { openBills: withCredit() });
+    expect(screen.getByText('Showing 4 of 4 open bills')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Permobil 3' })).toBeInTheDocument();
+    const box = screen.getByRole('searchbox', { name: 'Find an open bill' });
+    for (const typed of ['125', '-125', '-$125.00']) {
+      await user.clear(box);
+      await user.type(box, typed);
+      // Wait for the search for exactly what was typed, so an earlier answer on screen cannot satisfy the check.
+      await waitFor(() => expect(sent.bills.listRequests.at(-1)).toBe(`?q=${encodeURIComponent(typed)}`));
+      await screen.findByText('Showing 1 of 4 open bills');
+      expect(screen.getByText('-$125.00')).toBeInTheDocument();
+    }
+  });
+
+  it('refuses amounts outside the server\'s ranges in the fake, so tests cannot pass on a bad amount', async () => {
+    await openPage('filer', { openBills: withCredit() });
+    const send = (meta: Record<string, unknown>) => {
+      const form = new FormData();
+      form.append('file', pdf('x.pdf'));
+      form.append('meta', JSON.stringify(meta));
+      return api.postForm('/api/documents', form).then(() => 'ok', (e: { code?: string }) => e.code);
+    };
+    const inv = { kind: 'invoice', vendorName: 'Permobil', invoiceDate: '2027-01-02', destination: 'open_bills' };
+    const cm = { kind: 'credit_memo', vendorName: 'Permobil', creditMemoDate: '2027-01-02', destination: 'open_bills' };
+    expect(await send({ ...inv, invoiceNumber: 'A', totalCents: 2_147_483_647 })).toBe('ok');
+    expect(await send({ ...inv, invoiceNumber: 'B', totalCents: 2_147_483_648 })).toBe('VALIDATION');
+    expect(await send({ ...inv, invoiceNumber: 'C', totalCents: -1 })).toBe('VALIDATION');
+    expect(await send({ ...inv, invoiceNumber: 'D', totalCents: 0 })).toBe('ok');
+    expect(await send({ kind: 'receipt', vendorName: 'Permobil', paymentDate: '2027-01-02', totalCents: -1 })).toBe('VALIDATION');
+    expect(await send({ kind: 'receipt', vendorName: 'Permobil', paymentDate: '2027-01-02', totalCents: 2_147_483_648 })).toBe('VALIDATION');
+    expect(await send({ ...cm, creditMemoNumber: 'E', totalCents: -2_147_483_648 })).toBe('ok');
+    expect(await send({ ...cm, creditMemoNumber: 'F', totalCents: -2_147_483_649 })).toBe('VALIDATION');
+    expect(await send({ ...cm, creditMemoNumber: 'G', totalCents: 0 })).toBe('VALIDATION');
+    expect(await send({ ...cm, creditMemoNumber: 'H', totalCents: 1 })).toBe('VALIDATION');
+  });
+
+  it('shows a viewer the credit memo without any buttons that change things', async () => {
+    await openPage('viewer', { openBills: withCredit(), viewersSeeOpenBills: true });
+    expect(screen.getByText('-$125.00')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Move to Trash/ })).not.toBeInTheDocument();
   });
 });
 

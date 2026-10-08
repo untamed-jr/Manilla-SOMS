@@ -519,7 +519,7 @@ describe('deleting from the Trash for good', () => {
       expect((await purge(admin, first.id)).statusCode).toBe(204);
     };
     const boundary = '----race';
-    const meta = JSON.stringify({ kind: 'invoice', vendorName: 'Permobil', invoiceNumber: 'INV-NEW', invoiceDate: '2026-10-01', destination: 'open_bills' });
+    const meta = JSON.stringify({ kind: 'invoice', vendorName: 'Permobil', invoiceNumber: 'INV-NEW', invoiceDate: '2026-10-01', totalCents: 1000, destination: 'open_bills' });
     const payload = Buffer.concat([
       Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="meta"\r\n\r\n${meta}\r\n`),
       Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="bill.pdf"\r\nContent-Type: application/pdf\r\n\r\n`),

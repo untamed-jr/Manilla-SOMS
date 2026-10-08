@@ -57,3 +57,17 @@ export function compareOpenBills(a: OpenBillKey, b: OpenBillKey): number {
     plain(a.vendorName ?? '', b.vendorName ?? '')
   );
 }
+
+export type OpenBillRowKey = OpenBillKey & { type: string };
+
+/**
+ * The Open Bills order for rows that may be credit memos: vendor name A to Z, then the vendor's credit memos before its
+ * invoices, then date (oldest first), then number in natural order. Missing values sort last.
+ */
+export function compareOpenBillRows(a: OpenBillRowKey, b: OpenBillRowKey): number {
+  return (
+    compareVendorNames(a.vendorName, b.vendorName) ||
+    (a.type === b.type ? 0 : a.type === 'credit_memo' ? -1 : 1) ||
+    compareOpenBills(a, b)
+  );
+}

@@ -40,7 +40,7 @@ function upload(meta: unknown, who: Pick<Who, 'inject'> = filer) {
   });
 }
 const invoice = (vendorName: string, invoiceNumber: string, destination = 'open_bills') =>
-  upload({ kind: 'invoice', vendorName, invoiceNumber, invoiceDate: '2026-12-18', destination });
+  upload({ kind: 'invoice', vendorName, invoiceNumber, invoiceDate: '2026-12-18', totalCents: 1000, destination });
 const receipt = (vendorName: string) => upload({ kind: 'receipt', vendorName, paymentDate: '2027-01-14' });
 
 const audit = (who: Pick<Who, 'inject'>, query = '') => who.inject({ method: 'GET', url: `/api/audit${query}` });

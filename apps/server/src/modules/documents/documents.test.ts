@@ -5,6 +5,9 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { and, eq } from 'drizzle-orm';
 import { auditEntries, documents, folders, organizations, sessions, users, vendors, years } from '../../db/schema.ts';
 import { createTestApp, TEST_ORG_ID } from '../../test/helpers.ts';
+import type { UploadMeta } from '@manila/shared';
+import { putFile } from '../files/store.ts';
+import { createDocument } from './service.ts';
 import { SESSION_COOKIE } from '../auth/routes.ts';
 import { hashPassword, hashToken } from '../auth/service.ts';
 
@@ -42,6 +45,17 @@ const inv = (o: Record<string, unknown> = {}) => ({
   vendorName: 'Permobil',
   invoiceNumber: 'INV-100',
   invoiceDate: '2026-10-01',
+  totalCents: 5000,
+  destination: 'open_bills',
+  ...o,
+});
+
+const cm = (o: Record<string, unknown> = {}) => ({
+  kind: 'credit_memo',
+  vendorName: 'Permobil',
+  creditMemoNumber: 'CM-100',
+  creditMemoDate: '2026-10-01',
+  totalCents: -25000,
   destination: 'open_bills',
   ...o,
 });
@@ -149,16 +163,16 @@ describe('uploading documents', () => {
 
   it('adds a misc document to a folder', async () => {
     const f = await makeFolder(2026);
-    const res = await upload({ kind: 'misc', folderId: f.id, title: 'W-9' });
+    const res = await upload({ kind: 'misc', folderId: f.id, label: 'W-9' });
     expect(res.statusCode).toBe(200);
-    expect(res.json().document).toMatchObject({ type: 'misc', location: 'folder', folderId: f.id, vendorId: null, permanent: false });
+    expect(res.json().document).toMatchObject({ type: 'misc', label: 'W-9', location: 'folder', folderId: f.id, vendorId: null, permanent: false });
   });
 
   it('refuses a misc document for a folder that does not exist or belongs to another organization', async () => {
-    expect((await upload({ kind: 'misc', folderId: '00000000-0000-4000-8000-000000000009' })).statusCode).toBe(404);
+    expect((await upload({ kind: 'misc', folderId: '00000000-0000-4000-8000-000000000009', label: 'W-9' })).statusCode).toBe(404);
     const other = await otherOrg();
     const [f] = await t.db.insert(folders).values({ organizationId: other.orgId, year: 2026, title: 'Theirs' }).returning();
-    expect((await upload({ kind: 'misc', folderId: f!.id })).statusCode).toBe(404);
+    expect((await upload({ kind: 'misc', folderId: f!.id, label: 'W-9' })).statusCode).toBe(404);
     expect(await allDocs()).toHaveLength(0);
   });
 
@@ -181,7 +195,7 @@ describe('uploading documents', () => {
     expect(res.statusCode).toBe(409);
     expect(res.json().error.code).toBe('YEAR_CLOSED');
     const f = await makeFolder(2024, 'Contracts', 'closed');
-    const res2 = await upload({ kind: 'misc', folderId: f.id });
+    const res2 = await upload({ kind: 'misc', folderId: f.id, label: 'W-9' });
     expect(res2.json().error.code).toBe('YEAR_CLOSED');
     expect(await allDocs()).toHaveLength(0);
   });
@@ -273,6 +287,187 @@ describe('uploading documents', () => {
   });
 });
 
+describe('credit memos, totals and "What is it?" labels', () => {
+  it('stores a credit memo in Open Bills with a negative total', async () => {
+    const res = await upload(cm({ poNumber: 'PO-3' }));
+    expect(res.statusCode).toBe(200);
+    expect(res.json().document).toMatchObject({
+      type: 'credit_memo',
+      vendorName: 'Permobil',
+      invoiceNumber: 'CM-100',
+      docDate: '2026-10-01',
+      poNumber: 'PO-3',
+      totalCents: -25000,
+      location: 'open_bills',
+      noPayment: false,
+      label: null,
+      noPaymentReason: null,
+    });
+    const [row] = await allDocs();
+    expect(row).toMatchObject({ type: 'credit_memo', invoiceNumberKey: 'CM100', totalCents: -25000 });
+  });
+
+  it('refuses a credit memo of zero or above zero', async () => {
+    for (const totalCents of [0, 25000, 1]) {
+      const res = await upload(cm({ totalCents }));
+      expect(res.statusCode).toBe(400);
+      expect(res.json().error.code).toBe('VALIDATION');
+    }
+    expect(await allDocs()).toHaveLength(0);
+  });
+
+  it('refuses a negative invoice total and a negative receipt amount', async () => {
+    expect((await upload(inv({ totalCents: -1 }))).statusCode).toBe(400);
+    expect((await upload({ kind: 'receipt', vendorName: 'Permobil', paymentDate: '2027-01-14', totalCents: -5000 })).statusCode).toBe(400);
+    expect(await allDocs()).toHaveLength(0);
+  });
+
+  it('refuses a credit memo without a total or without a number', async () => {
+    const { totalCents: _t, ...noTotal } = cm();
+    expect((await upload(noTotal)).statusCode).toBe(400);
+    const { creditMemoNumber: _n, ...noNumber } = cm();
+    expect((await upload(noNumber)).statusCode).toBe(400);
+    expect((await upload(cm({ creditMemoNumber: '   ' }))).statusCode).toBe(400);
+    expect(await allDocs()).toHaveLength(0);
+  });
+
+  it('refuses an invoice without a total and accepts $0.00', async () => {
+    const { totalCents: _t, ...noTotal } = inv();
+    const res = await upload(noTotal);
+    expect(res.statusCode).toBe(400);
+    expect(res.json().error.details[0].message).toBe('Enter the invoice total.');
+    const zero = await upload(inv({ totalCents: 0 }));
+    expect(zero.statusCode).toBe(200);
+    expect(zero.json().document.totalCents).toBe(0);
+    expect(await allDocs()).toHaveLength(1);
+  });
+
+  it('files a credit memo directly into the folder of its date\'s year, marked no payment', async () => {
+    const res = await upload(cm({ destination: 'direct', creditMemoDate: '2026-12-31' }));
+    expect(res.statusCode).toBe(200);
+    const d = res.json().document;
+    expect(d).toMatchObject({ type: 'credit_memo', noPayment: true, location: 'folder', totalCents: -25000, noPaymentReason: null });
+    const [folder] = await t.db.select().from(folders).where(eq(folders.id, d.folderId));
+    expect(folder).toMatchObject({ year: 2026, title: 'Permobil' });
+    const next = (await upload(cm({ destination: 'direct', creditMemoDate: '2027-01-01', creditMemoNumber: 'CM-2' }))).json().document;
+    const [folder2] = await t.db.select().from(folders).where(eq(folders.id, next.folderId));
+    expect(folder2!.year).toBe(2027);
+  });
+
+  it('refuses a credit memo filed directly into a closed year', async () => {
+    await makeFolder(2025, 'Permobil', 'closed');
+    const res = await upload(cm({ destination: 'direct', creditMemoDate: '2025-06-01' }));
+    expect(res.json().error.code).toBe('YEAR_CLOSED');
+    expect(await allDocs()).toHaveLength(0);
+  });
+
+  it('does not treat invoice 100 and credit memo 100 as duplicates, either way round', async () => {
+    expect((await upload(inv({ invoiceNumber: '100' }))).statusCode).toBe(200);
+    expect((await upload(cm({ creditMemoNumber: '100' }))).statusCode).toBe(200);
+    expect(await allDocs()).toHaveLength(2);
+    expect((await upload(cm({ creditMemoNumber: '200' }))).statusCode).toBe(200);
+    expect((await upload(inv({ invoiceNumber: '200' }))).statusCode).toBe(200);
+  });
+
+  it('warns on a duplicate credit memo number for the same vendor, in its own words', async () => {
+    expect((await upload(cm({ creditMemoNumber: 'CM-7' }))).statusCode).toBe(200);
+    const again = await upload(cm({ creditMemoNumber: 'cm 7' }));
+    expect(again.statusCode).toBe(409);
+    expect(again.json().error.code).toBe('DUPLICATE_INVOICE');
+    expect(again.json().error.message).toBe('This vendor already has a credit memo with that number. Continue only if it is really a different credit memo.');
+    expect((await upload(cm({ creditMemoNumber: 'cm 7', vendorName: 'Invacare' }))).statusCode).toBe(200);
+    expect((await upload(cm({ creditMemoNumber: 'cm 7', confirmDuplicate: true }))).statusCode).toBe(200);
+    expect(await allDocs()).toHaveLength(3);
+  });
+
+  it('requires and keeps the "What is it?" label of an other document', async () => {
+    const f = await makeFolder(2026);
+    const none = await upload({ kind: 'misc', folderId: f.id });
+    expect(none.statusCode).toBe(400);
+    expect(none.json().error.code).toBe('VALIDATION');
+    expect((await upload({ kind: 'misc', folderId: f.id, label: '   ' })).statusCode).toBe(400);
+    expect((await upload({ kind: 'misc', folderId: f.id, label: 'x'.repeat(81) })).statusCode).toBe(400);
+    expect(await allDocs()).toHaveLength(0);
+    const ok = await upload({ kind: 'misc', folderId: f.id, label: '  Lease 2026 ' });
+    expect(ok.json().document.label).toBe('Lease 2026');
+    const [row] = await allDocs();
+    expect(row!.label).toBe('Lease 2026');
+  });
+
+  it('refuses the old title field', async () => {
+    const f = await makeFolder(2026);
+    const res = await upload({ kind: 'misc', folderId: f.id, label: 'W-9', title: 'W-9' });
+    expect(res.statusCode).toBe(400);
+    expect(res.json().error.code).toBe('VALIDATION');
+  });
+
+  it('gives an invoice, a receipt and a credit memo no label', async () => {
+    const i = (await upload(inv())).json().document;
+    expect(i.label).toBeNull();
+    const r = (await upload({ kind: 'receipt', vendorName: 'Permobil', paymentDate: '2027-01-14', totalCents: 5000 })).json().document;
+    expect(r.label).toBeNull();
+  });
+
+  it('names the document by its label in the audit trail, and a credit memo as a credit memo', async () => {
+    const f = await makeFolder(2026);
+    await upload({ kind: 'misc', folderId: f.id, label: 'W-9' });
+    await upload(cm());
+    const entries = await t.db.select().from(auditEntries).where(eq(auditEntries.action, 'document.create'));
+    const summaries = entries.map((e) => e.summary);
+    expect(summaries).toContain(`${filer.ctx.user.name} added the document W-9`);
+    expect(summaries).toContain(`${filer.ctx.user.name} added credit memo CM-100 from Permobil`);
+    const memo = entries.find((e) => e.summary.includes('credit memo'));
+    expect(memo!.after).toMatchObject({ type: 'credit_memo', totalCents: -25000, label: null, noPaymentReason: null });
+  });
+
+  it('returns the no-payment reason in the document', async () => {
+    const created = (await upload(cm({ destination: 'direct' }))).json().document;
+    const withReason = async (code: 'card_refund' | 'other', text: string | null) => {
+      await t.db.update(documents).set({ noPaymentReasonCode: code, noPaymentReason: text }).where(eq(documents.id, created.id));
+    };
+    await withReason('card_refund', null);
+    const asFiler = await filer.inject({ method: 'GET', url: `/api/folders/${created.folderId}/items` });
+    expect(asFiler.json().items[0].document.noPaymentReason).toEqual({ code: 'card_refund' });
+    await withReason('other', 'Vendor error');
+    const again = await filer.inject({ method: 'GET', url: `/api/folders/${created.folderId}/items` });
+    expect(again.json().items[0].document.noPaymentReason).toEqual({ code: 'other', text: 'Vendor error' });
+  });
+});
+
+describe('the service checks the rules itself, whatever calls it', () => {
+  /** Calls createDocument directly with a shape Zod would have refused, as later code (the Inbox tray) might. */
+  async function direct(meta: unknown) {
+    const stored = await putFile(t.dataDir, PDF);
+    return t.db.transaction((tx) => createDocument(tx, filer.ctx, stored, 'a.pdf', meta as UploadMeta));
+  }
+  const refused = async (meta: unknown) => {
+    await expect(direct(meta)).rejects.toMatchObject({ code: 'VALIDATION' });
+    expect(await allDocs()).toHaveLength(0);
+  };
+
+  it('refuses a credit memo that is not below zero, and an invoice or receipt below zero', async () => {
+    await refused(cm({ totalCents: 25000 }));
+    await refused(cm({ totalCents: 0 }));
+    await refused(inv({ totalCents: -1 }));
+    await refused({ kind: 'receipt', vendorName: 'Permobil', paymentDate: '2027-01-14', totalCents: -1 });
+  });
+
+  it('refuses an invoice or credit memo without a total or without a number', async () => {
+    await refused({ ...inv(), totalCents: undefined });
+    await refused({ ...cm(), totalCents: undefined });
+    await refused(cm({ creditMemoNumber: '  ' }));
+    await refused(inv({ invoiceNumber: '' }));
+  });
+
+  it('refuses a label that is blank or longer than 80 characters', async () => {
+    const f = await makeFolder(2026);
+    await refused({ kind: 'misc', folderId: f.id, label: '   ' });
+    await refused({ kind: 'misc', folderId: f.id, label: 'x'.repeat(81) });
+    const ok = await direct({ kind: 'misc', folderId: f.id, label: ' W-9 ' });
+    expect(ok.label).toBe('W-9');
+  });
+});
+
 describe('editing documents', () => {
   it('corrects an invoice, keeps the duplicate key in step, and audits before and after', async () => {
     const d = (await upload(inv())).json().document;
@@ -316,7 +511,7 @@ describe('editing documents', () => {
 
   it('lets a filer tag a misc document permanent and refuses it on an invoice', async () => {
     const f = await makeFolder(2026);
-    const m = (await upload({ kind: 'misc', folderId: f.id })).json().document;
+    const m = (await upload({ kind: 'misc', folderId: f.id, label: 'W-9' })).json().document;
     const on = await filer.inject({ method: 'PATCH', url: `/api/documents/${m.id}`, payload: { permanent: true } });
     expect(on.statusCode).toBe(200);
     expect(on.json().document.permanent).toBe(true);
@@ -330,9 +525,50 @@ describe('editing documents', () => {
     expect((await t.db.select().from(documents).where(eq(documents.id, i.id)))[0]!.permanent).toBe(false);
   });
 
+
+  it('keeps a credit memo below zero and every total a whole number of cents when it is corrected', async () => {
+    const c = (await upload(cm())).json().document;
+    const patch = (id: string, payload: Record<string, unknown>) => filer.inject({ method: 'PATCH', url: `/api/documents/${id}`, payload });
+    for (const totalCents of [0, 100, 1.5]) {
+      const bad = await patch(c.id, { totalCents });
+      expect(bad.statusCode).toBe(400);
+      expect(bad.json().error.code).toBe('VALIDATION');
+    }
+    expect((await patch(c.id, { totalCents: null })).statusCode).toBe(400);
+    const ok = await patch(c.id, { totalCents: -30000 });
+    expect(ok.statusCode).toBe(200);
+    expect(ok.json().document.totalCents).toBe(-30000);
+
+    const i = (await upload(inv())).json().document;
+    const neg = await patch(i.id, { totalCents: -100 });
+    expect(neg.statusCode).toBe(400);
+    expect(neg.json().error.code).toBe('VALIDATION');
+    expect((await patch(i.id, { totalCents: null })).statusCode).toBe(400);
+    expect((await t.db.select().from(documents).where(eq(documents.id, i.id)))[0]!.totalCents).toBe(5000);
+    expect((await patch(i.id, { totalCents: 0 })).statusCode).toBe(200);
+  });
+
+  it('lets a credit memo number change and checks it against that vendor\'s other credit memos only', async () => {
+    await upload(inv({ invoiceNumber: 'X-1' }));
+    await upload(cm({ creditMemoNumber: 'CM-1' }));
+    const c2 = (await upload(cm({ creditMemoNumber: 'CM-2' }))).json().document;
+    const patch = (payload: Record<string, unknown>) => filer.inject({ method: 'PATCH', url: `/api/documents/${c2.id}`, payload });
+    expect((await patch({ invoiceNumber: 'x-1' })).statusCode).toBe(200); // an invoice has that number; a credit memo may
+    const dup = await patch({ invoiceNumber: 'cm 1' });
+    expect(dup.statusCode).toBe(409);
+    expect(dup.json().error.code).toBe('DUPLICATE_INVOICE');
+  });
+
+  it('refuses a number or PO on an other document or a receipt in plain words', async () => {
+    const f = await makeFolder(2026);
+    const m = (await upload({ kind: 'misc', folderId: f.id, label: 'W-9' })).json().document;
+    const res = await filer.inject({ method: 'PATCH', url: `/api/documents/${m.id}`, payload: { poNumber: 'X' } });
+    expect(res.json().error.code).toBe('VALIDATION');
+  });
+
   it('refuses edits that make no sense for the document type', async () => {
     const f = await makeFolder(2026);
-    const m = (await upload({ kind: 'misc', folderId: f.id })).json().document;
+    const m = (await upload({ kind: 'misc', folderId: f.id, label: 'W-9' })).json().document;
     const res = await filer.inject({ method: 'PATCH', url: `/api/documents/${m.id}`, payload: { invoiceNumber: 'X' } });
     expect(res.json().error.code).toBe('VALIDATION');
     const r = (await upload({ kind: 'receipt', vendorName: 'Permobil', paymentDate: '2026-10-05' })).json().document;

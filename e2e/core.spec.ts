@@ -34,6 +34,7 @@ async function addInvoice(page: Page, vendor: string, number: string, date: stri
   await dialog.getByLabel('Vendor').fill(vendor);
   await dialog.getByLabel('Invoice number').fill(number);
   await dialog.getByLabel('Invoice date').fill(date);
+  await dialog.getByLabel('Total', { exact: true }).fill('100.00');
   await dialog.getByRole('button', { name: 'Save invoice' }).click();
   await expect(dialog).toBeHidden();
   await expect(page.getByText(number, { exact: true })).toBeVisible();

@@ -35,6 +35,22 @@ describe('Trash page', () => {
     expect(document.title).toBe('Trash - Manila');
   });
 
+  it('names a credit memo, an other document and an invoice by their kind and label', async () => {
+    const credit = trashItem({ id: 'c', type: 'credit_memo', originalName: 'cm.pdf', invoiceNumber: 'CM-7', totalCents: -25000 });
+    const other = trashItem({ id: 'o', type: 'misc', label: 'W-9', originalName: 'scan1.pdf', invoiceNumber: null, vendorId: null, vendorName: null, totalCents: null });
+    await openTrash('filer', [credit, other, A]);
+    await waitFor(() => expect(rows()).toHaveLength(3));
+    const c = within(rows()[0]!);
+    expect(c.getByText('Credit memo')).toBeInTheDocument();
+    expect(c.getByText('-$250.00')).toBeInTheDocument();
+    const o = within(rows()[1]!);
+    expect(o.getByText('Other document')).toBeInTheDocument();
+    expect(o.getByText('W-9')).toBeInTheDocument();
+    expect(o.queryByText('scan1.pdf')).not.toBeInTheDocument();
+    expect(o.getByRole('button', { name: 'Restore W-9' })).toBeInTheDocument();
+    expect(within(rows()[2]!).getByRole('button', { name: 'Restore inv-100.pdf' })).toBeInTheDocument();
+  });
+
   it('says so when the Trash is empty', async () => {
     await openTrash('admin', []);
     expect(await screen.findByText('The Trash is empty.')).toBeInTheDocument();

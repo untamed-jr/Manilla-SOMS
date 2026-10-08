@@ -1,10 +1,7 @@
-/** Whole cents as dollars: 123456 becomes "$1,234.56". Only text and whole-number steps are used, so no amount is ever rounded. */
-export function formatCents(cents: number): string {
-  if (!Number.isSafeInteger(cents) || cents < 0) throw new RangeError('An amount must be a whole number of cents, not below zero.');
-  const digits = String(cents).padStart(3, '0');
-  const dollars = digits.slice(0, -2).replace(/\B(?=(\d{3})+$)/g, ',');
-  return `$${dollars}.${digits.slice(-2)}`;
-}
+import { formatCents } from '@manila/shared';
+
+// One copy of the money formatting, shared with the server: -25000 is "-$250.00".
+export { formatCents };
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'] as const;
 

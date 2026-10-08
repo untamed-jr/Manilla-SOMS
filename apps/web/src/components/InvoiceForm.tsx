@@ -57,7 +57,7 @@ export function InvoiceForm({ value, onChange, vendors, disabled = false }: Prop
         <input type="text" className="mono" autoComplete="off" value={value.po} disabled={disabled} onChange={(e) => set({ po: e.target.value })} />
       </label>
       <label className="field">
-        <span>Total (optional)</span>
+        <span>Total</span>
         <input type="text" className="mono" inputMode="decimal" autoComplete="off" value={value.total} disabled={disabled} onChange={(e) => setTotal(e.target.value)} />
       </label>
       <fieldset className="choice">

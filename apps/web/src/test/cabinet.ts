@@ -46,6 +46,8 @@ export const makeDocument = (over: Partial<DocumentDto> = {}): DocumentDto => ({
   folderId: null,
   bundleId: null,
   noPayment: false,
+  noPaymentReason: null,
+  label: null,
   permanent: false,
   source: 'upload',
   originalName: 'document.pdf',
@@ -208,7 +210,7 @@ export function cabinetHandlers(opts: {
       if (opts.holdUpload) await opts.holdUpload;
       const form = await request.formData();
       const file = form.get('file');
-      const meta = JSON.parse(String(form.get('meta'))) as { kind: string; folderId: string };
+      const meta = JSON.parse(String(form.get('meta'))) as { kind: string; folderId: string; label?: unknown };
       // Not `instanceof Blob`: the request's file is Node's own kind, not the jsdom one this test world calls Blob.
       if (file === null || typeof file === 'string') return errorBody('VALIDATION', 'Choose a file to upload.', 400);
       const name = file.name;
@@ -219,10 +221,15 @@ export function cabinetHandlers(opts: {
       }
       if (file.size > 50 * 1024 * 1024) return errorBody('FILE_TOO_LARGE', 'That file is too large (limit 50 MB).', 413);
       if (meta.kind !== 'misc') return opts.bills.upload(meta, name);
+      // The server requires the "What is it?" label (trimmed, 1 to 80 characters) and takes nothing but folderId and label.
+      const label = typeof meta.label === 'string' ? meta.label.trim() : '';
+      if (label === '' || Array.from(label).length > 80 || Object.keys(meta).some((k) => !['kind', 'folderId', 'label'].includes(k))) {
+        return errorBody('VALIDATION', 'Some of the information is missing or not valid.', 400);
+      }
       const f = find(meta.folderId);
       if (!f) return NOT_FOUND();
       if (isClosed(f.year)) return closed(f.year);
-      const document = makeDocument({ folderId: f.id, originalName: name });
+      const document = makeDocument({ folderId: f.id, originalName: name, label });
       f.items!.unshift({ kind: 'document', sortDate: '2026-10-07', document });
       return HttpResponse.json({ document });
     }),

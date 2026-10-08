@@ -1,13 +1,14 @@
 # Implementation Plan
 
-The build is seven plans. Each ends with software that works on its own and a short owner checklist. Detailed task-by-task plans are in `docs/superpowers/plans/`; later plans are written one at a time, each in a fresh session, after the one before it is done.
+The build is seven plans, plus Plan 1b for the owner's changes after trying Plan 1. Each ends with software that works on its own and a short owner checklist. Detailed task-by-task plans are in `docs/superpowers/plans/`; later plans are written one at a time, each in a fresh session, after the one before it is done.
 
 ## The seven plans
 
 | Plan | Covers (spec sections) | Spec build step | Status |
 |---|---|---|---|
-| 1. Core cabinet | 3, 4.1 to 4.4, 4.6, 5 (except reading), 9, 12 | 1, 2, 3 | Written, 16 tasks |
-| 2. Phone layout and camera scan | 5.1 sources, 10 phones | 4 | To write after Plan 1 |
+| 1. Core cabinet | 3, 4.1 to 4.4, 4.6, 5 (except reading), 9, 12 | 1, 2, 3 | Built, `0.1.0-beta` |
+| 1b. Owner changes | Spec amendments of October 8, 2026 (3, 4.1 to 4.3, 4.6, 5.1 to 5.7, 9, 11.4) | 1, 2, 3 | Written, 13 tasks |
+| 2. Phone layout and camera scan | 5.1 sources, 10 phones | 4 | To write after Plan 1b |
 | 3. Reader | 7, 5.4 suggestions by amount and number | 5 | To write |
 | 4. Inbox tray | 6 | 6 | To write |
 | 5. Search, Close the year, archives, settings | 4.4 close, 4.5, 8 | 7 | To write |
@@ -23,7 +24,7 @@ From spec section 13.
 | When | What |
 |---|---|
 | By mid-October | Spec approved, documents written, GitHub repo set up, clickable mockup shown to the accountant |
-| Mid-October to mid-November | Plans 1 and 2 |
+| Mid-October to mid-November | Plans 1, 1b and 2 |
 | Mid-November to early December | Plans 3 to 5 |
 | December | Plan 7, trial on real 2026 invoices, fixes, training |
 | January 1, 2027 | Version 1.0.0 live |
@@ -34,7 +35,7 @@ If time runs short, the first thing reduced is automatic reading of scanned or u
 
 ## Versions
 
-Plan 1 ends at `0.1.0-beta`. Each later plan adds a minor beta release, with a plain-English `CHANGELOG.md` entry and a git tag. Go-live is `1.0.0`.
+Plan 1 ended at `0.1.0-beta`; Plan 1b ends at `0.2.0-beta`. Each later plan adds a minor beta release, with a plain-English `CHANGELOG.md` entry and a git tag. Go-live is `1.0.0`.
 
 ## What is needed from the owner
 
@@ -60,6 +61,10 @@ The product name. "Manila" is a working name; the name is one setting and does n
 
 The owner wants to avoid spending usage where it is not needed. The plan already carries the design decisions, so most of the work does not need the top model.
 
+The rule of thumb: bundle-rule changes get an Opus implementer; work on bundles, the Trash, sign-in, the file store and the documents module gets Opus reviewers; everything else is Sonnet at medium effort.
+
+**Plan 1 (built)**
+
 | Work | Model | Effort |
 |---|---|---|
 | Coordinating the plan (the main session) | Sonnet | Medium |
@@ -68,6 +73,22 @@ The owner wants to avoid spending usage where it is not needed. The plan already
 | Reviewer subagents, Tasks 4 (sign-in), 6 (file store), 8 (documents), 10 (bundles), 12 (Trash) | Opus | High |
 | Reviewer subagents, all other tasks | Sonnet | Medium |
 | Final whole-branch review at the end of the plan | Opus | High |
+
+**Plan 1b (owner changes)**
+
+| Work | Model | Effort | Why |
+|---|---|---|---|
+| Coordinating the plan (the main session) | Sonnet | Medium | The plan carries the decisions |
+| Implementers, Tasks 2 (bundles and amount check), 3 (ask before creating: documents, bundles, Trash, folders, locking), 7 (Edit details: moves between folders and years) | Opus | High | Delicate rule and locking changes |
+| Implementers, Tasks 1, 4, 5, 6, 8, 9, 10, 11, 12, 13 | Sonnet | Medium | Screens, or server work fully specified by the plan |
+| Reviewers, Tasks 1 (documents, migration), 2, 3, 7, 9 (closed-year exception), 11 (sign-in) | Opus | High | Documents, bundles, Trash and sign-in |
+| Reviewers, Tasks 4, 5, 6, 8, 10, 12, 13 | Sonnet | Medium | Screens and release work |
+| Final whole-branch review (after Task 12, before the demo) | Opus | High | |
+
+**Later**
+
+| Work | Model | Effort |
+|---|---|---|
 | Writing Plans 2 to 7 | Opus | High |
 
 Pass the model when spawning each subagent rather than changing the session's model. If a Sonnet implementer fails the same task twice, retry it once on Opus instead of looping. Do not use the highest effort setting or the Mythos-tier models; nothing in this project needs them. Start a fresh session for each plan so the context stays small.
@@ -83,6 +104,7 @@ Pass the model when spawning each subagent rather than changing the session's mo
 
 ## Still open
 
+- **Owner questions from Plan 1b** (each has a suggested answer the plan builds; see the plan's "Still open for the owner"): remembering a corrected vendor spelling, whether invoice totals become required, whether credit memo numbers are required, and a one-click File directly for a credit memo already in Open Bills.
 - **The product name.** "Manila" is a working name. The owner has rejected Manila, TabFile, FileDrawer, FolderClerk, Paid & Filed, eVendorFile, eBillFolder, eManilaFolder, Filed Away, Kraftfile and TopTab, and likes an "e-" prefix in principle. Names containing "cabinet" with an e- prefix are too close to the existing company eFileCabinet. Do not spend more time on this unless the owner raises it; the name is one setting.
 - **Needed from the owner:** sample invoices and receipts from several vendors, including a rehab invoice and a $0 invoice (needed for Plan 3); the Windows Server version and access, and a test mailbox at Rackspace (early November); the accounting@ mailbox login and a backup drive (December).
 - **Worth one question to Capital One:** whether they restrict storing virtual card numbers and security codes outside their portal.

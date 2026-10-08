@@ -24,22 +24,23 @@ Rules live in the server program, never in the screens. Each part can be built a
 
 ```
 package.json, pnpm-workspace.yaml   root scripts and the version
-packages/shared/src/                code both sides use: roles, errors, schemas, sort, normalize
+packages/shared/src/                code both sides use: roles, errors, schemas, sort, normalize, money, messages
 apps/server/src/
   app.ts                            buildApp({ db, dataDir })
   main.ts                           starts the server
   db/                               schema, client, migrations
   lib/                              AppError, request context, log settings, same-origin guard
   modules/<name>/                   service.ts, routes.ts, tests beside them
-  cli/                              create-admin and other one-off commands
+  cli/                              create-admin, reset-sign-in and other one-off commands
   test/                             createTestApp helper, fixtures
 apps/web/src/                       api.ts, auth.tsx, pages/, components/
+apps/web/src/demo/                  clickable demo with invented data (Plan 1b, Task 13); a separate build, never served by the server
 e2e/                                Playwright tests and a test-only server (e2e/server.ts, never shipped)
 docs/                               PRD, TRD, flows, design, schema, checklists, spec, plans
 ops/                                backup scripts and install files (Plan 7)
 ```
 
-Plan 1's File Structure lists every file in the first sixteen tasks.
+Plan 1's File Structure lists every file in the first sixteen tasks; Plan 1b's lists the files it adds.
 
 ## How a request flows
 
@@ -48,16 +49,16 @@ Plan 1's File Structure lists every file in the first sixteen tasks.
 3. The route calls a plain function in `service.ts` as `(db, ctx, input)`. `ctx` carries the organization and the signed-in user.
 4. The service does all the work inside one database transaction: it checks the rules, changes records, and writes the audit entry with `recordAudit`. Either everything happens or nothing does.
 5. A failed rule throws `AppError` with a code from `packages/shared/src/errors.ts`. The route turns it into the matching HTTP status and a body of `{ error: { code, message, details } }`.
-6. The screen shows the server's message in plain English.
+6. The screen shows the server's message in plain English. When the refusal is a question (an unknown vendor, a missing or archived folder, amounts that differ, a duplicate, a second receipt), `useConfirmFlow` in `apps/web/src/components/ConfirmFlow.tsx` asks it and repeats the same request with the answer's flag; the server checks everything again.
 
 Files are validated and saved with `putFile` first, so a bad file is refused early. Inside the transaction, `storeOriginal` then locks that content and saves it again, so a concurrent permanent delete from the Trash can never remove a file a new row depends on. Anything that stores a file and then adds a row must use `storeOriginal`. Combined PDFs are built on request from the originals and never stored.
 
 ## Dependencies between modules
 
 - `files`, `audit` and `db` depend on nothing else. `audit` also serves the admin-only trail (`GET /api/audit`, `GET /api/audit/filters`); each entry may name the vendor it is about.
-- `folders` (vendors, years, folders) uses `audit`.
+- `folders` (vendors, years, folders) uses `audit`. It owns `resolveVendor` and `resolveVendorFolder`, the only code that may create a vendor or a vendor folder, and only when the request carries the matching confirmation.
 - `documents` uses `files`, `folders`, `audit`.
-- `open-bills` and `bundles` use `documents`, `folders`, `audit`.
+- `open-bills` (including Receipts waiting) and `bundles` use `documents`, `folders`, `audit`.
 - `trash` uses `documents`, `folders`, `files`, `audit`.
 - Later plans reuse these functions rather than copying them. For example the Inbox tray calls `createDocument`.
 
@@ -65,6 +66,7 @@ Files are validated and saved with `putFile` first, so a bad file is refused ear
 
 | Plan | New code |
 |---|---|
+| 1b. Owner changes | Inside the existing modules: `documents/edit.ts`, `documents/permanent.ts`, `folders/vendor-folder.ts`, `folders/similar.ts`, `bundles/amounts.ts`, `open-bills/waiting.ts`, `auth/throttle.ts`, `cli/reset-sign-in.ts`; screens `AddDocumentDialog`, `EditDetailsDialog`, `ConfirmFlow`, `ReceiptsWaiting`; `apps/web/src/demo/` |
 | 2. Phone layout, camera scan | `apps/web` (responsive styles, camera capture component, home-screen manifest); small additions to `documents` for source `scan` |
 | 3. Reader | `modules/reader/` (text extraction, OCR, field finding, vendor reading hints), a confirm screen in `apps/web`, invoice suggestions in `modules/bundles/` |
 | 4. Inbox tray | `modules/mail/`, `modules/classifier/`, `modules/inbox/` (filing from the tray, owed-move retries, rehab forward), Inbox pages in `apps/web` |

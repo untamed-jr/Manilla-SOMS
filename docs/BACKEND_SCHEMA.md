@@ -16,9 +16,17 @@ Every table has `id uuid` primary key and `created_at`. Every table except `orga
 | `vendor_aliases` | `vendor_id`, `alias_key` | Alternate spellings; unique per organization. |
 | `years` | `year`, `status` (`open`/`closed`) | Unique per organization and year. |
 | `folders` | `year`, `title`, `vendor_id` (nullable), `archived_at` (nullable) | One folder per vendor per year. |
-| `documents` | `sha256`, `mime`, `size_bytes`, `original_name`, `type` (`invoice`/`receipt`/`misc`), `vendor_id`, `invoice_number`, `invoice_number_key`, `doc_date`, `po_number`, `total_cents`, `source` (`upload`/`email`/`scan`), `location` (`open_bills`/`unattached`/`bundle`/`folder`/`trash`), `folder_id`, `bundle_id`, `no_payment`, `permanent`, `permanent_until_year` (nullable), `trashed_from` (json), `created_by` | `doc_date` is the invoice date for invoices and the payment date for receipts. `permanent_until_year` is set to the current year when the Permanent tag is removed (the document keeps showing in later years' folders up to that year) and cleared when it is tagged again. |
+| `documents` | `sha256`, `mime`, `size_bytes`, `original_name`, `type` (`invoice`/`receipt`/`credit_memo`/`misc`; `misc` is shown as "Other document"), `label` (Plan 1b), `vendor_id`, `invoice_number`, `invoice_number_key`, `doc_date`, `po_number`, `total_cents`, `source` (`upload`/`email`/`scan`), `location` (`open_bills`/`unattached`/`bundle`/`folder`/`trash`), `folder_id`, `bundle_id`, `no_payment`, `permanent`, `permanent_until_year` (nullable), `trashed_from` (json), `created_by` | `doc_date` is the invoice date for invoices, the credit memo date for credit memos and the payment date for receipts; `invoice_number` holds a credit memo's number. `total_cents` is required and below zero for a credit memo and never below zero otherwise (database CHECK `documents_total_sign`, Plan 1b); new receipts always have it. `label` is the "What is it?" text of an other document, up to 80 characters (CHECK `documents_label_misc_only`). `permanent_until_year` is set to the current year when the Permanent tag is removed (the document keeps showing in later years' folders up to that year) and cleared when it is tagged again. |
 | `bundles` | `vendor_id`, `folder_id`, `created_by` | A list of documents, never a merged file. |
 | `audit_entries` | `at`, `user_id`, `user_name`, `action`, `entity_type`, `entity_id`, `summary`, `before`, `after`, `vendor_id` (nullable) | A database trigger refuses updates and deletes. `vendor_id` names the vendor an entry is about (document, bundle, vendor-folder and Trash entries) so the trail can be filtered by vendor; entries about users, settings or folders without a vendor leave it empty. |
+
+## Plan 1b tables
+
+| Table | Columns | Notes |
+|---|---|---|
+| `sign_in_throttles` | `kind` (`username`/`address`), `key`, `failures`, `last_failed_at`, `blocked_until` (nullable) | Unique per organization, kind and key. Counters for the sign-in slowdown: 5 wrong passwords per username or 20 per address start a wait of 30 seconds that doubles up to 15 minutes. Forgotten after an hour without wrong passwords, after a successful sign-in, or on an Admin reset. |
+
+Migrations `0006_credit_memos_and_labels` and `0007_sign_in_throttles` are additive.
 
 ## Tables later plans add
 
@@ -39,17 +47,28 @@ From spec section 11.4, with the Plan 1 error code where one exists:
 | Rule | Code |
 |---|---|
 | A folder with any contents cannot be permanently deleted. This includes Trash items that came from it and Permanent documents. | `FOLDER_NOT_EMPTY` |
-| A closed year cannot be changed until the Admin reopens it. | `YEAR_CLOSED` |
+| A closed year cannot be changed until the Admin reopens it (except the Permanent tag). | `YEAR_CLOSED` |
 | A year is archived only by the Admin and only after the retention period. | Plan 5 |
-| All invoices in a bundle share one vendor, and the receipts match it. | `MIXED_VENDORS` |
+| Everything in a bundle (invoices, credit memos, receipts) shares one vendor. | `MIXED_VENDORS` |
+| A bundle has at least one invoice and one receipt; credit memos are optional. | `VALIDATION` |
+| A document inside a bundle cannot change vendor. | `VALIDATION` |
+| The receipts' amounts must equal the invoices minus the credit memos, or the person confirms (`confirmAmountMismatch`). A missing amount also asks. | `AMOUNT_MISMATCH` |
+| A typed vendor that is not a known vendor or spelling is created only with `confirmNewVendor`; details carry up to 3 close suggestions. | `VENDOR_NOT_FOUND` |
+| A vendor folder that does not exist in the filing year is made only with `confirmCreateFolder`, or an existing hand-made folder is used with `useFolderId` (and then linked to the vendor). Only the year's drawer is created automatically. | `FOLDER_NOT_FOUND` |
+| Nothing lands in an archived folder, and no new folder takes an archived folder's name, without `confirmUnarchive` (which brings the folder back). | `FOLDER_ARCHIVED` |
+| A folder name is used at most once in a year, archived folders included. | `VALIDATION` |
+| A credit memo's total is below zero; invoice totals and receipt amounts are never below zero. | `VALIDATION`, and a database CHECK |
+| An other document has a "What is it?" label of 1 to 80 characters. | `VALIDATION` |
+| The Permanent tag can be changed in a closed year (the only exception); removing it needs `confirmRemovePermanent`. | `VALIDATION` |
+| Too many wrong passwords make sign-in wait (never a permanent lock-out). | `TOO_MANY_ATTEMPTS` (HTTP 429) |
 | A receipt belongs to at most one bundle. | `RECEIPT_IN_USE` |
 | A second receipt needs explicit confirmation. | `MULTIPLE_RECEIPTS` |
-| Only invoices in Open Bills can be bundled; a simultaneous second request fails cleanly. | `INVOICE_NOT_OPEN` |
-| A duplicate invoice number for the same vendor needs confirmation (compared after trimming, upper-casing and removing spaces, hyphens and dashes). | `DUPLICATE_INVOICE` |
+| Only invoices and credit memos in Open Bills can be bundled; a simultaneous second request fails cleanly. | `INVOICE_NOT_OPEN` |
+| A duplicate invoice number for the same vendor needs confirmation (compared after trimming, upper-casing and removing spaces, hyphens and dashes). Credit memo numbers are compared with that vendor's other credit memos. | `DUPLICATE_INVOICE` |
 | An email is moved only after its document is saved; an email already filed cannot be filed again. | Plan 4 |
 | Viewers cannot change anything and cannot see Open Bills unless the setting is on. | `FORBIDDEN` |
 | Card details are returned only after password re-entry, only to Admins and Filers, and every reveal is logged. | Plan 6 |
 | Only PDF, JPG, PNG, HEIC from content, at most 50 MB, not empty. | `UNSUPPORTED_FILE`, `FILE_TOO_LARGE` |
 | The last active Admin cannot be deactivated or demoted. | `VALIDATION` |
 
-Other server rules: every state change writes an audit entry in the same transaction; audit entries are never updated or deleted and never hold passwords or card details; stored files are never modified; a bundle's year is its earliest receipt's year, a directly filed invoice's year is its invoice year.
+Other server rules: every state change writes an audit entry in the same transaction; audit entries are never updated or deleted and never hold passwords or card details; stored files are never modified; a bundle's year is its earliest receipt's year, a directly filed invoice's or credit memo's year is the year of its date. Every confirmable refusal (`VENDOR_NOT_FOUND`, `DUPLICATE_INVOICE`, `MULTIPLE_RECEIPTS`, `AMOUNT_MISMATCH`, `FOLDER_NOT_FOUND`, `FOLDER_ARCHIVED`) is answered by repeating the request with its flag, and the server checks everything again.

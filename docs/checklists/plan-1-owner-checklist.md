@@ -58,35 +58,46 @@ What has already been checked by a computer, so you know how much weight to put 
 2. Try a password shorter than 12 characters. Manila should refuse and say why.
 3. Try to switch off or demote the only Admin. Manila should refuse.
 
-## 3. Questions for you
+## 3. Decided (October 8, 2026)
 
-Each has a suggested answer. Say "go with your suggestions" if you agree with all of them.
+You answered every question. Your answers are now in the design and are built by Plan 1b (version 0.2.0-beta).
 
-1. **Archiving in a closed year.** Right now a folder in a closed year cannot be archived, although the design says archiving is always allowed. Should archiving be allowed in a closed year? Suggested: yes, since it changes nothing inside the folder.
-2. **Reusing a folder name.** A folder name already used in a year (even by an archived folder) cannot be used again that year. Is that right? Suggested: keep it.
-3. **Folder order.** Folders sort A to Z, so "Vendor 10" comes before "Vendor 2". Open Bills sorts numbers naturally ("2" before "10"). Should folders do the same? Suggested: yes.
-4. **Fixing a filed document.** Today you cannot change the vendor of a filed document, or move its date into another year. Should such a correction instead move the document to the right folder? Suggested: yes.
-5. **Titles on other documents.** An optional title typed when uploading a miscellaneous document is accepted but not kept. Should a title be kept? Suggested: yes.
-6. **Other documents in archived folders.** Miscellaneous documents can still be filed into an archived folder. Should that be refused? Suggested: yes, refuse.
-7. **The Permanent tag in a closed year.** The tag cannot be added or removed once the year is closed. Should the Permanent tag be an exception? Suggested: yes, allow it.
-8. **How long a removed Permanent tag shows.** A document whose Permanent tag is removed stays visible in the years up to and including the year the tag was removed. Is that what you meant? Suggested: yes.
-9. **Bundle total.** A bundle's total shows the sum of its receipts' totals. Right? Suggested: yes.
-10. **The question for three or more receipts.** It reads "You've selected N receipts for this bundle. Did you mean to include all of them?" Is the wording good? Suggested: keep it.
-11. **Receipts that were uploaded but not attached.** If someone uploads a receipt and then cancels, it is saved but no screen lists it yet. A list is planned with the Inbox tray (Plan 4). Is that acceptable until then? Suggested: yes.
-12. **Ticked bills and searching.** Typing in the search box, or choosing a vendor button, un-ticks any ticked bills it hides. Acceptable? Suggested: yes.
-13. **Archive and Restore on a folder** happen at once, with no "Are you sure?". Should they ask first? Suggested: no.
-14. **Adding an invoice** has no drag and drop (the folder upload does). Is that fine for now? Suggested: yes.
-15. **Other documents** show as "Document" in lists. Is that a good word? Suggested: yes.
-16. **The Trash.** (a) Restoring can put an item back inside an archived (hidden) folder. (b) A Permanent document in a closed year cannot be moved to the Trash. (c) Until the 90-day question has been answered once, the Admin is asked as soon as the Trash has an item. Are these all acceptable? Suggested: yes to all three.
-17. **Combined PDF limits.** A bundle can have at most 500 pages, and a very large photo (above any phone camera) gets a placeholder page naming the file instead of the picture. The original is always kept and opens on its own. Acceptable? Suggested: yes.
-18. **Viewers and Open Bills.** The Admin can switch on whether Viewers see Open Bills, but the screen for that setting comes with Plan 5. Until then it stays off. Acceptable? Suggested: yes.
-19. **Software licence.** The iPhone photo reader contains a component under a licence (LGPL-3.0) that matters only if Manila is later sold to other businesses. It is fine for Sherman Oaks. Should this be checked before any sale? Suggested: yes, before it is sold.
-20. **Credit memos.** A credit memo (money the vendor owes back) is filed directly, but a total cannot be negative. Should a credit memo carry a negative total? Suggested: yes, allow a negative total on credit memos only.
-21. **Renaming a vendor's folder.** Renaming a folder (for example "Invacare" to "Invacare Corporation USA") now also makes the new name count as another spelling of the same vendor, so invoices typed either way go to the same folder. It does not rename the vendor's folders in other years or the vendor in Open Bills. Should it? Suggested: no, keep it to the folder you renamed.
-22. **Correcting a document's details.** There is no screen yet to correct a document's vendor, invoice number, dates, PO number or total, although the server can do it. Today a typo means moving the document to the Trash and uploading it again. Which plan should add the screen? Suggested: Plan 2.
-23. **Permanent documents and deleting folders.** A Permanent document (such as a W-9) shows in the same vendor's folder every later year, and that folder now counts as not empty, so it cannot be deleted while the document shows. Is that what you want? Suggested: yes.
-24. **A folder you made with a vendor's name.** If you make a folder by hand called "Medline" and then a Medline invoice is filed that year, Manila now uses your folder for Medline instead of making a second "Medline" folder. Is that what you want? Suggested: yes.
-25. **Filing into an archived folder.** An archived folder is hidden from the drawer. If something is filed into it (for example a folder you made by hand and archived, or an archived vendor folder), the new invoice would seem to vanish. Should filing into an archived folder bring it back automatically? Suggested: yes. (Not built yet.)
+1. **Archiving in a closed year.** Stays refused. The Permanent tag is the only thing that can change in a closed year; the Admin can reopen the year to archive a folder.
+2. **Reusing a folder name.** Kept: a name is never used twice in a year. Making a new folder with an archived folder's name asks "That folder is archived. Bring it back?" instead.
+3. **Folder order.** Natural order: "Vendor 2" before "Vendor 10".
+4. **Fixing a filed document.** Edit details is built now. Changing the vendor, or the date into another year, moves the document to the right folder, asking first if that folder does not exist or is archived. A document in a bundle cannot change vendor: unfile the bundle first.
+5. **Titles on other documents.** Choosing "Other document" asks "What is it?" (W-9, Contract, Statement, Misc, or your own words). Lists show that label instead of the file name.
+6. **Other documents in archived folders.** Asks "That folder is archived. Bring it back?" first.
+7. **The Permanent tag in a closed year.** Allowed at any time, even in a closed year. Removing it asks twice.
+8. **How long a removed Permanent tag shows.** Confirmed: up to and including the year the tag was removed.
+9. **Bundle total.** Kept: the sum of the receipts.
+10. **The question for three or more receipts.** Wording kept. Manila asks whenever a bundle would have more than one receipt.
+11. **Receipts that were uploaded but not attached.** Listed now, at the top of Open Bills ("Receipts waiting to be attached"), with a count on the Home screen. No reminder after a number of days.
+12. **Ticked bills and searching.** Kept: hidden ticks are dropped.
+13. **Archive and Restore on a folder.** Archive asks "Are you sure?"; Restore does not.
+14. **Adding an invoice.** Replaced by one Add document flow for every type, with drag and drop.
+15. **Other documents** are called "Other document" and listed by their label.
+16. **The Trash.** Unchanged, except that restoring into an archived folder asks to bring it back.
+17. **Combined PDF limits.** Kept.
+18. **Viewers and Open Bills.** Stays off until the Settings screen (Plan 5).
+19. **Software licence.** A later note, before any sale. Not urgent.
+20. **Credit memos.** A new type with a negative total (type 250 or -250; shown as -$250.00; $0.00 not allowed). They wait in Open Bills on top of their vendor's invoices and are ticked with them, or are filed directly when the vendor refunded the card. In a bundle: receipts, then credit memos, then invoices. Manila checks the receipt amount against the invoices minus the credits and asks if they differ.
+21. **Renaming a vendor's folder.** Kept to the folder you renamed.
+22. **Correcting a document's details.** Built in Plan 1b (see 4).
+23. **Permanent documents and deleting folders.** Kept: a folder showing a Permanent document is not empty.
+24. **A folder you made with a vendor's name.** No longer taken over silently. When a vendor has no folder in a year, Manila asks: create the folder, use an existing one (your "Medline" folder is offered first), or go back.
+25. **Filing into an archived folder.** Asks "That folder is archived. Bring it back?".
+
+Also decided: Manila never creates a vendor on its own (a misspelt vendor gets "Did you mean …?"); repeated wrong passwords slow sign-in down, and the Admin can reset it; Close the year (Plan 5) first shows the empty folders it will delete.
+
+## Still open
+
+Each has a suggested answer, which Plan 1b builds until you say otherwise.
+
+1. **Remembering a corrected vendor spelling.** When you pick "Permobil" after typing "Permoibl", Manila does not remember the typo. Should it offer to? Suggested: not now.
+2. **Invoice totals.** An invoice total is still optional. When a ticked invoice has no total, Manila says it cannot check the receipt amount and asks. Should the total become required? Suggested: keep it optional until automatic reading fills it in (Plan 3).
+3. **Credit memo numbers.** Plan 1b makes the credit memo number required, like an invoice number. Right? Suggested: yes.
+4. **A credit memo already in Open Bills that the vendor later refunds to the card.** Today: move it to the Trash and add it again with File directly. Worth a one-click "File directly"? Suggested: only if it happens often.
 
 ## 4. Not built yet
 
@@ -98,4 +109,4 @@ Each has a suggested answer. Say "go with your suggestions" if you agree with al
 - The card wallet (Plan 6, Sherman Oaks only)
 - Installing on the Windows server, backups and remote access (Plan 7)
 - A settings screen (Plan 5)
-- A screen to correct a document's vendor, invoice number, dates, PO number or total (see question 22)
+- Everything in section 3 above (Plan 1b, next)

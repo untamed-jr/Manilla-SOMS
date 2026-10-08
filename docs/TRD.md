@@ -23,7 +23,7 @@ Derived from the spec (sections 10, 11, 14) and Plan 1. The spec wins if they di
 - Version comes from the root `package.json`. Pre-release is `0.y.z-beta`, shown as "Beta 0.y.z". Go-live is 1.0.0.
 - Roles are exactly `admin`, `filer`, `viewer`; the server enforces every permission.
 - Every table except `organizations` has `organization_id`, and every query filters by it.
-- Money is integer cents. Calendar dates are PostgreSQL `date`, exchanged as `YYYY-MM-DD` strings with no time zones. Never build a `Date` from a calendar date; take the year with `Number(s.slice(0, 4))`.
+- Money is integer cents; a credit memo's total is below zero, every other amount is zero or more. Calendar dates are PostgreSQL `date`, exchanged as `YYYY-MM-DD` strings with no time zones. Never build a `Date` from a calendar date; take the year with `Number(s.slice(0, 4))`.
 - Uploads: PDF, JPG, PNG, HEIC, detected from content, not the extension; 50 MB maximum; empty files rejected.
 - Originals are written once, read-only, in `<dataDir>/files/<2 hex>/<2 hex>/<sha256>`, through a temporary file and atomic rename. Identical content is stored once. A file is removed from disk only when permanently deleted and no other record shares its fingerprint.
 - Every state change writes an audit entry in the same transaction. A database trigger refuses updates and deletes of audit entries.
@@ -33,7 +33,7 @@ Derived from the spec (sections 10, 11, 14) and Plan 1. The spec wins if they di
 ## Security
 
 - Manila is never exposed to the public internet. Off-site access is through Tailscale only.
-- Passwords are one-way hashes, at least 12 characters. Session tokens are 32 random bytes; only their SHA-256 is stored; cookie is HttpOnly, SameSite=Lax. Idle sign-out after 30 minutes (Admin setting). Deactivating a user ends their sessions.
+- Passwords are one-way hashes, at least 12 characters. Repeated wrong passwords make sign-in wait (5 per username or 20 per address start a 30-second wait that doubles up to 15 minutes; never a permanent lock-out); the Admin can reset a person's attempts, and a server command clears every wait. Session tokens are 32 random bytes; only their SHA-256 is stored; cookie is HttpOnly, SameSite=Lax. Idle sign-out after 30 minutes (Admin setting). Deactivating a user ends their sessions.
 - The last active Admin cannot be deactivated or demoted.
 - Nothing leaves the server: no invoice, receipt or card detail goes to an outside service, AI services included. The reader runs locally.
 - Mailbox password and all secrets live in server environment configuration, never in the repository, never displayed.

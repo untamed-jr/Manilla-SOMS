@@ -1,6 +1,6 @@
 # App Flow
 
-Every screen and the paths between them. Behaviour is defined by the spec; screens marked with a plan number are built in that plan. Plan 1 builds the screens marked 1.
+Every screen and the paths between them. Behaviour is defined by the spec; screens marked with a plan number are built in that plan. Plan 1 builds the screens marked 1; Plan 1b adds the dialogs marked 1b.
 
 ## Screens
 
@@ -14,7 +14,10 @@ Every screen and the paths between them. Behaviour is defined by the spec; scree
 | Trash | `/trash` | 1 | yes | yes | no |
 | Users | `/users` | 1 | yes | no | no |
 | Audit trail | `/audit` | 1 | yes | no | no |
-| Phone camera scan | in Upload | 2 | yes | yes | no |
+| Add document (one flow for every type) | dialog | 1b | yes | yes | no |
+| Edit details | dialog | 1b | yes | yes | no |
+| Questions: which vendor, no folder yet, archived folder, amounts do not match | dialogs | 1b | yes | yes | no |
+| Phone camera scan | in Add document | 2 | yes | yes | no |
 | Confirm what Manila read | dialog | 3 | yes | yes | no |
 | Inbox tray | `/inbox` | 4 | yes | yes | no |
 | Search results | top bar | 5 | yes | yes | yes, limited |
@@ -25,38 +28,48 @@ Every page has the top bar (with the search box from Plan 5, the user's name and
 
 ## Paths for every role
 
-- **Sign in** leads to Home. A wrong password shows the server's message. After 30 idle minutes the next action returns to Sign in.
-- **Home** shows drawers newest first (two full drawers, then a "View older years (N)" button) and the Open Bills folder beside them with its count, always in view while scrolling.
+- **Sign in** leads to Home. A wrong password shows the server's message. After 5 wrong passwords the screen says how long to wait before trying again. After 30 idle minutes the next action returns to Sign in.
+- **Home** shows drawers newest first (two full drawers, then a "View older years (N)" button) and the Open Bills folder beside them with its count, always in view while scrolling. For Admins and Filers it adds "N receipts waiting" when there are some.
   - Click a drawer, then the Drawer.
   - Click Open Bills, then Open Bills.
-- **Drawer** shows that year's folders A to Z with tabs.
+- **Drawer** shows that year's folders A to Z (numbers in natural order) with tabs.
   - "Find a vendor folder" and the A to Z strip narrow the list; "Showing N of M folders."
   - Click a folder, then the Folder.
-- **Folder** shows documents and bundles newest first with tags (Paid, No payment, Permanent).
-  - Click a bundle to see the receipt on top and its invoices below.
+- **Folder** shows documents and bundles newest first with tags (Paid, No payment, Permanent). Other documents are named by their "What is it?" label.
+  - Click a bundle to see the receipt on top, then any credit memos, then its invoices.
   - Click a document to open the original in a new tab.
   - "Download bundle" gives the combined PDF.
 - **Back** returns folder to drawer to Home.
 
 ## Admin and Filer paths
 
-- **Add an invoice:** Open Bills, "Add invoice", choose the file, check or type vendor, invoice number, date, PO, total, choose Open Bills or File directly (a $0.00 total pre-selects File directly). A duplicate number asks "This vendor already has invoice # N. File it anyway?"
-- **Attach a receipt:** tick one vendor's bills, "Attach receipt", add the file and payment date, confirm. Two receipts ask for confirmation, before or after bundling. Adding a second receipt later reopens the invoice choice. A receipt already on another bundle is refused with that bundle named.
-- **Upload to a folder:** Folder, "Upload document" or drag and drop.
-- **Fix a mistake:** edit details on the document; "Unfile" on a bundle returns invoices to Open Bills and the receipt to unattached; "Move to Trash" on a document.
-- **Folders:** Drawer, "+ New folder"; Rename and Archive from the folder menu.
-- **Trash:** list, Restore returns an item to where it came from.
-- **Permanent tag:** on a misc document in a folder.
+- **Add a document:** Open Bills (or a folder), "Add document", drop or choose the file, choose Invoice, Receipt, Credit memo or Other document, then fill in what that type needs:
+  - Invoice: vendor, invoice number, date, PO, total; Open Bills or File directly (a $0.00 total pre-selects File directly).
+  - Credit memo: vendor, number, date, PO, amount (250 or -250 both become -$250.00); Open Bills or File directly.
+  - Receipt: vendor, payment date, amount; it goes to "Receipts waiting to be attached".
+  - Other document: "What is it?" (W-9, Contract, Statement, Misc or free text) and which folder (from a folder page, that folder).
+  - A duplicate number asks "This vendor already has invoice # N. File it anyway?"
+- **Questions Manila may ask while filing** (each answer is sent back to the server, which checks again):
+  - "I don't know a vendor called "Permoibl". Did you mean Permobil? Or create it as a new vendor?": one button per suggestion, Create new vendor, Go back.
+  - "Permobil has no folder in 2027 yet.": Create the folder, Use an existing folder (matching hand-made folders first), Cancel and go back.
+  - "That folder is archived. Bring it back?": Bring it back, Go back.
+  - "The receipt says $4,210.50, but the bills you ticked come to $4,000.50 (invoices $4,500.50 minus credits $500.00). Attach anyway?": Attach anyway, Go back.
+- **Attach a receipt:** tick one vendor's bills (at least one invoice; credit memos optional), "Attach receipt", add the file, payment date and amount, confirm. The amount question may follow. Two receipts ask for confirmation, before or after bundling. Adding a second receipt later reopens the invoice choice. A receipt already on another bundle is refused with that bundle named.
+- **Receipts waiting:** at the top of Open Bills when there are some, with a banner. "Attach to bills" opens that vendor's open invoices and credit memos to tick, with the receipt chosen; "Edit details"; "Move to Trash".
+- **Fix a mistake:** "Edit details" on a bill, a waiting receipt or a filed document (a change of vendor or year moves it; a bundle member keeps its vendor); "Unfile" on a bundle returns invoices and credit memos to Open Bills and receipts to Receipts waiting; "Move to Trash" on a document.
+- **Folders:** Drawer, "+ New folder" (an archived folder's name asks to bring it back); Rename and Archive from the folder menu. Archive asks "Are you sure?"; Restore does not.
+- **Trash:** list, Restore returns an item to where it came from (an archived folder asks to be brought back; a deleted folder asks which folder).
+- **Permanent tag:** tick box on an other document in a folder, also in a closed year. Unticking asks twice: "Remove the Permanent tag? This document will stop appearing in later years." then "Are you sure?".
 - **From Plan 4, Inbox tray:** open the tray, pick a mail folder, read the label; "File this" (confirm reading, Open Bills or File directly, optional rehab forward, email moves to RECEIVED); "Attach to bills" (confirm, tick suggested invoices, email moves to RECEIVED); forward, move, delete, change label. If the mailbox is unreachable, a message with Retry shows and the rest of Manila keeps working. A filed email still waiting to move shows "Already filed, waiting to move."
 - **From Plan 6, Card wallet:** list masked cards, find by vendor, Reveal (password again), Copy each value, add, edit, remove.
 
 ## Admin-only paths
 
-- **Users:** list, create, change name, role or active, set password.
+- **Users:** list, create, change name, role or active, set password. "Reset sign-in attempts" lets someone who typed too many wrong passwords try again at once.
 - **Audit trail:** filter by user, action, vendor and date.
 - **Permanently delete:** an empty folder (Drawer menu); one Trash item or the whole Trash; the Trash asks "The Trash has N items. Clear it now?" every 90 days.
 - **From Plan 5:** Close the year, reopen a year, Archive a year older than the retention period, reopen an archive, change settings (forwarding address, auto-move, Viewer access to Open Bills, sign-out time).
 
 ## Viewer paths
 
-Sign in, Home, Drawer, Folder, open and download documents, search (Plan 5). No Open Bills unless the Admin allows it, no upload, no Trash, no Inbox, no wallet, no settings.
+Sign in, Home, Drawer, Folder, open and download documents, search (Plan 5). No Open Bills unless the Admin allows it, no Receipts waiting, no Add document or Edit details, no Trash, no Inbox, no wallet, no settings.

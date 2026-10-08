@@ -10,8 +10,8 @@ Replace the print, post and file routine for vendor invoices with a digital fili
 
 | Role | Who | Can do |
 |---|---|---|
-| Admin | Owner | Everything: users, settings, audit trail, close and archive years, permanently delete from Trash and empty folders |
-| Filer | Accountant and staff who file | Upload, file, bundle, manage mail in the tray, create, rename and archive folders, restore from Trash, tag Permanent, use the card wallet |
+| Admin | Owner | Everything: users (including resetting someone's sign-in attempts), settings, audit trail, close and archive years, permanently delete from Trash and empty folders |
+| Filer | Accountant and staff who file | Add documents, edit their details, file, bundle, manage mail in the tray, create, rename and archive folders, restore from Trash, tag Permanent, use the card wallet |
 | Viewer | Off-site staff | Browse and search the Cabinet; see Open Bills only if the Admin allows it |
 
 Every person has their own login. The full permission table is spec section 3.
@@ -19,21 +19,26 @@ Every person has their own login. The full permission table is spec section 3.
 ## Requirements
 
 ### Open Bills and the Cabinet
-- One Open Bills folder holds every unpaid invoice, sorted by vendor, invoice date, invoice number, with its own search, vendor buttons with counts, and a "Showing N of M" line.
-- One drawer per calendar year; folders A to Z; vendor folders and custom folders; bundles, directly filed invoices and misc documents inside.
-- Folder rules: create, rename, archive always allowed; permanent delete only when empty (Trash and Permanent documents count).
-- A duplicate invoice number for the same vendor warns and lets the Filer continue or cancel.
+- One Open Bills folder holds every unpaid invoice and every credit memo waiting to be used, sorted by vendor; within a vendor, credit memos first, then invoices, each by date and number. It has its own search, vendor buttons with counts, and a "Showing N of M" line.
+- Receipts saved but not attached are listed at the top of Open Bills ("Receipts waiting to be attached") and counted on the Home screen.
+- One drawer per calendar year; folders A to Z with numbers in natural order; vendor folders and custom folders; bundles, directly filed invoices and credit memos, and other documents inside.
+- Folder rules: create and rename allowed; archive asks "Are you sure?" and restore does not; a folder name is never reused in a year, archived folders included; permanent delete only when empty (Trash and Permanent documents count).
+- Manila never creates a vendor or a folder on its own: it asks first (did you mean another vendor; create the folder or use an existing one). Only the year's drawer is automatic. Anything that would land in an archived folder asks "Bring it back?".
+- A duplicate invoice (or credit memo) number for the same vendor warns and lets the Filer continue or cancel.
 
 ### Documents
 - Accept PDF, JPG, PNG and HEIC from the Inbox tray, upload, or phone camera. Originals are never changed and carry a fingerprint.
-- Types: invoice, receipt, misc. Permanent tag on misc documents carries them into every later year.
-- Corrections to vendor, number, dates, PO and total are allowed any time in an open year.
+- One Add document flow, with drag and drop, where the person chooses the type: invoice, receipt, credit memo or other document.
+- Credit memos carry a negative total (typed with or without the minus). Receipts always carry their amount. Other documents carry a required "What is it?" label shown in lists.
+- Permanent tag on other documents carries them into every later year. It can be added or removed even in a closed year; removing it asks twice.
+- Edit details on every bill, waiting receipt and filed document (open years only). Changing the vendor or the year of a filed document moves it to the right folder; a document in a bundle cannot change vendor.
 
 ### Bundles
-- A bundle lists receipts and the invoices they paid; files stay separate. One vendor per bundle; receipts first, then invoices.
+- A bundle lists receipts, the invoices they paid and any credit memos used; files stay separate. One vendor per bundle; at least one invoice and one receipt; receipts first, then credit memos, then invoices, on screen and in the PDF.
+- The receipt amount is checked against the invoices minus the credit memos; a difference asks before attaching.
 - Filed in the year of the earliest receipt date.
 - More than one receipt needs confirmation, both while bundling and afterwards. A receipt belongs to one bundle only. A wrong receipt can be replaced; the swap is recorded.
-- Invoices with nothing to pay are filed directly, by invoice year, marked "No payment."
+- Invoices with nothing to pay, and credit memos refunded to the card, are filed directly, by their date's year, marked "No payment."
 - Combined PDF built on the spot for Download or Print.
 - A bundle can be unfiled; a mistaken document goes to the Trash, which is restorable and never clears itself (an Admin prompt every 90 days).
 
@@ -59,7 +64,7 @@ Every person has their own login. The full permission table is spec section 3.
 ### Access, audit and safety
 - Office network, plus off-site through Tailscale only. Phone-friendly site, home-screen icon, no app store.
 - Audit trail of every change, visible to the Admin, never editable.
-- Sign-out after 30 idle minutes (adjustable). Nightly backups with an off-site copy and a tested restore.
+- Sign-out after 30 idle minutes (adjustable). Repeated wrong passwords slow sign-in down (never a permanent lock-out); the Admin can reset it. Nightly backups with an off-site copy and a tested restore.
 
 ## Success criteria for January 1, 2027
 

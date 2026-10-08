@@ -8,7 +8,7 @@ First customer: Sherman Oaks Medical Supplies. Target: version 1.0.0 live on Jan
 
 ## Status
 
-Design approved. Plan 1 (core cabinet) is built (0.1.0-beta): sign-in, the cabinet and its folders, Open Bills, bundling a receipt with its invoices, the combined PDF, the Trash, users and the audit trail. Current version: 0.1.0-beta. Plans 2 to 7 are not built yet.
+Design approved. Plan 1 (core cabinet) is built (0.1.0-beta): sign-in, the cabinet and its folders, Open Bills, bundling a receipt with its invoices, the combined PDF, the Trash, users and the audit trail. Current version: 0.1.0-beta. Plan 1b (the owner's changes after trying Plan 1: credit memos, one Add document flow, Edit details, receipts waiting, Manila asking before it creates a vendor or folder, the sign-in slowdown) is written and ends at 0.2.0-beta. Plans 2 to 7 are not built yet.
 
 ## Where things are
 
@@ -20,7 +20,7 @@ Design approved. Plan 1 (core cabinet) is built (0.1.0-beta): sign-in, the cabin
 | `docs/APP_FLOW.md` | Every screen and how a user moves between them |
 | `docs/DESIGN_BRIEF.md` | Look and feel of the Simple view |
 | `docs/BACKEND_SCHEMA.md` | Database tables and the rules the server enforces |
-| `docs/IMPLEMENTATION_PLAN.md` | The seven build plans and the schedule |
+| `docs/IMPLEMENTATION_PLAN.md` | The build plans (1, 1b, 2 to 7) and the schedule |
 | `docs/superpowers/plans/` | The detailed, task-by-task plan for each part |
 | `ARCHITECTURE.md` | How the parts of the system fit together |
 | `CLAUDE.md` | Standing instructions for AI coding sessions in this repository |

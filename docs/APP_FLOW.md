@@ -44,7 +44,7 @@ Every page has the top bar (with the search box from Plan 5, the user's name and
 ## Admin and Filer paths
 
 - **Add a document:** Open Bills (or a folder), "Add document", drop or choose the file, choose Invoice, Receipt, Credit memo or Other document, then fill in what that type needs:
-  - Invoice: vendor, invoice number, date, PO, total; Open Bills or File directly (a $0.00 total pre-selects File directly).
+  - Invoice: vendor, invoice number, date, PO, total (required; $0.00 allowed); Open Bills or File directly (a $0.00 total pre-selects File directly).
   - Credit memo: vendor, number, date, PO, amount (250 or -250 both become -$250.00); Open Bills or File directly.
   - Receipt: vendor, payment date, amount; it goes to "Receipts waiting to be attached".
   - Other document: "What is it?" (W-9, Contract, Statement, Misc or free text) and which folder (from a folder page, that folder).
@@ -54,7 +54,9 @@ Every page has the top bar (with the search box from Plan 5, the user's name and
   - "Permobil has no folder in 2027 yet.": Create the folder, Use an existing folder (matching hand-made folders first), Cancel and go back.
   - "That folder is archived. Bring it back?": Bring it back, Go back.
   - "The receipt says $4,210.50, but the bills you ticked come to $4,000.50 (invoices $4,500.50 minus credits $500.00). Attach anyway?": Attach anyway, Go back.
+  - Filing directly an invoice or credit memo that is not $0.00: "Are you sure you want to file away an invoice with a dollar amount?" (Yes, file it / Go back), then "Why?": A refund was issued to our credit card, or Other with a reason (File it / Go back).
 - **Attach a receipt:** tick one vendor's bills (at least one invoice; credit memos optional), "Attach receipt", add the file, payment date and amount, confirm. The amount question may follow. Two receipts ask for confirmation, before or after bundling. Adding a second receipt later reopens the invoice choice. A receipt already on another bundle is refused with that bundle named.
+- **File directly from Open Bills:** "File directly" on a bill or credit memo files it into the vendor's folder, marked No payment (with the two questions above when it has a dollar amount, and the folder question if needed).
 - **Receipts waiting:** at the top of Open Bills when there are some, with a banner. "Attach to bills" opens that vendor's open invoices and credit memos to tick, with the receipt chosen; "Edit details"; "Move to Trash".
 - **Fix a mistake:** "Edit details" on a bill, a waiting receipt or a filed document (a change of vendor or year moves it; a bundle member keeps its vendor); "Unfile" on a bundle returns invoices and credit memos to Open Bills and receipts to Receipts waiting; "Move to Trash" on a document.
 - **Folders:** Drawer, "+ New folder" (an archived folder's name asks to bring it back); Rename and Archive from the folder menu. Archive asks "Are you sure?"; Restore does not. In a closed year only Archive and Restore are offered.

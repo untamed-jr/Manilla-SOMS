@@ -23,6 +23,8 @@ After trying Plan 1 (0.1.0-beta), the owner answered every open question. The se
 - **Folder order** (4.2): numbers in folder names sort naturally ("Vendor 2" before "Vendor 10").
 - **Sign-in slowdown** (3, 10): repeated wrong passwords make sign-in wait a little longer each time; never a permanent lock-out; the Admin can reset it.
 - **Close the year** (4.4): first shows the empty folders it will delete, then copies the rest forward. Built in Plan 5.
+- **Totals and numbers required** (5.1, 5.3): every invoice and credit memo has a total (an invoice may be $0.00) and a number. The amount check therefore always has numbers to compare.
+- **Filing away a document with a dollar amount asks why** (5.5, 4.1): filing directly (no payment) an invoice or credit memo whose total is not $0.00 asks "Are you sure?" and then "Why?" (a refund to the company credit card, or another reason in words). The reason is kept and shown beside the No payment tag. A one-click **File directly** is added to bills and credit memos already in Open Bills.
 - **Confirmed unchanged:** the Trash (except restoring into an archived folder), the combined PDF limits (500 pages; a placeholder page for an oversized photo), Viewer access to Open Bills staying off until the Settings screen, the bundle total being the sum of its receipts, the wording for three or more receipts, renaming a vendor's folder affecting only that folder, and a Permanent document keeping the later folders that show it non-empty.
 
 ## 1. Purpose
@@ -100,6 +102,7 @@ One folder holding every invoice that is waiting to be paid, and every credit me
 - Sorted by vendor name A to Z. Within each vendor, the credit memos come first (by date, then number), then the invoices (by invoice date, then invoice number). Numbers sort naturally, so "99" comes before "100".
 - Not tied to a year. An invoice unpaid on December 31 simply stays there.
 - Each invoice shows vendor, invoice number, invoice date, PO number and total. A credit memo shows the same, marked **Credit memo**, with its amount below zero, for example -$250.00.
+- **Every bill and credit memo has File directly** (Admins and Filers): it files it straight into the vendor's folder, marked No payment, with the questions of section 5.5.
 - If an invoice number already exists for the same vendor, Manila warns about a possible duplicate and lets the Filer continue or cancel. Credit memo numbers are checked the same way against that vendor's other credit memos.
 - There are usually 40 or more open bills, so the folder has its own search box (vendor, invoice number, PO number or amount) and a row of vendor buttons, each showing that vendor's count. A line shows how many are displayed, for example "Showing 7 of 46 open bills." Credit memos are counted with the bills. An amount search finds a credit memo whether or not the minus sign is typed.
 - Searching or choosing a vendor button un-ticks any ticked bills that it hides, so what is attached is always what is on screen.
@@ -168,7 +171,7 @@ Version 1.0.0 has one look, the Simple view. A 3D view may follow later.
 
 | Type | Details | Where it goes |
 |---|---|---|
-| Invoice | Vendor, invoice number, invoice date, PO number (optional), total (optional) | Open Bills, or File directly (section 5.5). A total of $0.00 pre-selects File directly. |
+| Invoice | Vendor, invoice number, invoice date, PO number (optional), total (required; $0.00 allowed) | Open Bills, or File directly (section 5.5). A total of $0.00 pre-selects File directly. |
 | Credit memo | Vendor, credit memo number, credit memo date, PO number (optional), amount (required) | Open Bills, or File directly (section 5.5) |
 | Receipt | Vendor, payment date, amount (required) | Receipts waiting to be attached (section 4.1) |
 | Other document | **What is it?** (required), and which folder | That folder |
@@ -210,7 +213,7 @@ A bundle is a record that lists one or more receipts, the invoices they paid, an
 ### 5.3 Receipts
 
 - **A receipt always has its amount.** It is typed when the receipt is added; from Plan 3 the reader fills it in for the person to confirm.
-- **Amount check.** When a receipt is attached, Manila compares what the receipts add up to with the invoices ticked minus the credit memos ticked. If they differ, it asks, for example: "The receipt says $4,210.50, but the bills you ticked come to $4,000.50 (invoices $4,500.50 minus credits $500.00). Attach anyway?" with **Attach anyway** and **Go back**. With several receipts, their amounts are added together. If a ticked invoice has no total, Manila says it cannot check the amounts and asks the same way. The check is made when attaching (making a bundle, adding a receipt to one, or replacing one); later corrections do not repeat it (section 5.6).
+- **Amount check.** When a receipt is attached, Manila compares what the receipts add up to with the invoices ticked minus the credit memos ticked. If they differ, it asks, for example: "The receipt says $4,210.50, but the bills you ticked come to $4,000.50 (invoices $4,500.50 minus credits $500.00). Attach anyway?" with **Attach anyway** and **Go back**. With several receipts, their amounts are added together. Every invoice, credit memo and receipt has an amount, so the check always has numbers to compare. (A record made before amounts were required, without one, cannot be attached until its amount is added with Edit details.) The check is made when attaching (making a bundle, adding a receipt to one, or replacing one); later corrections do not repeat it (section 5.6).
 - A bundle normally has one receipt.
 - If a bundle would have more than one, Manila warns and asks for confirmation. This happens in both cases:
   - **While bundling:** "You've selected two receipts for this bundle. Did you mean to include both?" (for three or more: "You've selected N receipts for this bundle. Did you mean to include all of them?")
@@ -233,7 +236,10 @@ For invoices with nothing to pay, such as $0.00 invoices, and for credit memos t
 - Skips Open Bills and needs no receipt.
 - Filed in the vendor's folder for the year of the **invoice date** (for a credit memo, its date), marked "No payment."
 - Manila pre-selects this route when the total is $0.00. The Filer can override it.
-- The choice between Open Bills and File directly is made when the invoice or credit memo is added.
+- It can be chosen when the invoice or credit memo is added, or later with the one-click **File directly** on a bill or credit memo waiting in Open Bills (Admins and Filers).
+- **Filing away a document with a dollar amount asks why.** For an invoice or credit memo whose total is not $0.00, Manila asks first "Are you sure you want to file away an invoice with a dollar amount?" (for a credit memo: "…a credit memo with a dollar amount?"), and after yes, "Why?" with two choices: **A refund was issued to our credit card**, or **Other**, which opens a box for the reason in words (required, up to 120 characters). The server refuses the filing without both answers. A $0.00 invoice is filed without these questions.
+- The reason is kept with the document, shown beside the tag ("No payment: refunded to our credit card" or "No payment: <the reason typed>"), recorded in the audit trail, and can be corrected with Edit details.
+- If the vendor has no folder that year, the folder question of section 5.7 follows.
 
 ### 5.6 Fixing mistakes
 
@@ -243,7 +249,7 @@ For invoices with nothing to pay, such as $0.00 invoices, and for credit memos t
   - The Admin can also empty the whole Trash.
   - Nothing is cleared automatically. The first time the Trash has anything in it the Admin is asked whether to clear it, then every 90 days while it is not empty.
 - **Edit details.** Every bill and credit memo in Open Bills, every receipt waiting, and every filed document in a folder (bundle members included) has **Edit details**, for Admins and Filers, never Viewers, never for a document in the Trash, and never in a closed year.
-  - Fields: vendor, invoice or credit memo number, date (invoice date, credit memo date or payment date), PO number, total or amount (a credit memo's stays below zero), and "What is it?" for an other document.
+  - Fields: vendor, invoice or credit memo number, date (invoice date, credit memo date or payment date), PO number, total or amount (required; a credit memo's stays below zero), "What is it?" for an other document, and the No payment reason of a document filed directly with a dollar amount. Changing such a document's total from $0.00 to another amount asks the questions of section 5.5.
   - Every change is recorded in the audit trail with each field's value before and after, in plain English.
   - **Changing the vendor, or changing the date into another year, of a filed document moves it** to that vendor's folder for that year, asking first if the folder does not exist or is archived (section 5.7).
   - **A document inside a bundle cannot change vendor**, because a bundle has one vendor. Manila says to unfile the bundle first.
@@ -260,7 +266,7 @@ Manila never creates a vendor or a folder on its own. Only the year's drawer is 
 - **An archived folder.** See section 4.3: "That folder is archived. Bring it back?"
 - Close the year (section 4.4) still copies folders into the next year: that is an Admin's explicit action.
 
-**How questions work, on every screen.** The person's answer is sent back to the server, which checks everything again before it acts; a question answered a while ago never skips a check. A screen never answers a question on the person's behalf. If several questions apply, they come one after another in this order: an unknown vendor, a possible duplicate, more than one receipt, amounts that do not match, then a missing or archived folder.
+**How questions work, on every screen.** The person's answer is sent back to the server, which checks everything again before it acts; a question answered a while ago never skips a check. A screen never answers a question on the person's behalf. If several questions apply, they come one after another in this order: an unknown vendor, a possible duplicate, filing away a dollar amount (and why), more than one receipt, amounts that do not match, then a missing or archived folder.
 
 ## 6. Inbox tray
 
@@ -431,7 +437,7 @@ Rules live in the server program, not in the screens, so they cannot be bypassed
 - **Vendors:** name and alternate spellings
 - **Years:** open or closed
 - **Folders:** title, year, vendor (if any), archived or not
-- **Documents:** file, fingerprint, type (invoice, receipt, credit memo, other), vendor, number, date, PO, total (below zero for a credit memo), "What is it?" label (other documents), source, current location
+- **Documents:** file, fingerprint, type (invoice, receipt, credit memo, other), vendor, number, date, PO, total (below zero for a credit memo), "What is it?" label (other documents), no payment and its reason, source, current location
 - **Bundles:** vendor, folder, receipts in order, credit memos in order, invoices in order
 - **Mail items:** which email a document came from, its category, and any move still owed
 - **Sender hints and vendor reading hints:** what Manila has learned from corrections
@@ -448,7 +454,8 @@ Rules live in the server program, not in the screens, so they cannot be bypassed
 - A receipt belongs to at most one bundle.
 - A second receipt requires explicit confirmation.
 - A receipt has an amount, and attaching receipts whose amounts differ from the invoices minus the credit memos requires explicit confirmation.
-- A credit memo's total is below zero; invoice totals and receipt amounts are never below zero.
+- Every invoice, credit memo and receipt has a total and every invoice and credit memo a number. A credit memo's total is below zero; invoice totals and receipt amounts are never below zero.
+- Filing directly an invoice or credit memo whose total is not $0.00 requires explicit confirmation and a reason.
 - An other document has a "What is it?" label.
 - No vendor and no folder is created without explicit confirmation; only the year's drawer is made automatically. A hand-made folder is linked to a vendor only when a person chooses it.
 - Nothing is filed, restored or moved into an archived folder, and no new folder takes an archived folder's name, without explicit confirmation to bring that folder back.

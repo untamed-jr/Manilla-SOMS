@@ -92,12 +92,13 @@ Also decided: Manila never creates a vendor on its own (a misspelt vendor gets "
 
 ## Still open
 
-Each has a suggested answer, which Plan 1b builds until you say otherwise.
+1. **Remembering a corrected vendor spelling.** When you pick "Permobil" after typing "Permoibl", Manila does not remember the typo. Not built; say if you want it later.
 
-1. **Remembering a corrected vendor spelling.** When you pick "Permobil" after typing "Permoibl", Manila does not remember the typo. Should it offer to? Suggested: not now.
-2. **Invoice totals.** An invoice total is still optional. When a ticked invoice has no total, Manila says it cannot check the receipt amount and asks. Should the total become required? Suggested: keep it optional until automatic reading fills it in (Plan 3).
-3. **Credit memo numbers.** Plan 1b makes the credit memo number required, like an invoice number. Right? Suggested: yes.
-4. **A credit memo already in Open Bills that the vendor later refunds to the card.** Today: move it to the Trash and add it again with File directly. Worth a one-click "File directly"? Suggested: only if it happens often.
+Also decided on October 8, 2026, after the first answers:
+
+- **Totals are required** on every invoice and credit memo ($0.00 is fine for an invoice), as the receipt amount already is. So Manila can always check a receipt against the bills.
+- **Credit memo numbers are required**, like invoice numbers.
+- **Filing away a document with a dollar amount asks why.** Choosing File directly for an invoice or credit memo that is not $0.00 asks "Are you sure you want to file away an invoice with a dollar amount?", then "Why?": "A refund was issued to our credit card", or "Other" with a short reason. The reason shows beside the No payment tag and in the audit trail, and can be corrected with Edit details. Bills and credit memos waiting in Open Bills get a one-click **File directly**. A $0.00 invoice is filed without these questions.
 
 ## 4. Not built yet
 

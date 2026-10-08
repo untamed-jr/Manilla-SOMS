@@ -29,7 +29,7 @@ Every person has their own login. The full permission table is spec section 3.
 ### Documents
 - Accept PDF, JPG, PNG and HEIC from the Inbox tray, upload, or phone camera. Originals are never changed and carry a fingerprint.
 - One Add document flow, with drag and drop, where the person chooses the type: invoice, receipt, credit memo or other document.
-- Credit memos carry a negative total (typed with or without the minus). Receipts always carry their amount. Other documents carry a required "What is it?" label shown in lists.
+- Invoices and credit memos always carry a number and a total ($0.00 allowed for invoices); credit memos carry a negative total (typed with or without the minus). Receipts always carry their amount. Other documents carry a required "What is it?" label shown in lists.
 - Permanent tag on other documents carries them into every later year. It can be added or removed even in a closed year; removing it asks twice.
 - Edit details on every bill, waiting receipt and filed document (open years only). Changing the vendor or the year of a filed document moves it to the right folder; a document in a bundle cannot change vendor.
 
@@ -38,7 +38,7 @@ Every person has their own login. The full permission table is spec section 3.
 - The receipt amount is checked against the invoices minus the credit memos; a difference asks before attaching.
 - Filed in the year of the earliest receipt date.
 - More than one receipt needs confirmation, both while bundling and afterwards. A receipt belongs to one bundle only. A wrong receipt can be replaced; the swap is recorded.
-- Invoices with nothing to pay, and credit memos refunded to the card, are filed directly, by their date's year, marked "No payment."
+- Invoices with nothing to pay, and credit memos refunded to the card, are filed directly, by their date's year, marked "No payment." Filing directly a document with a dollar amount asks "Are you sure?" and "Why?" (refund to the company card, or a reason in words); the reason is kept and shown. Bills waiting in Open Bills have a one-click File directly.
 - Combined PDF built on the spot for Download or Print.
 - A bundle can be unfiled; a mistaken document goes to the Trash, which is restorable and never clears itself (an Admin prompt every 90 days).
 

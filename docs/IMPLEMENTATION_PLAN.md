@@ -104,7 +104,7 @@ Pass the model when spawning each subagent rather than changing the session's mo
 
 ## Still open
 
-- **Owner questions from Plan 1b** (each has a suggested answer the plan builds; see the plan's "Still open for the owner"): remembering a corrected vendor spelling, whether invoice totals become required, whether credit memo numbers are required, and a one-click File directly for a credit memo already in Open Bills.
+- **Owner question from Plan 1b:** remembering a corrected vendor spelling (not built, the default).
 - **The product name.** "Manila" is a working name. The owner has rejected Manila, TabFile, FileDrawer, FolderClerk, Paid & Filed, eVendorFile, eBillFolder, eManilaFolder, Filed Away, Kraftfile and TopTab, and likes an "e-" prefix in principle. Names containing "cabinet" with an e- prefix are too close to the existing company eFileCabinet. Do not spend more time on this unless the owner raises it; the name is one setting.
 - **Needed from the owner:** sample invoices and receipts from several vendors, including a rehab invoice and a $0 invoice (needed for Plan 3); the Windows Server version and access, and a test mailbox at Rackspace (early November); the accounting@ mailbox login and a backup drive (December).
 - **Worth one question to Capital One:** whether they restrict storing virtual card numbers and security codes outside their portal.

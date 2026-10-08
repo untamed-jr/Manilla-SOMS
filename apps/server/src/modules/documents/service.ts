@@ -128,12 +128,11 @@ function checkTotalSign(type: DocumentType, totalCents: number): void {
   if (type !== 'credit_memo' && totalCents < 0) throw new AppError('VALIDATION', 'Only a credit memo can be below zero.');
 }
 
-/** The "What is it?" label: trimmed, 1 to 80 characters. */
+/** The "What is it?" label: trimmed, 1 to 80 characters, counted in UTF-16 units like Zod and the input box do. */
 function checkLabel(label: string): string {
   const trimmed = label.trim();
-  if (trimmed.length < 1 || Array.from(trimmed).length > 80) {
-    throw new AppError('VALIDATION', 'Say what the document is in 1 to 80 characters, for example W-9.');
-  }
+  if (trimmed.length < 1) throw new AppError('VALIDATION', 'Say what the document is, for example W-9.');
+  if (trimmed.length > 80) throw new AppError('VALIDATION', 'Keep it to 80 characters or fewer.');
   return trimmed;
 }
 

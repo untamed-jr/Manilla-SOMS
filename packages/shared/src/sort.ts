@@ -58,16 +58,15 @@ export function compareOpenBills(a: OpenBillKey, b: OpenBillKey): number {
   );
 }
 
-export type OpenBillRowKey = OpenBillKey & { type: string };
+export type OpenBillRowKey = OpenBillKey & { type: 'invoice' | 'credit_memo' };
+
+/** Credit memos come before invoices within a vendor. */
+const TYPE_RANK = { credit_memo: 0, invoice: 1 } as const;
 
 /**
  * The Open Bills order for rows that may be credit memos: vendor name A to Z, then the vendor's credit memos before its
  * invoices, then date (oldest first), then number in natural order. Missing values sort last.
  */
 export function compareOpenBillRows(a: OpenBillRowKey, b: OpenBillRowKey): number {
-  return (
-    compareVendorNames(a.vendorName, b.vendorName) ||
-    (a.type === b.type ? 0 : a.type === 'credit_memo' ? -1 : 1) ||
-    compareOpenBills(a, b)
-  );
+  return compareVendorNames(a.vendorName, b.vendorName) || TYPE_RANK[a.type] - TYPE_RANK[b.type] || compareOpenBills(a, b);
 }

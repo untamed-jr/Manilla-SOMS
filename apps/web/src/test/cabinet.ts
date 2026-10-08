@@ -223,7 +223,7 @@ export function cabinetHandlers(opts: {
       if (meta.kind !== 'misc') return opts.bills.upload(meta, name);
       // The server requires the "What is it?" label (trimmed, 1 to 80 characters) and takes nothing but folderId and label.
       const label = typeof meta.label === 'string' ? meta.label.trim() : '';
-      if (label === '' || Array.from(label).length > 80 || Object.keys(meta).some((k) => !['kind', 'folderId', 'label'].includes(k))) {
+      if (label === '' || label.length > 80 || Object.keys(meta).some((k) => !['kind', 'folderId', 'label'].includes(k))) {
         return errorBody('VALIDATION', 'Some of the information is missing or not valid.', 400);
       }
       const f = find(meta.folderId);

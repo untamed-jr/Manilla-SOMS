@@ -90,7 +90,7 @@ export const patchDocumentInput = z
     docDate: calendarDate.optional(),
     poNumber: optionalText.nullable().optional(),
     // The sign depends on the document's type (a credit memo is below zero), so the server checks it against the stored type.
-    totalCents: z.number().int().min(-2_147_483_648).max(2_147_483_647).nullable().optional(),
+    totalCents: z.number().int().min(-2_147_483_648).max(2_147_483_647).optional(),
     permanent: z.boolean().optional(),
     confirmDuplicate: z.boolean().optional(),
   })

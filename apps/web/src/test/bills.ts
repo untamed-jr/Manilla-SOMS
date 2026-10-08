@@ -22,6 +22,8 @@ import { errorBody } from './errors.ts';
  * service.ts next to this). Bundling moves documents out of Open Bills and into a folder, as the real server does.
  * The one shortcut is the file type, read from the file name.
  */
+type BillKey = Parameters<typeof compareOpenBillRows>[0];
+
 export type FakeBill = Partial<DocumentDto> & { vendorName: string; invoiceNumber: string };
 
 export type BillsSent = {
@@ -416,7 +418,7 @@ export function billsModel(opts: BillsOptions) {
                 (b.poNumber ?? '').toLowerCase().includes(q) ||
                 (cents !== null && b.totalCents !== null && Math.abs(b.totalCents) === cents)),
           )
-          .sort(compareOpenBillRows);
+          .sort((a, b) => compareOpenBillRows(a as BillKey, b as BillKey) || a.id.localeCompare(b.id));
         const groups = new Map<string, { vendorId: string; vendorName: string; bills: DocumentDto[] }>();
         for (const b of shown) {
           const g = groups.get(b.vendorId!) ?? { vendorId: b.vendorId!, vendorName: b.vendorName!, bills: [] };

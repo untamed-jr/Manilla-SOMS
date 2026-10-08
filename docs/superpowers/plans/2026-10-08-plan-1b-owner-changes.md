@@ -218,6 +218,8 @@ Web: a credit memo row shows `Credit memo` and `-$250.00` and no tick box; an ot
   - `unfileBundle` returns invoices and credit memos to `open_bills` and receipts to `unattached`
   - the audit entries list `creditMemoIds` and the three sums
 
+- **Notes from the Task 1 reviews (Task 2):** accessibility: the tick box of a credit memo is labelled "Select credit memo CM-7 from Permobil"; the hint "Tick at least one invoice. Credit memos are attached together with invoices." is linked to the disabled Attach receipt button with `aria-describedby`; a credit memo's amount has hidden text so "-$125.00" is read as "credit of $125.00". Also add `duplicateMessage(type)` to `messages.ts` (shared with the web fake), and the shared single sources: move `parseAmountCents` to `packages/shared` and use it from the web fake, add a shared `totalSignAllowed(type, cents)`, use `$type<DocumentType>()` on the schema columns, name the 2^31 limits once, and give the invoice-number lock key a namespace prefix.
+
 - [ ] **Step 1: Write the failing tests**
 
 ```ts
@@ -493,6 +495,8 @@ it('asks why before filing away a credit memo directly', ...);
   - `diffDocument(before, after): Array<{ field: string; name: string; before: string | null; after: string | null }>` and `changeSummary(user, doc, diffs, moved)`, for example: `Ana changed invoice 100 from Permobil: total $400.00 to $450.00; invoice date 2027-01-03 to 2027-01-04. Moved to the Permobil folder for 2027.`
   - Audit `document.update`: `before` and `after` as today, plus `changes` (the list above), `moved` and `bundleId`; the summary above; in a bundle it adds "(in the Permobil bundle paid on 2027-01-14; amounts not checked again)" when a total changed. A moved bundle is also recorded (`bundle.move`, with its old and new folder and year).
 
+- **Note (Task 7):** `documents/service.ts` is 374 lines; moving `updateDocument` to `edit.ts` must bring it under 300.
+
 - [ ] **Step 1: Write the failing tests**
 
 ```ts
@@ -750,4 +754,7 @@ Decided on October 8, 2026 (built by this plan): invoice and credit memo totals 
 
 Notes picked up while building this plan. Each belongs to the task named.
 
-- (none yet)
+- Later: split `documents.test.ts`, `OpenBills.test.tsx` and `test/bills.ts` by describe block.
+- The shared package relies on `"sideEffects": false` so the web bundle leaves out Zod: no top-level side effects are allowed in `packages/shared/src` (also worth one line in `ARCHITECTURE.md`).
+- The Trash page labels a credit memo's date "Date"; use "Credit memo date".
+- The disabled Upload button in the folder dialog needs a hint explaining why (no file or no "What is it?" yet).

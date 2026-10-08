@@ -7,6 +7,8 @@ import { AppError } from '../../lib/errors.ts';
 import { toDto } from '../documents/service.ts';
 import { getSetting } from '../settings/service.ts';
 
+type BillRow = DocumentDto & { type: 'invoice' | 'credit_memo' };
+
 export type OpenBillsResult = {
   total: number;
   shown: number;
@@ -64,7 +66,10 @@ export async function listOpenBills(
       (b.invoiceNumber ?? '').toLowerCase().includes(q) ||
       (b.poNumber ?? '').toLowerCase().includes(q) ||
       (cents !== null && b.totalCents !== null && Math.abs(b.totalCents) === cents));
-  const shown = all.filter(matches).sort(compareOpenBillRows);
+  const shown = all.filter(matches).sort(
+    // The query only returns invoices and credit memos. Exact duplicates fall back to the id, so a refresh never reorders them.
+    (a, b) => compareOpenBillRows(a as BillRow, b as BillRow) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
+  );
 
   const groups = new Map<string, OpenBillsResult['groups'][number]>();
   for (const b of shown) {

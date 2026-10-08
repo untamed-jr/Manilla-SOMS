@@ -459,6 +459,15 @@ describe('the service checks the rules itself, whatever calls it', () => {
     await refused(inv({ invoiceNumber: '' }));
   });
 
+  it('counts a label\'s length in UTF-16 units everywhere, so 40 emoji fit and 41 do not', async () => {
+    const f = await makeFolder(2026);
+    const emoji = '\u{1F600}';
+    expect((await direct({ kind: 'misc', folderId: f.id, label: emoji.repeat(40) })).label).toBe(emoji.repeat(40));
+    await expect(direct({ kind: 'misc', folderId: f.id, label: emoji.repeat(41) })).rejects.toMatchObject({ code: 'VALIDATION' });
+    expect((await upload({ kind: 'misc', folderId: f.id, label: emoji.repeat(40) })).statusCode).toBe(200);
+    expect((await upload({ kind: 'misc', folderId: f.id, label: emoji.repeat(41) })).statusCode).toBe(400);
+  });
+
   it('refuses a label that is blank or longer than 80 characters', async () => {
     const f = await makeFolder(2026);
     await refused({ kind: 'misc', folderId: f.id, label: '   ' });

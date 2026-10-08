@@ -193,6 +193,13 @@ describe('GET /api/open-bills', () => {
     expect(body.vendors).toEqual([expect.objectContaining({ count: 1 })]);
   });
 
+  it('keeps exact duplicates in a stable order, by id', async () => {
+    for (let i = 0; i < 6; i++) await bill('Permobil', 'SAME', { date: '2027-01-05', cents: 100 });
+    const ids = (await list(filer)).json().groups[0].bills.map((b: any) => b.id);
+    expect(ids).toEqual([...ids].sort());
+    expect(ids).toHaveLength(6);
+  });
+
   it('treats % and _ in q literally', async () => {
     await bill('Permobil', '50%-OFF');
     await bill('Permobil', 'ABC');

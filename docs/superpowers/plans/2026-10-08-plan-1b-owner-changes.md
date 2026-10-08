@@ -51,7 +51,7 @@ Everything in Plan 1's Global Constraints still holds. In addition:
 - **Flags never skip a check.** A flag only answers its own question. `INVOICE_NOT_OPEN`, `RECEIPT_IN_USE`, `MIXED_VENDORS`, `YEAR_CLOSED`, `NOT_FOUND`, `VALIDATION` and `FORBIDDEN` are never answered by a flag. `useFolderId` is re-checked every time (same organization, same year, no other vendor's folder); `confirmCreateFolder` uses a folder that appeared meanwhile instead of making a second; `confirmUnarchive` on a folder that is not archived changes nothing.
 - **The screen asks before it confirms.** A screen's first request never carries a confirm flag, and it adds one only after the person chose yes. Web tests assert the body of the first request.
 - **Lock order** (resolves the Plan 1 carry-over on locking). Within one transaction, always: content lock (uploads) → vendor-key advisory lock → bundle row → document rows in id order → invoice-key advisory lock → vendor-folder advisory lock → folder rows. An edit of a document that is in a bundle reads the document without a lock to learn its bundle, locks the bundle row, then locks the document and checks it is still in that bundle.
-- **Years.** Every change inside a year calls `requireYearOpen` for the year it leaves and the year it enters. The only service that does not is the Permanent tag (Task 9), and it says so in a comment and a test.
+- **Years.** Every change inside a year calls `requireYearOpen` for the year it leaves and the year it enters. The only exceptions are the Permanent tag (`setPermanent`, Task 9) and archiving or restoring a folder (`updateFolder` with only `archived`, Task 10); each says so in a comment and a test. Creating, renaming and deleting folders, and bringing a folder back as part of filing into it, still need an open year.
 - **User-facing wording** comes from the spec. Messages that both the server and the web test fakes produce (`amountMismatchMessage`, `multipleReceiptsMessage`, `vendorNotFoundMessage`, `folderNotFoundMessage`, `FOLDER_ARCHIVED_MESSAGE`) live in `packages/shared/src/messages.ts`, so the fakes cannot drift from the server.
 - **New audit actions:** `vendor.create`, `bundle.move`, `document.permanent_on`, `document.permanent_off`, `auth.sign_in_paused`, `user.reset_sign_in`. `folder.restore` and `folder.adopt` are now also written when a question is answered. Each gets a plain-English name in `apps/web/src/auditActions.ts` in the task that adds it.
 - Commit after every task with a `feat:`, `fix:`, `test:`, `chore:` or `docs:` prefix and the attribution lines from the session.
@@ -64,7 +64,7 @@ Everything in Plan 1's Global Constraints still holds. In addition:
 4. **Amount check arithmetic with mixed signs.** Invoices `450050`, credit `-50000`, receipt `421050` gives `AMOUNT_MISMATCH` with `{ receiptCents: 421050, invoicesCents: 450050, creditsCents: 50000 }` and the exact sentence of spec 5.3; receipt `400050` files without a question; two receipts are added before comparing; a missing amount gives the "cannot check" question; adding or replacing a receipt compares the whole resulting bundle. Tests in Task 2.
 5. **Bundle order everywhere.** Receipts, then credit memos, then invoices: in `BundleDto`, in the folder screen, in the combined PDF's page order. Unfiling sends credit memos back to Open Bills, never to Receipts waiting. Tests in Task 2.
 6. **Concurrency of the questions.** Two confirmed folder creations for one vendor and year make one folder; two confirmed new vendors with one spelling make one vendor; a folder made between the question and the answer is reused; a hand-made folder linked to another vendor between the question and the answer is refused; an edit of a receipt date and an "add receipt" on the same bundle cannot deadlock. Logic tested on PGlite in Tasks 3 and 7, locks proven on real PostgreSQL in Task 12.
-7. **Permanent removal is enforced by the server.** Without `confirmRemovePermanent: true` nothing changes. The closed-year exception exists only in `setPermanent`; an edit, a move to the Trash or a folder archive in a closed year is still `YEAR_CLOSED`. Tests in Task 9.
+7. **Permanent removal is enforced by the server, and the closed-year exceptions stay narrow.** Without `confirmRemovePermanent: true` nothing changes. A closed year allows exactly two changes: the Permanent tag (`setPermanent`) and archiving or restoring a folder (`updateFolder` with only `archived`). An edit, a move to the Trash, a restore from the Trash, filing, creating a folder, renaming one (also when sent together with `archived`) and deleting one in a closed year are still `YEAR_CLOSED`. Tests in Tasks 9 and 10.
 8. **An audit entry for every new change**, in the same transaction: new vendor, folder brought back, hand-made folder linked by choice, each edited field before and after (with the move, if any), Permanent on and off, a sign-in wait starting, an Admin reset. Never a password. Tests in Tasks 3, 7, 9, 11.
 9. **Organization scoping on every new query**: Receipts waiting, counts, vendor suggestions (never another organization's vendor), folder candidates, the vendor list, sign-in counters. Tests in Tasks 3, 5 and 11.
 10. **Year boundary in edits.** Changing a directly filed invoice from `2026-12-31` to `2027-01-01` moves it into 2027, and a receipt dated `2027-01-01` moving to `2026-12-31` moves its bundle into 2026, under `TZ=Pacific/Honolulu` and `TZ=Asia/Tokyo`. Test in Task 7.
@@ -547,7 +547,7 @@ it('hides Edit details from a viewer and in a closed year', ...);
 
 ```ts
 it('adds and removes the tag in a closed year', ...);
-it('still refuses an edit, a move to the Trash and an archive in a closed year', ...);  // Review Focus 7
+it('still refuses an edit and a move to the Trash in a closed year', ...);  // Review Focus 7
 it('refuses removal without confirmRemovePermanent and changes nothing', ...);
 it('refuses the tag on an invoice and refuses viewers', ...);
 it('keeps showing an untagged document up to the year it was untagged', ...);
@@ -563,33 +563,37 @@ it('Cancel at either question sends nothing', ...);
 - [ ] **Step 4: Run** `pnpm -r test && pnpm typecheck`. Expected: PASS.
 - [ ] **Step 5: Commit** `feat: Permanent tag at any time, removal confirmed twice`.
 
-### Task 10: Folder order and the archive question
+### Task 10: Folder order, the archive question, and archiving in a closed year
 
-**Models:** implementer Sonnet, medium; reviewers Sonnet, medium.
+**Models:** implementer Sonnet, medium. Reviewers Opus, high: it adds the second closed-year exception.
 
 **Files:**
-- Modify: `apps/server/src/modules/folders/service.ts` (`listFolders` sort), `folders.test.ts`; `apps/web/src/pages/Drawer.tsx`, `pages/Drawer.test.tsx`, `components/FolderPicker.tsx`, `test/cabinet.ts`
+- Modify: `apps/server/src/modules/folders/service.ts` (`listFolders` sort; `lockFolder` and `updateFolder` for the closed-year rule), `folders.test.ts`; `apps/web/src/pages/Drawer.tsx`, `pages/Drawer.test.tsx`, `components/FolderPicker.tsx`, `test/cabinet.ts`
 
 **Interfaces:**
 - Produces:
   - `listFolders` sorts by `naturalCompare(a.title, b.title)`, then id (spec 4.2). `FolderPicker` and the web fake use the same order.
   - **Archive** in the folder menu asks "Archive the folder "Medline"? It will be hidden from the drawer. You can bring it back from Show archived folders." (**Archive** / **Cancel**). **Restore** happens at once.
+  - **Archiving and restoring in a closed year** (spec 4.3, 4.4): `updateFolder` skips `requireYearOpen` when the request changes only `archived` (a comment says why); a rename, also one sent together with `archived`, still needs an open year, as do `createFolder` and `deleteFolder`. `lockFolder` takes a flag for this. The audit entries are unchanged (`folder.archive`, `folder.restore`). In a closed year the Drawer's folder menu shows Archive or Restore but not Rename or Delete, and + New folder is hidden.
 
 - [ ] **Step 1: Write the failing tests**
 
 ```ts
 it('lists folders in natural order, ignoring capitals', () => {
   /* "vendor 10", "Vendor 2", "Apex" -> "Apex", "Vendor 2", "vendor 10" */ });
+it('archives and restores a folder in a closed year, audited', ...);
+it('still refuses to rename, create or delete a folder in a closed year, and a rename sent with archived', ...); // Review Focus 7
 ```
 ```tsx
 it('asks before archiving and archives only on yes', ...);
 it('restores without asking', ...);
+it('offers only Archive or Restore in a closed year', ...);
 ```
 
 - [ ] **Step 2: Run** `pnpm -r test`. Expected: FAIL.
 - [ ] **Step 3: Implement.**
 - [ ] **Step 4: Run** `pnpm -r test && pnpm typecheck`. Expected: PASS.
-- [ ] **Step 5: Commit** `feat: natural folder order and a question before archiving`.
+- [ ] **Step 5: Commit** `feat: natural folder order, a question before archiving, archiving in a closed year`.
 
 ### Task 11: Sign-in slowdown and the Admin reset
 
@@ -685,7 +689,7 @@ Start only after the final whole-branch review has passed and the owner has seen
 
 **Resolved by this plan** (each item of Plan 1's "Carry-overs from reviews"):
 
-- Owner questions at the Plan 1 checklist, all answered (spec amendments of October 8): archiving in a closed year stays refused (the Permanent tag is the only exception); folder names never reused; natural folder order (Task 10); filed documents move on correction (Task 7); "What is it?" labels replace the ignored title (Task 1); other documents into archived folders ask first (Task 3); Permanent tag in closed years (Task 9); "until the year it was removed" confirmed; bundle total = receipts confirmed; three-or-more wording kept; unattached receipts listed (Task 5); tick pruning kept; Archive asks, Restore does not (Task 10); drag and drop in Add document (Task 6); "Other document" wording (Task 1); Trash points answered (Task 3 for archived folders); PDF limits kept; Viewer switch waits for Plan 5; credit memos negative (Tasks 1 and 2); renaming a vendor folder stays local; a correction screen (Tasks 7 and 8); Permanent documents keep later folders non-empty; hand-made folders offered, not adopted (Task 3); filing into archived folders asks (Task 3).
+- Owner questions at the Plan 1 checklist, all answered (spec amendments of October 8): archiving and restoring a folder are allowed in a closed year (Task 10; with the Permanent tag, the only closed-year exceptions); folder names never reused; natural folder order (Task 10); filed documents move on correction (Task 7); "What is it?" labels replace the ignored title (Task 1); other documents into archived folders ask first (Task 3); Permanent tag in closed years (Task 9); "until the year it was removed" confirmed; bundle total = receipts confirmed; three-or-more wording kept; unattached receipts listed (Task 5); tick pruning kept; Archive asks, Restore does not (Task 10); drag and drop in Add document (Task 6); "Other document" wording (Task 1); Trash points answered (Task 3 for archived folders); PDF limits kept; Viewer switch waits for Plan 5; credit memos negative (Tasks 1 and 2); renaming a vendor folder stays local; a correction screen (Tasks 7 and 8); Permanent documents keep later folders non-empty; hand-made folders offered, not adopted (Task 3); filing into archived folders asks (Task 3).
 - **Task 10 and later, locking:** a fixed lock order (Global Constraints), tested in Tasks 3 and 7.
 - **Later (folders):** rename bypass, archived-folder wording, two hand-made folders for one vendor (Task 3: all candidates are offered).
 - **Later (web performance):** the light Open Bills count (Task 5).
@@ -694,7 +698,7 @@ Start only after the final whole-branch review has passed and the owner has seen
 - **Later (e2e):** the Users screen in the real browser (Task 12, journey 6).
 - **Later (tests and polish), partly:** shared message builders keep the web fakes' new wording equal to the server's (Tasks 2 and 3). Pinning Plan 1's older messages stays open.
 
-**Still open, for Plans 2 to 7** (unchanged, see Plan 1's list): `storeOriginal` for every new path that stores a file (Plans 2 and 4; this plan adds none: Add document uses the existing upload route), the `source` of scans and email, `requireYearOpen` taking `FOR SHARE` and the year-row lock with Close the year (Plan 5, and it must leave `setPermanent` alone), the Settings screen (Plan 5), the Windows, HTTPS, firewall, database-role, proxy-origin, time-zone, leftover-file and NTFS items (Plan 7), logging redaction, the HEIC licence check before any sale, dependency upgrades, test speed, the `documents(sha256)` and audit indexes, and the Audit page polish.
+**Still open, for Plans 2 to 7** (unchanged, see Plan 1's list): `storeOriginal` for every new path that stores a file (Plans 2 and 4; this plan adds none: Add document uses the existing upload route), the `source` of scans and email, `requireYearOpen` taking `FOR SHARE` and the year-row lock with Close the year (Plan 5, and it must leave `setPermanent` and archive/restore alone), the Settings screen (Plan 5), the Windows, HTTPS, firewall, database-role, proxy-origin, time-zone, leftover-file and NTFS items (Plan 7), logging redaction, the HEIC licence check before any sale, dependency upgrades, test speed, the `documents(sha256)` and audit indexes, and the Audit page polish.
 
 ## Still open for the owner
 
@@ -710,6 +714,7 @@ The plan builds the suggested answer until the owner says otherwise. Ask these a
 - **Plan 3 (reader):** tell invoices from credit memos; fill in the receipt amount (now required) for the person to confirm; suggestions by amount use invoices minus credit memos.
 - **Plan 4 (Inbox tray):** reuse `createDocument`, `useConfirmFlow` and the Receipts waiting section; filing from the tray asks the same vendor and folder questions; `createDocument` must record `source: 'email'`.
 - **Plan 5 (Close the year):** first list the empty folders ("These 5 empty folders will be deleted: …"), delete them on confirmation (each `folder.delete` audited), then lock and copy the remaining non-archived folders; archived folders are not copied; "empty" is `isFolderEmpty` (documents, Permanent documents shown, Trash items). The top search must find credit memos by number and by amount with or without the minus sign.
+- **Plan 5 (closed years):** closing must still let the Permanent tag change and folders be archived or restored in the closed year.
 - **Plan 7:** check that `req.ip` is the device's address behind Tailscale Serve, or the sign-in slowdown would count every device as one address.
 
 ## Carry-overs from reviews

@@ -18,11 +18,12 @@ After trying Plan 1 (0.1.0-beta), the owner answered every open question. The se
 - **Archived folders, one rule** (4.3, 5.7): anything that would land in an archived folder, or a new folder name that matches one, asks "That folder is archived. Bring it back?". Archiving asks "Are you sure?"; restoring does not.
 - **Edit details** (5.6): every bill, waiting receipt and filed document can be corrected from the screen. A correction that changes the vendor or the year moves the document to the right folder; a document in a bundle cannot change vendor.
 - **Receipts waiting** (4.1, 4.6, 5.3): receipts that were saved but not attached are listed at the top of Open Bills and counted on the Home screen.
-- **Permanent tag** (5.1a, 4.4, 11.4): can be added or removed even in a closed year (the only exception to the closed-year lock). Removing it asks twice.
+- **Permanent tag** (5.1a, 4.4, 11.4): can be added or removed even in a closed year. Removing it asks twice.
+- **Archiving in a closed year** (4.3, 4.4, 11.4): archiving a folder, or restoring it from the archive, is allowed in a closed year, because it changes nothing inside the folder. With the Permanent tag these are the only changes allowed in a closed year.
 - **Folder order** (4.2): numbers in folder names sort naturally ("Vendor 2" before "Vendor 10").
 - **Sign-in slowdown** (3, 10): repeated wrong passwords make sign-in wait a little longer each time; never a permanent lock-out; the Admin can reset it.
 - **Close the year** (4.4): first shows the empty folders it will delete, then copies the rest forward. Built in Plan 5.
-- **Unchanged after review:** the Trash (except restoring into an archived folder), the combined PDF limits (500 pages; a placeholder page for an oversized photo), Viewer access to Open Bills staying off until the Settings screen, the bundle total being the sum of its receipts, the wording for three or more receipts, and renaming a vendor's folder affecting only that folder.
+- **Confirmed unchanged:** the Trash (except restoring into an archived folder), the combined PDF limits (500 pages; a placeholder page for an oversized photo), Viewer access to Open Bills staying off until the Settings screen, the bundle total being the sum of its receipts, the wording for three or more receipts, renaming a vendor's folder affecting only that folder, and a Permanent document keeping the later folders that show it non-empty.
 
 ## 1. Purpose
 
@@ -74,7 +75,7 @@ The design must also suit other small businesses that still file paper invoices,
 | Inbox tray: file, bundle, forward, move, delete mail | Yes | Yes | No |
 | Upload documents | Yes | Yes | No |
 | Edit a document's details | Yes | Yes | No |
-| Create, rename, archive folders | Yes | Yes | No |
+| Create, rename, archive folders (archive and restore also in a closed year) | Yes | Yes | No |
 | Permanently delete empty folders | Yes | No | No |
 | Restore from the Trash | Yes | Yes | No |
 | Permanently delete from the Trash, or empty it | Yes | No | No |
@@ -118,7 +119,7 @@ One folder holding every invoice that is waiting to be paid, and every credit me
 - **One vendor, one folder per year.** A vendor's spellings all lead to the same folder.
 - **A folder name is never used twice in a year**, not even when the first folder is archived. Making a new folder with the name of an archived folder asks "That folder is archived. Bring it back?" instead; yes restores the archived folder. Renaming a folder to the name of an archived folder is refused with a message saying so; bring the archived folder back, or choose another name.
 - **Rename:** allowed. Vendors keep alternate spellings so "Permobil Inc." and "PERMOBIL" go to one folder. Renaming a vendor's folder makes the new name another spelling of that vendor; it does not rename the vendor's folders in other years.
-- **Archive:** allowed in an open year, after an "Are you sure?". Archived folders are hidden from the main view and can be restored (**Restore** does not ask). In a closed year, folders cannot be archived until the Admin reopens the year.
+- **Archive:** always allowed, in a closed year too, after an "Are you sure?". Archived folders are hidden from the main view and can be restored, also in a closed year (**Restore** does not ask). Archiving changes nothing inside the folder. Creating, renaming and deleting folders in a closed year stay refused until the Admin reopens the year.
 - **Anything that would land in an archived folder asks first.** Filing into it, restoring a Trash item into it, an edit that moves a document into it, or adding a document to it asks "That folder is archived. Bring it back?". Yes restores the folder (recorded in the audit trail) and continues; no changes nothing.
 - **Permanently delete:** offered only when the folder is empty. If anything is in it, including items in the Trash that came from it and Permanent documents shown in it, only Archive is available.
 
@@ -130,7 +131,7 @@ One folder holding every invoice that is waiting to be paid, and every credit me
   2. Locks that year as read-only. Everyone can still browse and search it.
   3. Copies every remaining non-archived folder, empty, into the next year, skipping any that already exist there. Archived folders are not copied.
 - A closed year can be reopened by the Admin to correct a mistake. Closing, the deleted empty folders, and reopening are recorded in the audit trail.
-- The one exception to "closed means read-only" is the Permanent tag (section 5.1a). A document in a closed year still cannot be edited or moved to the Trash until the Admin reopens the year.
+- The only exceptions to "closed means read-only" are the Permanent tag (section 5.1a) and archiving or restoring a folder (section 4.3). A document in a closed year still cannot be edited or moved to the Trash, and folders cannot be created, renamed or deleted there, until the Admin reopens the year.
 
 ### 4.5 Retention and archives
 
@@ -183,7 +184,7 @@ Version 1.0.0 has one look, the Simple view. A 3D view may follow later.
 For documents that should not roll over by year, such as W-9s and contracts.
 
 - An Admin or Filer can mark a document of the type Other document **Permanent**, or remove the tag. Viewers cannot.
-- **The tag can be added or removed at any time, even in a closed year.** This is the only change allowed in a closed year.
+- **The tag can be added or removed at any time, even in a closed year.** (The only other change allowed in a closed year is archiving or restoring a folder.)
 - The file is stored once. It appears in that folder in the year it was added and in every later year, without being copied.
 - It shows a visible **Permanent** tag everywhere it appears, for all roles including Viewers.
 - Close the year carries it forward automatically; the new year's copy of the folder shows it straight away.
@@ -440,7 +441,7 @@ Rules live in the server program, not in the screens, so they cannot be bypassed
 ### 11.4 Rules the server enforces
 
 - A folder with any contents cannot be permanently deleted.
-- A closed year cannot be changed until the Admin reopens it. The only exception is adding or removing the Permanent tag.
+- A closed year cannot be changed until the Admin reopens it. The only exceptions are adding or removing the Permanent tag, and archiving or restoring a folder.
 - A year is archived only by the Admin and only after the retention period has passed.
 - Everything in a bundle shares one vendor, and a document inside a bundle cannot change vendor.
 - A bundle has at least one invoice and at least one receipt.

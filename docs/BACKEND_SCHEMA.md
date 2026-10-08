@@ -47,7 +47,7 @@ From spec section 11.4, with the Plan 1 error code where one exists:
 | Rule | Code |
 |---|---|
 | A folder with any contents cannot be permanently deleted. This includes Trash items that came from it and Permanent documents. | `FOLDER_NOT_EMPTY` |
-| A closed year cannot be changed until the Admin reopens it (except the Permanent tag). | `YEAR_CLOSED` |
+| A closed year cannot be changed until the Admin reopens it, except the Permanent tag and archiving or restoring a folder. | `YEAR_CLOSED` |
 | A year is archived only by the Admin and only after the retention period. | Plan 5 |
 | Everything in a bundle (invoices, credit memos, receipts) shares one vendor. | `MIXED_VENDORS` |
 | A bundle has at least one invoice and one receipt; credit memos are optional. | `VALIDATION` |
@@ -59,7 +59,7 @@ From spec section 11.4, with the Plan 1 error code where one exists:
 | A folder name is used at most once in a year, archived folders included. | `VALIDATION` |
 | A credit memo's total is below zero; invoice totals and receipt amounts are never below zero. | `VALIDATION`, and a database CHECK |
 | An other document has a "What is it?" label of 1 to 80 characters. | `VALIDATION` |
-| The Permanent tag can be changed in a closed year (the only exception); removing it needs `confirmRemovePermanent`. | `VALIDATION` |
+| The Permanent tag can be changed in a closed year; removing it needs `confirmRemovePermanent`. | `VALIDATION` |
 | Too many wrong passwords make sign-in wait (never a permanent lock-out). | `TOO_MANY_ATTEMPTS` (HTTP 429) |
 | A receipt belongs to at most one bundle. | `RECEIPT_IN_USE` |
 | A second receipt needs explicit confirmation. | `MULTIPLE_RECEIPTS` |

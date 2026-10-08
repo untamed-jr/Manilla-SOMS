@@ -22,7 +22,7 @@ Every person has their own login. The full permission table is spec section 3.
 - One Open Bills folder holds every unpaid invoice and every credit memo waiting to be used, sorted by vendor; within a vendor, credit memos first, then invoices, each by date and number. It has its own search, vendor buttons with counts, and a "Showing N of M" line.
 - Receipts saved but not attached are listed at the top of Open Bills ("Receipts waiting to be attached") and counted on the Home screen.
 - One drawer per calendar year; folders A to Z with numbers in natural order; vendor folders and custom folders; bundles, directly filed invoices and credit memos, and other documents inside.
-- Folder rules: create and rename allowed; archive asks "Are you sure?" and restore does not; a folder name is never reused in a year, archived folders included; permanent delete only when empty (Trash and Permanent documents count).
+- Folder rules: create and rename allowed in an open year; archive asks "Are you sure?" and restore does not, and both work in a closed year too; a folder name is never reused in a year, archived folders included; permanent delete only when empty (Trash and Permanent documents count).
 - Manila never creates a vendor or a folder on its own: it asks first (did you mean another vendor; create the folder or use an existing one). Only the year's drawer is automatic. Anything that would land in an archived folder asks "Bring it back?".
 - A duplicate invoice (or credit memo) number for the same vendor warns and lets the Filer continue or cancel.
 

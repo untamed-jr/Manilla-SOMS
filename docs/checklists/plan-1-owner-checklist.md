@@ -62,7 +62,7 @@ What has already been checked by a computer, so you know how much weight to put 
 
 You answered every question. Your answers are now in the design and are built by Plan 1b (version 0.2.0-beta).
 
-1. **Archiving in a closed year.** Stays refused. The Permanent tag is the only thing that can change in a closed year; the Admin can reopen the year to archive a folder.
+1. **Archiving in a closed year.** Allowed, because it changes nothing inside the folder; restoring from the archive in a closed year is allowed too. Creating, renaming and deleting folders in a closed year stay refused. With the Permanent tag, these are the only changes allowed in a closed year.
 2. **Reusing a folder name.** Kept: a name is never used twice in a year. Making a new folder with an archived folder's name asks "That folder is archived. Bring it back?" instead.
 3. **Folder order.** Natural order: "Vendor 2" before "Vendor 10".
 4. **Fixing a filed document.** Edit details is built now. Changing the vendor, or the date into another year, moves the document to the right folder, asking first if that folder does not exist or is archived. A document in a bundle cannot change vendor: unfile the bundle first.

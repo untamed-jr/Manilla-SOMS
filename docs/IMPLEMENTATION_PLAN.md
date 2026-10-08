@@ -81,8 +81,8 @@ The rule of thumb: bundle-rule changes get an Opus implementer; work on bundles,
 | Coordinating the plan (the main session) | Sonnet | Medium | The plan carries the decisions |
 | Implementers, Tasks 2 (bundles and amount check), 3 (ask before creating: documents, bundles, Trash, folders, locking), 7 (Edit details: moves between folders and years) | Opus | High | Delicate rule and locking changes |
 | Implementers, Tasks 1, 4, 5, 6, 8, 9, 10, 11, 12, 13 | Sonnet | Medium | Screens, or server work fully specified by the plan |
-| Reviewers, Tasks 1 (documents, migration), 2, 3, 7, 9 (closed-year exception), 11 (sign-in) | Opus | High | Documents, bundles, Trash and sign-in |
-| Reviewers, Tasks 4, 5, 6, 8, 10, 12, 13 | Sonnet | Medium | Screens and release work |
+| Reviewers, Tasks 1 (documents, migration), 2, 3, 7, 9 and 10 (closed-year exceptions), 11 (sign-in) | Opus | High | Documents, bundles, Trash, sign-in and the closed-year rule |
+| Reviewers, Tasks 4, 5, 6, 8, 12, 13 | Sonnet | Medium | Screens and release work |
 | Final whole-branch review (after Task 12, before the demo) | Opus | High | |
 
 **Later**

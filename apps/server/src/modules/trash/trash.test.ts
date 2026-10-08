@@ -116,7 +116,9 @@ async function openBill(vendorId: string, extra: Partial<typeof documents.$infer
 
 const row = async (id: string) => (await t.db.select().from(documents).where(eq(documents.id, id)))[0];
 const trash = (who: Pick<Who, 'inject'>, id: string) => who.inject({ method: 'DELETE', url: `/api/documents/${id}` });
-const restore = (who: Pick<Who, 'inject'>, id: string) => who.inject({ method: 'POST', url: `/api/trash/${id}/restore` });
+const restore = (who: Pick<Who, 'inject'>, id: string, payload?: Record<string, unknown>) =>
+  who.inject({ method: 'POST', url: `/api/trash/${id}/restore`, ...(payload ? { payload } : {}) });
+const CREATE = { confirmCreateFolder: true };
 const purge = (who: Pick<Who, 'inject'>, id: string) => who.inject({ method: 'DELETE', url: `/api/trash/${id}` });
 const empty = (who: Pick<Who, 'inject'>) => who.inject({ method: 'DELETE', url: '/api/trash' });
 const list = (who: Pick<Who, 'inject'>) => who.inject({ method: 'GET', url: '/api/trash' });
@@ -271,7 +273,7 @@ describe('restoring from the Trash', () => {
     await trash(filer, d.id);
     // The folder cannot be removed through the app while the Trash holds this item, so remove it directly.
     await t.db.delete(folders).where(eq(folders.id, f.id));
-    const res = await restore(filer, d.id);
+    const res = await restore(filer, d.id, CREATE);
     expect(res.statusCode).toBe(200);
     const after = (await row(d.id))!;
     expect(after.location).toBe('folder');
@@ -286,7 +288,7 @@ describe('restoring from the Trash', () => {
     const d = await addDoc({ vendorId: v.id, location: 'folder', folderId: f.id, noPayment: true, docDate: '2026-01-02' });
     await trash(filer, d.id);
     await t.db.delete(folders).where(eq(folders.id, f.id));
-    await restore(filer, d.id);
+    await restore(filer, d.id, CREATE);
     const [nf] = await t.db.select().from(folders).where(eq(folders.id, (await row(d.id))!.folderId!));
     expect(nf!.year).toBe(2025);
   });
@@ -295,7 +297,7 @@ describe('restoring from the Trash', () => {
     const v = await makeVendor();
     const gone = '00000000-0000-4000-8000-0000000000aa';
     const d = await addDoc({ vendorId: v.id, location: 'trash', docDate: '2026-12-30', trashedFrom: { location: 'folder', folderId: gone } });
-    expect((await restore(filer, d.id)).statusCode).toBe(200);
+    expect((await restore(filer, d.id, CREATE)).statusCode).toBe(200);
     const [nf] = await t.db.select().from(folders).where(eq(folders.id, (await row(d.id))!.folderId!));
     expect(nf!.year).toBe(2026);
   });
@@ -324,13 +326,13 @@ describe('restoring from the Trash', () => {
     expect((await row(a.id))!.location).toBe('trash');
 
     await t.db.delete(folders).where(eq(folders.id, f.id));
-    res = await restore(admin, a.id);
+    res = await restore(admin, a.id, { ...CREATE, confirmUnarchive: true });
     expect(res.statusCode).toBe(409);
     expect(res.json().error.code).toBe('YEAR_CLOSED');
     expect(await t.db.select().from(folders)).toEqual([]); // no folder was made in the closed year
 
     await t.db.update(years).set({ status: 'open' }).where(and(eq(years.organizationId, TEST_ORG_ID), eq(years.year, 2026)));
-    expect((await restore(admin, a.id)).statusCode).toBe(200);
+    expect((await restore(admin, a.id, CREATE)).statusCode).toBe(200);
   });
 
   it('restores an invoice to Open Bills even if its number now duplicates another open invoice', async () => {
@@ -361,6 +363,57 @@ describe('restoring from the Trash', () => {
     expect(e).toMatchObject({ entityId: d.id, userId: admin.ctx.user.id });
     expect(e!.before).toMatchObject({ location: 'trash' });
     expect(e!.after).toMatchObject({ location: 'open_bills' });
+  });
+});
+
+describe('restoring asks before using a missing or archived folder', () => {
+  it('asks before restoring into an archived folder, and brings it back on yes', async () => {
+    const v = await makeVendor();
+    const f = await makeFolder(2026, 'Permobil', { vendorId: v.id });
+    const d = await addDoc({ vendorId: v.id, location: 'folder', folderId: f.id, noPayment: true });
+    await trash(filer, d.id);
+    await t.db.update(folders).set({ archivedAt: new Date() }).where(eq(folders.id, f.id));
+    const asked = await restore(filer, d.id, { confirmCreateFolder: true });
+    expect(asked.statusCode).toBe(409);
+    expect(asked.json().error).toMatchObject({
+      code: 'FOLDER_ARCHIVED',
+      message: 'That folder is archived. Bring it back?',
+      details: { folderId: f.id, title: 'Permobil', year: 2026 },
+    });
+    expect((await row(d.id))!.location).toBe('trash');
+    const ok = await restore(filer, d.id, { confirmUnarchive: true });
+    expect(ok.statusCode).toBe(200);
+    expect(ok.json().document).toMatchObject({ location: 'folder', folderId: f.id });
+    expect((await t.db.select().from(folders).where(eq(folders.id, f.id)))[0]!.archivedAt).toBeNull();
+    expect((await t.db.select().from(auditEntries)).map((a) => a.action).filter((a) => !a.startsWith('auth.'))).toEqual(['trash.move', 'folder.restore', 'trash.restore']);
+  });
+
+  it('asks before restoring into a missing vendor folder, offering hand-made ones, and uses the chosen one', async () => {
+    const v = await makeVendor();
+    const f = await makeFolder(2026, 'Permobil', { vendorId: v.id });
+    const d = await addDoc({ vendorId: v.id, location: 'folder', folderId: f.id, noPayment: true });
+    await trash(filer, d.id);
+    await t.db.delete(folders).where(eq(folders.id, f.id));
+    const custom = await makeFolder(2026, 'permobil');
+    const asked = await restore(filer, d.id);
+    expect(asked.json().error).toMatchObject({
+      code: 'FOLDER_NOT_FOUND',
+      message: 'Permobil has no folder in 2026 yet.',
+      details: { vendorId: v.id, year: 2026, handMadeCandidates: [{ id: custom.id, title: 'permobil', archived: false }] },
+    });
+    expect((await row(d.id))!.location).toBe('trash');
+    expect(await t.db.select().from(folders)).toHaveLength(1);
+    const ok = await restore(filer, d.id, { useFolderId: custom.id });
+    expect(ok.json().document).toMatchObject({ location: 'folder', folderId: custom.id });
+    expect((await t.db.select().from(folders))[0]!.vendorId).toBe(v.id);
+  });
+
+  it('restores to Open Bills and Receipts waiting without any folder question', async () => {
+    const v = await makeVendor();
+    const d = await openBill(v.id);
+    await trash(filer, d.id);
+    expect((await restore(filer, d.id, {})).statusCode).toBe(200);
+    expect(await t.db.select().from(folders)).toEqual([]);
   });
 });
 
@@ -519,7 +572,7 @@ describe('deleting from the Trash for good', () => {
       expect((await purge(admin, first.id)).statusCode).toBe(204);
     };
     const boundary = '----race';
-    const meta = JSON.stringify({ kind: 'invoice', vendorName: 'Permobil', invoiceNumber: 'INV-NEW', invoiceDate: '2026-10-01', totalCents: 1000, destination: 'open_bills' });
+    const meta = JSON.stringify({ kind: 'invoice', vendorName: 'Permobil', confirmNewVendor: true, invoiceNumber: 'INV-NEW', invoiceDate: '2026-10-01', totalCents: 1000, destination: 'open_bills' });
     const payload = Buffer.concat([
       Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="meta"\r\n\r\n${meta}\r\n`),
       Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="bill.pdf"\r\nContent-Type: application/pdf\r\n\r\n`),

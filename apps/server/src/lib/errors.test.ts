@@ -27,6 +27,10 @@ describe('error mapping', () => {
       INVOICE_NOT_OPEN: 409,
       YEAR_CLOSED: 409,
       AMOUNT_MISMATCH: 409,
+      VENDOR_NOT_FOUND: 409,
+      FOLDER_NOT_FOUND: 409,
+      FOLDER_ARCHIVED: 409,
+      FILE_WITH_AMOUNT: 409,
       INTERNAL: 500,
     };
     expect(Object.keys(expected).sort()).toEqual([...ERROR_CODES].sort());

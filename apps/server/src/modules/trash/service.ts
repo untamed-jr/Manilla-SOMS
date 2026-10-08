@@ -1,6 +1,6 @@
 import { and, eq, inArray, sql } from 'drizzle-orm';
 import { z } from 'zod';
-import { calendarDate, type DocumentDto } from '@manila/shared';
+import { calendarDate, type DocumentDto, type FolderChoice } from '@manila/shared';
 import type { Db, Tx } from '../../db/client.ts';
 import { documents, folders, users, vendors } from '../../db/schema.ts';
 import type { Ctx } from '../../lib/context.ts';
@@ -9,7 +9,7 @@ import { recordAudit } from '../audit/service.ts';
 import { auditView, describe, loadDto, requireFiler, toDto } from '../documents/service.ts';
 import { lockContent } from '../files/lock.ts';
 import { deleteFile } from '../files/store.ts';
-import { ensureVendorFolder, requireYearOpen } from '../folders/service.ts';
+import { bringBackIfArchived, lockFolderRow, requireYearOpen, resolveVendorFolder } from '../folders/service.ts';
 import { getSetting } from '../settings/service.ts';
 
 export const TRASH_PROMPT_KEY = 'trash_prompt_last_answered';
@@ -116,11 +116,13 @@ export async function moveToTrash(tx: Tx, ctx: Ctx, documentId: string): Promise
 }
 
 /**
- * Puts a document back where it came from. If its folder has since been deleted it goes to the vendor's folder for
- * the year it was filed in. No duplicate-invoice check is made here: the person is undoing a mistake, so an invoice
+ * Puts a document back where it came from. If that folder has since been archived it asks first (FOLDER_ARCHIVED); if it
+ * was deleted the document goes to the vendor's folder for the year it was filed in, asking first if there is none
+ * (spec 5.6, 5.7). No duplicate-invoice check is made here: the person is undoing a mistake, so an invoice
  * number that now matches another open invoice is allowed (the Open Bills list shows both).
+ * Lock order: the document row, then the folder (or the vendor-folder lock and folder rows).
  */
-export async function restoreFromTrash(tx: Tx, ctx: Ctx, id: string): Promise<DocumentDto> {
+export async function restoreFromTrash(tx: Tx, ctx: Ctx, id: string, choice: FolderChoice = {}): Promise<DocumentDto> {
   requireFiler(ctx);
   const row = await lockDocument(tx, ctx, id, true);
   const parsed = trashedFromSchema.safeParse(row.trashedFrom);
@@ -131,16 +133,11 @@ export async function restoreFromTrash(tx: Tx, ctx: Ctx, id: string): Promise<Do
 
   let folderId: string | null = null;
   if (from.location === 'folder') {
-    const [folder] = from.folderId
-      ? await tx
-          .select()
-          .from(folders)
-          .where(and(eq(folders.id, from.folderId), eq(folders.organizationId, ctx.orgId)))
-          .for('share')
-      : [];
+    // Locked for update, not share: bringing the folder back changes it, and two restores must not both wait to upgrade.
+    const folder = from.folderId ? await lockFolderRow(tx, ctx, from.folderId) : undefined;
     if (folder) {
       await requireYearOpen(tx, ctx, folder.year);
-      folderId = folder.id;
+      folderId = (await bringBackIfArchived(tx, ctx, folder, choice.confirmUnarchive)).id;
     } else {
       const docYear = row.docDate ? Number(row.docDate.slice(0, 4)) : null;
       const year = from.folderYear ?? docYear;
@@ -151,7 +148,7 @@ export async function restoreFromTrash(tx: Tx, ctx: Ctx, id: string): Promise<Do
         );
       }
       await requireYearOpen(tx, ctx, year);
-      folderId = (await ensureVendorFolder(tx, ctx, row.vendorId, year)).id;
+      folderId = (await resolveVendorFolder(tx, ctx, row.vendorId, year, choice)).id;
     }
   }
 

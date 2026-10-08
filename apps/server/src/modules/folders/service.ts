@@ -1,10 +1,10 @@
-import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import { z } from 'zod';
 import { normalizeVendorName } from '@manila/shared';
 import type { FolderDetail, FolderListItem } from '@manila/shared';
 import type { Db, Tx } from '../../db/client.ts';
-import { bundles, documents, folders, vendorAliases, vendors } from '../../db/schema.ts';
+import { bundles, documents, folders } from '../../db/schema.ts';
 import type { Ctx } from '../../lib/context.ts';
 import { AppError } from '../../lib/errors.ts';
 import { recordAudit } from '../audit/service.ts';
@@ -12,11 +12,11 @@ import { carriedInto } from './carried.ts';
 import { ensureYear, requireYearOpen } from './years.ts';
 
 // The rest of the app imports vendors, years and folders from this one file.
-export { resolveVendor, type Vendor } from './vendors.ts';
-import { addVendorAlias } from './vendors.ts';
+export { findVendor, listVendors, resolveVendor, type Vendor } from './vendors.ts';
+import { addVendorAlias, findVendor, lockVendorKey } from './vendors.ts';
 export { ensureYear, listYears, requireYearOpen, type YearSummary } from './years.ts';
-
-export type Folder = typeof folders.$inferSelect;
+export { bringBackIfArchived, lockFolderRow, resolveVendorFolder, type Folder, type FolderChoice } from './vendor-folder.ts';
+import { bringBackIfArchived, folderAuditView as auditView, lockFolderRow, lockFolderTitle, type Folder } from './vendor-folder.ts';
 
 const yearSchema = z.number().int().min(1900).max(2200);
 const titleSchema = z.string().trim().min(1, 'A folder needs a title.').max(200);
@@ -27,7 +27,7 @@ export const listFoldersQuery = z.object({
   letter: z.string().trim().length(1).optional(),
   archived: z.enum(['true', 'false']).default('false'),
 });
-export const createFolderInput = z.object({ year: yearSchema, title: titleSchema });
+export const createFolderInput = z.object({ year: yearSchema, title: titleSchema, confirmUnarchive: z.boolean().optional() });
 export const updateFolderInput = z
   .object({ title: titleSchema.optional(), archived: z.boolean().optional() })
   .refine((v) => v.title !== undefined || v.archived !== undefined, { message: 'Nothing to change.' });
@@ -38,87 +38,6 @@ export type { FolderDetail, FolderListItem };
 
 const collator = new Intl.Collator('en', { sensitivity: 'base' });
 
-
-/**
- * The vendor's folder for that year, made if needed (and the year with it). A new folder cannot be made in a closed year.
- * A hand-made folder (no vendor) of that year whose title is a spelling of the vendor's name is adopted rather than duplicated, so one
- * vendor never has two folders of the same title in a year.
- */
-export async function ensureVendorFolder(tx: Tx, ctx: Ctx, vendorId: string, year: number): Promise<Folder> {
-  await ensureYear(tx, ctx, year);
-  const find = async () => {
-    const [row] = await tx
-      .select()
-      .from(folders)
-      .where(and(eq(folders.organizationId, ctx.orgId), eq(folders.year, year), eq(folders.vendorId, vendorId)));
-    return row;
-  };
-  const existing = await find();
-  if (existing) return existing;
-  await requireYearOpen(tx, ctx, year);
-  const [vendor] = await tx
-    .select()
-    .from(vendors)
-    .where(and(eq(vendors.id, vendorId), eq(vendors.organizationId, ctx.orgId)));
-  if (!vendor) throw new AppError('NOT_FOUND', 'That vendor does not exist.');
-  // One at a time per vendor and year, so a concurrent filing cannot adopt a folder another one is inserting beside.
-  await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`vendor-folder:${ctx.orgId}:${vendorId}:${year}`}))`);
-  const raced = await find();
-  if (raced) return raced;
-  // A hand-made folder of this year whose title is a spelling of this vendor (its name or an alias) is adopted.
-  const keys = new Set([vendor.nameKey]);
-  for (const row of await tx
-    .select({ k: vendorAliases.aliasKey })
-    .from(vendorAliases)
-    .where(and(eq(vendorAliases.organizationId, ctx.orgId), eq(vendorAliases.vendorId, vendorId)))) {
-    keys.add(row.k);
-  }
-  const handMade = await tx
-    .select()
-    .from(folders)
-    .where(and(eq(folders.organizationId, ctx.orgId), eq(folders.year, year), isNull(folders.vendorId)))
-    .orderBy(asc(folders.createdAt), asc(folders.id))
-    .for('update');
-  const custom = handMade.find((f) => keys.has(normalizeVendorName(f.title)));
-  if (custom) {
-    const [adopted] = await tx
-      .update(folders)
-      .set({ vendorId })
-      .where(and(eq(folders.id, custom.id), eq(folders.organizationId, ctx.orgId), isNull(folders.vendorId)))
-      .returning();
-    if (adopted) {
-      await recordAudit(tx, ctx, {
-        action: 'folder.adopt',
-        vendorId,
-        entityType: 'folder',
-        entityId: adopted.id,
-        summary: `${ctx.user.name} linked the folder ${adopted.title} (${year}) to the vendor ${vendor.name}`,
-        before: auditView(custom),
-        after: auditView(adopted),
-      });
-      return adopted;
-    }
-  }
-  const [created] = await tx
-    .insert(folders)
-    .values({ organizationId: ctx.orgId, year, title: vendor.name, vendorId })
-    .onConflictDoNothing()
-    .returning();
-  if (created) {
-    await recordAudit(tx, ctx, {
-      action: 'folder.create',
-      vendorId: created.vendorId,
-      entityType: 'folder',
-      entityId: created.id,
-      summary: `${ctx.user.name} created the folder ${created.title} for ${year}`,
-      after: auditView(created),
-    });
-    return created;
-  }
-  const winner = await find();
-  if (!winner) throw new AppError('VALIDATION', 'That folder could not be saved. Please try again.');
-  return winner;
-}
 
 /**
  * False if any document or bundle references the folder, including Trash items that came from it, or if a Permanent
@@ -155,10 +74,6 @@ export async function isFolderEmpty(tx: Tx, ctx: Ctx, folderId: string): Promise
     .where(carriedInto(ctx.orgId, folder))
     .limit(1);
   return !carried;
-}
-
-function auditView(f: Folder) {
-  return { title: f.title, year: f.year, vendorId: f.vendorId, archived: f.archivedAt !== null };
 }
 
 type FolderStats = { itemCount: number; lastFiledOn: string | null };
@@ -235,49 +150,64 @@ export async function listFolders(
     .sort((a, b) => collator.compare(a.title, b.title) || a.id.localeCompare(b.id));
 }
 
-async function assertTitleFree(tx: Tx, ctx: Ctx, year: number, title: string, exceptId?: string): Promise<void> {
+/** Folders of that year with this title, ignoring case, archived ones included. Read only: nothing is locked here. */
+async function sameTitle(tx: Tx, ctx: Ctx, year: number, title: string, exceptId?: string): Promise<Folder[]> {
   const rows = await tx
-    .select({ id: folders.id })
+    .select()
     .from(folders)
-    .where(and(eq(folders.organizationId, ctx.orgId), eq(folders.year, year), sql`lower(${folders.title}) = ${title.toLowerCase()}`));
-  if (rows.some((r) => r.id !== exceptId)) {
-    throw new AppError('VALIDATION', `A folder called "${title}" already exists in ${year}.`);
-  }
+    .where(and(eq(folders.organizationId, ctx.orgId), eq(folders.year, year), sql`lower(${folders.title}) = lower(${title})`))
+    .orderBy(folders.createdAt, folders.id);
+  return rows.filter((r) => r.id !== exceptId);
 }
 
-/** A hand-made folder may not duplicate a vendor that already has its folder that year (any spelling of the vendor). */
-async function assertNotAVendorWithFolder(tx: Tx, ctx: Ctx, year: number, title: string): Promise<void> {
-  const key = normalizeVendorName(title);
-  const [byName] = await tx
+/** Brings back the archived folder a new folder's name points to, asking first. Locks that one row before changing it. */
+async function bringBackInstead(tx: Tx, ctx: Ctx, folder: Folder, confirmUnarchive: boolean | undefined): Promise<FolderListItem> {
+  const locked = await lockFolderRow(tx, ctx, folder.id);
+  if (!locked) throw new AppError('NOT_FOUND', 'That folder does not exist.');
+  // Brought back by someone else a moment ago: the name is simply taken now.
+  if (locked.archivedAt === null) throw titleTaken(locked.title, locked.year);
+  return toItem(await bringBackIfArchived(tx, ctx, locked, confirmUnarchive));
+}
+
+function titleTaken(title: string, year: number): AppError {
+  return new AppError('VALIDATION', `A folder called "${title}" already exists in ${year}.`);
+}
+
+/** The vendor this title is a spelling of, and its folder that year, if it has one. */
+async function vendorFolderFor(tx: Tx, ctx: Ctx, year: number, title: string) {
+  const vendor = await findVendor(tx, ctx, title);
+  if (!vendor) return undefined;
+  const [folder] = await tx
     .select()
-    .from(vendors)
-    .where(and(eq(vendors.organizationId, ctx.orgId), eq(vendors.nameKey, key)));
-  const [byAlias] = byName
-    ? []
-    : await tx
-        .select({ vendor: vendors })
-        .from(vendorAliases)
-        .innerJoin(vendors, eq(vendors.id, vendorAliases.vendorId))
-        .where(and(eq(vendorAliases.organizationId, ctx.orgId), eq(vendorAliases.aliasKey, key), eq(vendors.organizationId, ctx.orgId)));
-  const vendor = byName ?? byAlias?.vendor;
-  if (!vendor) return;
-  const [has] = await tx
-    .select({ id: folders.id })
     .from(folders)
     .where(and(eq(folders.organizationId, ctx.orgId), eq(folders.year, year), eq(folders.vendorId, vendor.id)));
-  if (has) throw new AppError('VALIDATION', `${vendor.name} already has a folder in ${year}. Use that folder instead.`);
+  return folder ? { vendor, folder } : undefined;
 }
 
 function toItem(f: Folder, itemCount = 0, lastFiledOn: string | null = null): FolderListItem {
   return { id: f.id, title: f.title, vendorId: f.vendorId, itemCount, lastFiledOn, archived: f.archivedAt !== null };
 }
 
+/**
+ * Makes a hand-made folder. A name is used once a year (spec 4.3): the name of an archived folder, or a spelling of a
+ * vendor whose folder that year is archived, asks "Bring it back?" (FOLDER_ARCHIVED); on `confirmUnarchive` that folder
+ * is brought back and returned instead of a new one.
+ */
 export async function createFolder(db: Db, ctx: Ctx, input: CreateFolderInput): Promise<FolderListItem> {
   return db.transaction(async (tx) => {
     await ensureYear(tx, ctx, input.year);
     await requireYearOpen(tx, ctx, input.year);
-    await assertTitleFree(tx, ctx, input.year, input.title);
-    await assertNotAVendorWithFolder(tx, ctx, input.year, input.title);
+    await lockFolderTitle(tx, ctx, input.year, input.title);
+    const taken = await sameTitle(tx, ctx, input.year, input.title);
+    if (taken.some((f) => f.archivedAt === null)) throw titleTaken(input.title, input.year);
+    if (taken[0]) return bringBackInstead(tx, ctx, taken[0], input.confirmUnarchive);
+    const vendorFolder = await vendorFolderFor(tx, ctx, input.year, input.title);
+    if (vendorFolder) {
+      if (vendorFolder.folder.archivedAt === null) {
+        throw new AppError('VALIDATION', `${vendorFolder.vendor.name} already has a folder in ${input.year}. Use that folder instead.`);
+      }
+      return bringBackInstead(tx, ctx, vendorFolder.folder, input.confirmUnarchive);
+    }
     const [row] = await tx
       .insert(folders)
       .values({ organizationId: ctx.orgId, year: input.year, title: input.title })
@@ -294,11 +224,7 @@ export async function createFolder(db: Db, ctx: Ctx, input: CreateFolderInput): 
 }
 
 async function lockFolder(tx: Tx, ctx: Ctx, id: string): Promise<Folder> {
-  const [row] = await tx
-    .select()
-    .from(folders)
-    .where(and(eq(folders.id, id), eq(folders.organizationId, ctx.orgId)))
-    .for('update');
+  const row = await lockFolderRow(tx, ctx, id);
   if (!row) throw new AppError('NOT_FOUND', 'That folder does not exist.');
   await requireYearOpen(tx, ctx, row.year);
   return row;
@@ -306,12 +232,38 @@ async function lockFolder(tx: Tx, ctx: Ctx, id: string): Promise<Folder> {
 
 export async function updateFolder(db: Db, ctx: Ctx, id: string, input: UpdateFolderInput): Promise<FolderListItem> {
   return db.transaction(async (tx) => {
+    // Lock order: the spelling and the name the new title claims come before the folder row (Plan 1b, Global Constraints).
+    // A folder's year never changes, so it can be read before the row is locked.
+    if (input.title !== undefined) {
+      await lockVendorKey(tx, ctx, normalizeVendorName(input.title));
+      const [unlocked] = await tx.select({ year: folders.year }).from(folders).where(and(eq(folders.id, id), eq(folders.organizationId, ctx.orgId)));
+      if (unlocked) await lockFolderTitle(tx, ctx, unlocked.year, input.title);
+    }
     const before = await lockFolder(tx, ctx, id);
     let current = before;
     if (input.title !== undefined && input.title !== before.title) {
-      await assertTitleFree(tx, ctx, before.year, input.title, id);
+      const taken = await sameTitle(tx, ctx, before.year, input.title, id);
+      const archived = taken.find((f) => f.archivedAt !== null);
+      if (archived && taken.every((f) => f.archivedAt !== null)) {
+        throw new AppError(
+          'VALIDATION',
+          `An archived folder in ${before.year} is already called "${archived.title}". Bring it back from Show archived folders, or choose another name.`,
+        );
+      }
+      if (taken.length > 0) throw titleTaken(input.title, before.year);
       // The new title also counts as a spelling of the vendor; the old one stays valid as the vendor's name.
+      // A hand-made folder may not take the name of a vendor that already has its folder that year.
       const alias = before.vendorId ? await addVendorAlias(tx, ctx, before.vendorId, input.title) : null;
+      const vendorFolder = before.vendorId ? undefined : await vendorFolderFor(tx, ctx, before.year, input.title);
+      if (vendorFolder) {
+        const { vendor, folder } = vendorFolder;
+        throw new AppError(
+          'VALIDATION',
+          folder.archivedAt === null
+            ? `${vendor.name} already has a folder in ${before.year}. Use that folder instead.`
+            : `${vendor.name} already has a folder in ${before.year}, "${folder.title}", and it is archived. Bring it back from Show archived folders, or choose another name.`,
+        );
+      }
       const [after] = await tx
         .update(folders)
         .set({ title: input.title })

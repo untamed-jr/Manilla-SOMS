@@ -1,5 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { amountMismatchMessage, duplicateMessage, multipleReceiptsMessage, noTotalMessage, plural } from './messages.ts';
+import {
+  amountMismatchMessage,
+  duplicateMessage,
+  fileWithAmountMessage,
+  FOLDER_ARCHIVED_MESSAGE,
+  folderNotFoundMessage,
+  multipleReceiptsMessage,
+  noTotalMessage,
+  plural,
+  vendorNotFoundMessage,
+} from './messages.ts';
 
 describe('amountMismatchMessage', () => {
   const sums = { receiptCents: 421050, invoicesCents: 450050, creditsCents: 50000 };
@@ -78,5 +88,24 @@ describe('plural', () => {
     expect(plural(1, 'invoice')).toBe('1 invoice');
     expect(plural(2, 'credit memo')).toBe('2 credit memos');
     expect(plural(0, 'bill')).toBe('0 bills');
+  });
+});
+
+describe('the ask-first questions', () => {
+  it('says which vendor it does not know, as typed', () => {
+    expect(vendorNotFoundMessage('Permoibl')).toBe('I don\'t know a vendor called "Permoibl".');
+  });
+
+  it('says the vendor has no folder in that year yet', () => {
+    expect(folderNotFoundMessage('Permobil', 2027)).toBe('Permobil has no folder in 2027 yet.');
+  });
+
+  it('asks to bring back an archived folder', () => {
+    expect(FOLDER_ARCHIVED_MESSAGE).toBe('That folder is archived. Bring it back?');
+  });
+
+  it('asks before filing away an invoice or a credit memo with a dollar amount', () => {
+    expect(fileWithAmountMessage('invoice')).toBe('Are you sure you want to file away an invoice with a dollar amount?');
+    expect(fileWithAmountMessage('credit_memo')).toBe('Are you sure you want to file away a credit memo with a dollar amount?');
   });
 });

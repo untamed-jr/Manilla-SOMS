@@ -7,6 +7,7 @@ import {
   deleteFolder,
   getFolder,
   listFolders,
+  listVendors,
   listFoldersQuery,
   listYears,
   updateFolder,
@@ -18,6 +19,9 @@ const idParams = z.object({ id: z.uuid() });
 
 export function registerFolders(app: FastifyInstance, db: Db): void {
   app.get('/api/years', async (req) => listYears(db, app.requireUser(req)));
+
+  // For the vendor box's suggestions. Viewers never type a vendor.
+  app.get('/api/vendors', async (req) => ({ vendors: await listVendors(db, app.requireRole(req, 'admin', 'filer')) }));
 
   app.get('/api/years/:year/folders', async (req) => {
     const ctx = app.requireUser(req);

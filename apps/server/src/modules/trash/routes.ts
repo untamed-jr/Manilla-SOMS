@@ -1,5 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
+import { folderChoice } from '@manila/shared';
 import type { Db } from '../../db/client.ts';
 import { setSetting } from '../settings/service.ts';
 import {
@@ -35,7 +36,9 @@ export function registerTrash(app: FastifyInstance, db: Db, dataDir: string): vo
   app.post('/api/trash/:id/restore', async (req) => {
     const ctx = app.requireRole(req, 'admin', 'filer');
     const { id } = idParams.parse(req.params);
-    return { document: await db.transaction((tx) => restoreFromTrash(tx, ctx, id)) };
+    // The body carries only the answers to the folder questions, so it may be empty.
+    const choice = folderChoice.parse(req.body ?? {});
+    return { document: await db.transaction((tx) => restoreFromTrash(tx, ctx, id, choice)) };
   });
 
   app.delete('/api/trash/:id', async (req, reply) => {

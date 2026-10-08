@@ -289,7 +289,7 @@ describe('GET /api/bundles/:id/pdf', () => {
     const receiptId = await mk('receipt', await makePdf(Array.from({ length: pages?.receipt ?? 1 }, () => [300, 400] as [number, number])), { docDate: '2027-01-05' });
     const late = await mk('invoice', await makePdf([[701, 801]]), { docDate: '2026-12-20', invoiceNumber: 'B-2', invoiceNumberKey: 'B2' });
     const early = await mk('invoice', await makePdf(pages ? Array.from({ length: pages.invoice }, () => [500, 600] as [number, number]) : [[500, 600], [510, 610]]), { docDate: '2026-12-01', invoiceNumber: 'A-1', invoiceNumberKey: 'A1' });
-    const res = await filer.inject({ method: 'POST', url: '/api/bundles', payload: { invoiceIds: [late, early], receiptIds: [receiptId] } });
+    const res = await filer.inject({ method: 'POST', url: '/api/bundles', payload: { invoiceIds: [late, early], receiptIds: [receiptId], confirmCreateFolder: true } });
     expect(res.statusCode).toBe(200);
     return { filer, id: res.json().bundle.id as string, bundle: res.json().bundle, mk };
   }

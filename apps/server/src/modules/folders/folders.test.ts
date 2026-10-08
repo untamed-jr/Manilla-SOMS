@@ -2,7 +2,11 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { and, eq } from 'drizzle-orm';
 import { auditEntries, bundles, documents, folders, organizations, vendorAliases, vendors, years } from '../../db/schema.ts';
 import { createTestApp, TEST_ORG_ID } from '../../test/helpers.ts';
-import { ensureVendorFolder, ensureYear, isFolderEmpty, resolveVendor } from './service.ts';
+import { ensureYear, isFolderEmpty, resolveVendor, resolveVendorFolder, type FolderChoice } from './service.ts';
+
+// Most calls here answer the vendor and folder questions up front; the questions are tested in vendor-folder.test.ts.
+const NEW_VENDOR = { confirmNewVendor: true };
+const CREATE = { confirmCreateFolder: true };
 
 type T = Awaited<ReturnType<typeof createTestApp>>;
 let t: T;
@@ -55,9 +59,9 @@ describe('vendors, years and folders', () => {
     const folderIds = new Set<string>();
     for (const name of ['Permobil', 'PERMOBIL ', 'permobil', 'Permobil, Inc.', 'Permobil  Inc']) {
       await t.db.transaction(async (tx) => {
-        const v = await resolveVendor(tx, c, name);
+        const v = await resolveVendor(tx, c, name, NEW_VENDOR);
         ids.add(v.id);
-        folderIds.add((await ensureVendorFolder(tx, c, v.id, 2026)).id);
+        folderIds.add((await resolveVendorFolder(tx, c, v.id, 2026, CREATE)).id);
       });
     }
     expect(ids.size).toBe(1);
@@ -71,17 +75,17 @@ describe('vendors, years and folders', () => {
   it('resolves through an alias and keeps vendors separate per organization key', async () => {
     const c = await ctx();
     const { vendorAliases } = await import('../../db/schema.ts');
-    const v = await t.db.transaction((tx) => resolveVendor(tx, c, 'Permobil'));
+    const v = await t.db.transaction((tx) => resolveVendor(tx, c, 'Permobil', NEW_VENDOR));
     await t.db.insert(vendorAliases).values({ organizationId: TEST_ORG_ID, vendorId: v.id, aliasKey: 'pmi' });
-    const again = await t.db.transaction((tx) => resolveVendor(tx, c, 'PMI '));
+    const again = await t.db.transaction((tx) => resolveVendor(tx, c, 'PMI ', {}));
     expect(again.id).toBe(v.id);
-    const other = await t.db.transaction((tx) => resolveVendor(tx, c, 'Other Vendor'));
+    const other = await t.db.transaction((tx) => resolveVendor(tx, c, 'Other Vendor', NEW_VENDOR));
     expect(other.id).not.toBe(v.id);
   });
 
   it('refuses an empty vendor name', async () => {
     const c = await ctx();
-    await expect(t.db.transaction((tx) => resolveVendor(tx, c, '   '))).rejects.toMatchObject({ code: 'VALIDATION' });
+    await expect(t.db.transaction((tx) => resolveVendor(tx, c, '   ', NEW_VENDOR))).rejects.toMatchObject({ code: 'VALIDATION' });
   });
 
   // The in-memory database runs one query at a time, so this checks the find-or-create logic for repeated and
@@ -93,8 +97,8 @@ describe('vendors, years and folders', () => {
       names.flatMap((n) =>
         [0, 1].map(() =>
           t.db.transaction(async (tx) => {
-            const v = await resolveVendor(tx, c, n);
-            const f = await ensureVendorFolder(tx, c, v.id, 2026);
+            const v = await resolveVendor(tx, c, n, NEW_VENDOR);
+            const f = await resolveVendorFolder(tx, c, v.id, 2026, CREATE);
             return { v: v.id, f: f.id };
           }),
         ),
@@ -116,21 +120,22 @@ describe('vendors, years and folders', () => {
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({ year: 2027, status: 'open' });
 
-    const v = await t.db.transaction((tx) => resolveVendor(tx, c, 'Zed'));
-    await t.db.transaction((tx) => ensureVendorFolder(tx, c, v.id, 2028));
+    const v = await t.db.transaction((tx) => resolveVendor(tx, c, 'Zed', NEW_VENDOR));
+    await t.db.transaction((tx) => resolveVendorFolder(tx, c, v.id, 2028, CREATE));
     expect((await t.db.select().from(years)).map((y) => y.year).sort()).toEqual([2027, 2028]);
   });
 
-  it('does not create a new folder in a closed year but returns an existing one', async () => {
+  it('files nothing into a closed year, whether the vendor\'s folder exists or not', async () => {
     const c = await ctx();
-    const v = await t.db.transaction((tx) => resolveVendor(tx, c, 'Zed'));
-    const existing = await t.db.transaction((tx) => ensureVendorFolder(tx, c, v.id, 2025));
+    const v = await t.db.transaction((tx) => resolveVendor(tx, c, 'Zed', NEW_VENDOR));
+    await t.db.transaction((tx) => resolveVendorFolder(tx, c, v.id, 2025, CREATE));
     await t.db.update(years).set({ status: 'closed' }).where(eq(years.year, 2025));
-    expect((await t.db.transaction((tx) => ensureVendorFolder(tx, c, v.id, 2025))).id).toBe(existing.id);
-    const v2 = await t.db.transaction((tx) => resolveVendor(tx, c, 'New Vendor'));
-    await expect(t.db.transaction((tx) => ensureVendorFolder(tx, c, v2.id, 2025))).rejects.toMatchObject({
+    await expect(t.db.transaction((tx) => resolveVendorFolder(tx, c, v.id, 2025, {}))).rejects.toMatchObject({ code: 'YEAR_CLOSED' });
+    const v2 = await t.db.transaction((tx) => resolveVendor(tx, c, 'New Vendor', NEW_VENDOR));
+    await expect(t.db.transaction((tx) => resolveVendorFolder(tx, c, v2.id, 2025, CREATE))).rejects.toMatchObject({
       code: 'YEAR_CLOSED',
     });
+    expect(await t.db.select().from(folders)).toHaveLength(1);
   });
 
   it('lists years newest first with folder counts', async () => {
@@ -391,11 +396,20 @@ describe('vendors, years and folders', () => {
   });
 
   describe('one vendor, one folder per year', () => {
-    const fileFor = (c: Awaited<ReturnType<typeof ctx>>, name: string, year: number) =>
+    const fileFor = (c: Awaited<ReturnType<typeof ctx>>, name: string, year: number, choice: FolderChoice = CREATE) =>
       t.db.transaction(async (tx) => {
-        const v = await resolveVendor(tx, c, name);
-        return { vendor: v, folder: await ensureVendorFolder(tx, c, v.id, year) };
+        const v = await resolveVendor(tx, c, name, NEW_VENDOR);
+        return { vendor: v, folder: await resolveVendorFolder(tx, c, v.id, year, choice) };
       });
+    /** The hand-made folders Manila offers when this vendor has no folder in the year. */
+    const offered = async (c: Awaited<ReturnType<typeof ctx>>, name: string, year: number) => {
+      const err = await fileFor(c, name, year, {}).then(
+        () => null,
+        (e: { code: string; details: { handMadeCandidates: { id: string }[] } }) => e,
+      );
+      expect(err?.code).toBe('FOLDER_NOT_FOUND');
+      return err!.details.handMadeCandidates.map((f) => f.id);
+    };
 
     it('treats the new title of a renamed vendor folder as another spelling of the same vendor', async () => {
       const a = await t.as('admin');
@@ -443,68 +457,62 @@ describe('vendors, years and folders', () => {
       expect(await t.db.select().from(auditEntries).where(eq(auditEntries.action, 'folder.rename'))).toHaveLength(1);
     });
 
-    it('files a vendor invoice into a custom folder with the same title instead of making a second one', async () => {
+    it('offers a hand-made folder with the vendor\'s name instead of taking it over, and links it only when chosen', async () => {
       const a = await t.as('admin');
       const custom = await makeFolder(2026, 'Medline');
       const archivedCustom = await makeFolder(2026, 'Archived Co');
       await t.db.update(folders).set({ archivedAt: new Date() }).where(eq(folders.id, archivedCustom.id));
-      const m = await fileFor(a.ctx, 'MEDLINE ', 2026);
-      expect(m.folder.id).toBe(custom.id);
-      expect(m.folder.vendorId).toBe(m.vendor.id);
-      expect((await fileFor(a.ctx, 'archived co', 2026)).folder.id).toBe(archivedCustom.id);
-      expect(await t.db.select().from(folders)).toHaveLength(2);
-      expect((await fileFor(a.ctx, 'Medline', 2026)).folder.id).toBe(custom.id);
+      expect(await offered(a.ctx, 'MEDLINE ', 2026)).toEqual([custom.id]);
+      expect(await offered(a.ctx, 'archived co', 2026)).toEqual([archivedCustom.id]);
+      expect((await t.db.select().from(folders)).every((f) => f.vendorId === null)).toBe(true);
+      const m = await fileFor(a.ctx, 'Medline', 2026, { useFolderId: custom.id });
+      expect(m.folder).toMatchObject({ id: custom.id, vendorId: m.vendor.id });
+      expect((await fileFor(a.ctx, 'Medline', 2026, {})).folder.id).toBe(custom.id);
       const [entry] = await t.db.select().from(auditEntries).where(and(eq(auditEntries.action, 'folder.adopt'), eq(auditEntries.entityId, custom.id)));
       expect(entry).toMatchObject({ vendorId: m.vendor.id, before: { vendorId: null }, after: { vendorId: m.vendor.id, title: 'Medline' } });
-      // Another year has no such folder, so it gets its own.
+      // Another year has no such folder, so it gets its own when asked to.
       const next = await fileFor(a.ctx, 'Medline', 2027);
       expect(next.folder.id).not.toBe(custom.id);
       expect(await t.db.select().from(folders)).toHaveLength(3);
     });
 
-    it('adopts only one of several same-titled custom folders, and never in a closed year', async () => {
+    it('offers every matching hand-made folder, and none in a closed year', async () => {
       const a = await t.as('admin');
       const first = await makeFolder(2026, 'Dup');
-      await makeFolder(2026, 'dup');
-      expect((await fileFor(a.ctx, 'Dup', 2026)).folder.id).toBe(first.id);
-      expect((await t.db.select().from(folders).where(eq(folders.year, 2026))).filter((f) => f.vendorId !== null)).toHaveLength(1);
+      const second = await makeFolder(2026, 'dup');
+      expect((await offered(a.ctx, 'Dup', 2026)).sort()).toEqual([first.id, second.id].sort());
       await makeFolder(2025, 'Old Co');
       await t.db.update(years).set({ status: 'closed' }).where(eq(years.year, 2025));
-      const v = await t.db.transaction((tx) => resolveVendor(tx, a.ctx, 'Old Co'));
-      await expect(t.db.transaction((tx) => ensureVendorFolder(tx, a.ctx, v.id, 2025))).rejects.toMatchObject({ code: 'YEAR_CLOSED' });
+      await expect(fileFor(a.ctx, 'Old Co', 2025, {})).rejects.toMatchObject({ code: 'YEAR_CLOSED' });
       expect((await t.db.select().from(folders).where(eq(folders.year, 2025)))[0]!.vendorId).toBeNull();
     });
 
-    it('adopts the custom folder even when another vendor\'s folder in that year has the same title', async () => {
+    it('never offers another vendor\'s folder, even with the same title', async () => {
       const a = await t.as('admin');
       const [other] = await t.db.insert(vendors).values({ organizationId: TEST_ORG_ID, name: 'Other', nameKey: 'other' }).returning();
       await makeFolder(2026, 'Zed', other!.id);
       const custom = await makeFolder(2026, 'Zed');
-      expect((await fileFor(a.ctx, 'Zed', 2026)).folder.id).toBe(custom.id);
-      expect(await t.db.select().from(folders)).toHaveLength(2);
+      expect(await offered(a.ctx, 'Zed', 2026)).toEqual([custom.id]);
     });
 
-    it('adopts a hand-made folder by the vendor\'s spelling, not only its exact name', async () => {
+    it('offers a hand-made folder by the vendor\'s spelling, not only its exact name', async () => {
       const a = await t.as('admin');
       // (A) the invoice is typed with a suffix the folder does not have.
       const sunrise = await makeFolder(2026, 'Sunrise');
-      expect((await fileFor(a.ctx, 'Sunrise Inc.', 2026)).folder.id).toBe(sunrise.id);
+      expect(await offered(a.ctx, 'Sunrise Inc.', 2026)).toEqual([sunrise.id]);
       // (B) the hand-made folder has the suffix, the vendor was typed without it.
-      const first = await fileFor(a.ctx, 'Drive', 2026);
+      await fileFor(a.ctx, 'Drive', 2026);
       const drive = await makeFolder(2027, 'Drive, Inc.');
-      const second = await fileFor(a.ctx, 'Drive', 2027);
-      expect(second.vendor.id).toBe(first.vendor.id);
-      expect(second.folder.id).toBe(drive.id);
-      expect(await t.db.select().from(folders).where(eq(folders.year, 2027))).toHaveLength(1);
-      expect(await t.db.select().from(folders).where(eq(folders.year, 2026))).toHaveLength(2);
+      expect(await offered(a.ctx, 'Drive', 2027)).toEqual([drive.id]);
     });
 
-    it('adopts a hand-made folder named like a renamed vendor folder (an alias)', async () => {
+    it('offers a hand-made folder named like a renamed vendor folder (an alias)', async () => {
       const a = await t.as('admin');
       const inv = await fileFor(a.ctx, 'Invacare', 2026);
       await a.inject({ method: 'PATCH', url: `/api/folders/${inv.folder.id}`, payload: { title: 'Invacare Corporation USA' } });
       const custom = await makeFolder(2027, 'Invacare Corporation USA');
-      const next = await fileFor(a.ctx, 'Invacare Corporation USA', 2027);
+      expect(await offered(a.ctx, 'Invacare', 2027)).toEqual([custom.id]);
+      const next = await fileFor(a.ctx, 'Invacare Corporation USA', 2027, { useFolderId: custom.id });
       expect(next.vendor.id).toBe(inv.vendor.id);
       expect(next.folder.id).toBe(custom.id);
       expect(await t.db.select().from(folders).where(eq(folders.year, 2027))).toHaveLength(1);
@@ -519,7 +527,7 @@ describe('vendors, years and folders', () => {
         expect(res.json().error.code).toBe('VALIDATION');
         expect(res.json().error.message).toBe('Medline already has a folder in 2026. Use that folder instead.');
       }
-      // Another year has no Medline folder yet, so a hand-made one is fine (and is adopted later).
+      // Another year has no Medline folder yet, so a hand-made one is fine (and is offered later).
       expect((await a.inject({ method: 'POST', url: '/api/folders', payload: { year: 2027, title: 'Medline, Inc.' } })).statusCode).toBe(200);
       expect(m.folder.title).toBe('Medline');
     });
@@ -544,14 +552,15 @@ describe('vendors, years and folders', () => {
       expect(filed).not.toBeNull();
     });
 
-    it('stays at one folder when the same vendor is filed many times at once into a same-titled custom folder', async () => {
+    it('stays at one folder when the same vendor chooses a same-titled custom folder many times at once', async () => {
       const a = await t.as('admin');
-      await makeFolder(2026, 'Acme');
+      const acme = await makeFolder(2026, 'Acme');
       const ids = await Promise.all(
-        ['Acme', 'ACME', 'acme, inc.', 'Acme'].map(async (n) => (await fileFor(a.ctx, n, 2026)).folder.id),
+        ['Acme', 'ACME', 'acme, inc.', 'Acme'].map(async (n) => (await fileFor(a.ctx, n, 2026, { useFolderId: acme.id })).folder.id),
       );
-      expect(new Set(ids).size).toBe(1);
+      expect(new Set(ids)).toEqual(new Set([acme.id]));
       expect(await t.db.select().from(folders)).toHaveLength(1);
+      expect(await t.db.select().from(auditEntries).where(eq(auditEntries.action, 'folder.adopt'))).toHaveLength(1);
     });
   });
 
@@ -617,7 +626,7 @@ describe('vendors, years and folders', () => {
     const list = await a.inject({ method: 'GET', url: '/api/years/2026/folders' });
     expect(list.json().map((f: { title: string }) => f.title)).toEqual(['Ours']);
 
-    const mine = await t.db.transaction((tx) => resolveVendor(tx, a.ctx, 'PERMOBIL'));
+    const mine = await t.db.transaction((tx) => resolveVendor(tx, a.ctx, 'PERMOBIL', NEW_VENDOR));
     expect(mine.id).not.toBe(bv!.id);
     expect(mine.organizationId).toBe(TEST_ORG_ID);
     const theirs = await t.db.select().from(vendors).where(eq(vendors.id, bv!.id));
@@ -631,7 +640,7 @@ describe('vendors, years and folders', () => {
     await alias(TEST_ORG_ID, bv!.id, 'corrupt'); // our alias row pointing at their vendor
     await alias(OTHER, mine.id, 'zzz'); // their alias row pointing at our vendor
     for (const name of ['PMI', 'Corrupt', 'ZZZ']) {
-      const v = await t.db.transaction((tx) => resolveVendor(tx, a.ctx, name));
+      const v = await t.db.transaction((tx) => resolveVendor(tx, a.ctx, name, NEW_VENDOR));
       expect(v.organizationId).toBe(TEST_ORG_ID);
       expect(v.id).not.toBe(bv!.id);
       if (name === 'ZZZ') expect(v.id).not.toBe(mine.id);
@@ -642,5 +651,103 @@ describe('vendors, years and folders', () => {
     const del = await a.inject({ method: 'DELETE', url: `/api/folders/${bf!.id}` });
     expect(del.statusCode).toBe(404);
     expect((await t.db.select().from(folders).where(eq(folders.id, bf!.id)))[0]!.title).toBe('Theirs');
+  });
+});
+
+describe('folder names and archived folders', () => {
+  const archive = (id: string) => t.db.update(folders).set({ archivedAt: new Date() }).where(eq(folders.id, id));
+
+  it('offers to bring back an archived folder when a new folder takes its name', async () => {
+    const a = await t.as('filer');
+    const old = await makeFolder(2027, 'Medline');
+    await archive(old.id);
+    const asked = await a.inject({ method: 'POST', url: '/api/folders', payload: { year: 2027, title: ' MEDLINE ' } });
+    expect(asked.statusCode).toBe(409);
+    expect(asked.json().error).toMatchObject({
+      code: 'FOLDER_ARCHIVED',
+      message: 'That folder is archived. Bring it back?',
+      details: { folderId: old.id, title: 'Medline', year: 2027 },
+    });
+    expect(await t.db.select().from(folders)).toHaveLength(1);
+    const back = await a.inject({ method: 'POST', url: '/api/folders', payload: { year: 2027, title: 'MEDLINE', confirmUnarchive: true } });
+    expect(back.statusCode).toBe(200);
+    expect(back.json().folder).toMatchObject({ id: old.id, title: 'Medline', archived: false });
+    expect(await t.db.select().from(folders)).toHaveLength(1);
+    expect((await t.db.select().from(auditEntries)).map((e) => e.action).filter((a) => a.startsWith('folder.'))).toEqual(['folder.restore']);
+    // A name that is free is made as before; the flag answers nothing there.
+    const fresh = await a.inject({ method: 'POST', url: '/api/folders', payload: { year: 2027, title: 'Leases', confirmUnarchive: true } });
+    expect(fresh.json().folder).toMatchObject({ title: 'Leases', archived: false });
+  });
+
+  it('offers to bring back a vendor\'s archived folder when a new folder is named like the vendor', async () => {
+    const a = await t.as('filer');
+    const [v] = await t.db.insert(vendors).values({ organizationId: TEST_ORG_ID, name: 'Medline', nameKey: 'medline' }).returning();
+    const mine = await makeFolder(2027, 'Medline Supplies', v!.id);
+    await archive(mine.id);
+    const asked = await a.inject({ method: 'POST', url: '/api/folders', payload: { year: 2027, title: 'Medline, Inc.' } });
+    expect(asked.json().error).toMatchObject({ code: 'FOLDER_ARCHIVED', details: { folderId: mine.id, title: 'Medline Supplies' } });
+    const back = await a.inject({ method: 'POST', url: '/api/folders', payload: { year: 2027, title: 'Medline, Inc.', confirmUnarchive: true } });
+    expect(back.json().folder).toMatchObject({ id: mine.id, archived: false });
+    expect(await t.db.select().from(folders)).toHaveLength(1);
+  });
+
+  it('refuses to rename a folder onto an archived folder\'s name, saying so', async () => {
+    const a = await t.as('filer');
+    const old = await makeFolder(2027, 'Medline');
+    await archive(old.id);
+    const f = await makeFolder(2027, 'Notes');
+    const res = await a.inject({ method: 'PATCH', url: `/api/folders/${f.id}`, payload: { title: 'medline' } });
+    expect(res.statusCode).toBe(400);
+    expect(res.json().error).toMatchObject({
+      code: 'VALIDATION',
+      message: 'An archived folder in 2027 is already called "Medline". Bring it back from Show archived folders, or choose another name.',
+    });
+    expect((await t.db.select().from(folders).where(eq(folders.id, f.id)))[0]!.title).toBe('Notes');
+  });
+
+  it('refuses to rename a hand-made folder to a vendor that already has a folder', async () => {
+    const a = await t.as('filer');
+    const [v] = await t.db.insert(vendors).values({ organizationId: TEST_ORG_ID, name: 'Medline', nameKey: 'medline' }).returning();
+    await makeFolder(2027, 'Medline', v!.id);
+    const f = await makeFolder(2027, 'Notes');
+    for (const title of ['Medline, Inc.', 'MEDLINE Inc']) {
+      const res = await a.inject({ method: 'PATCH', url: `/api/folders/${f.id}`, payload: { title } });
+      expect(res.statusCode).toBe(400);
+      expect(res.json().error.message).toBe('Medline already has a folder in 2027. Use that folder instead.');
+    }
+    // The vendor's folder being archived does not free its name: the refusal points to bringing it back.
+    const [inv] = await t.db.insert(vendors).values({ organizationId: TEST_ORG_ID, name: 'Invacare', nameKey: 'invacare' }).returning();
+    const archived = await makeFolder(2027, 'Invacare Supplies', inv!.id);
+    await archive(archived.id);
+    const res = await a.inject({ method: 'PATCH', url: `/api/folders/${f.id}`, payload: { title: 'Invacare, Inc.' } });
+    expect(res.statusCode).toBe(400);
+    expect(res.json().error.message).toBe(
+      'Invacare already has a folder in 2027, "Invacare Supplies", and it is archived. Bring it back from Show archived folders, or choose another name.',
+    );
+    // Another year has no Medline folder, so the same rename is allowed there, and links nothing.
+    const g = await makeFolder(2028, 'Notes');
+    expect((await a.inject({ method: 'PATCH', url: `/api/folders/${g.id}`, payload: { title: 'Medline, Inc.' } })).statusCode).toBe(200);
+    expect((await t.db.select().from(folders).where(eq(folders.id, g.id)))[0]!.vendorId).toBeNull();
+  });
+});
+
+describe('the vendor list', () => {
+  it('lists this organization\'s vendors A to Z for admins and filers only', async () => {
+    const OTHER = '00000000-0000-4000-8000-000000000002';
+    await t.db.insert(organizations).values({ id: OTHER, name: 'Other Org' });
+    await t.db.insert(vendors).values([
+      { organizationId: TEST_ORG_ID, name: 'medline', nameKey: 'medline' },
+      { organizationId: TEST_ORG_ID, name: 'Acme', nameKey: 'acme' },
+      { organizationId: TEST_ORG_ID, name: 'Invacare', nameKey: 'invacare' },
+      { organizationId: OTHER, name: 'Theirs', nameKey: 'theirs' },
+    ]);
+    for (const role of ['admin', 'filer'] as const) {
+      const res = await (await t.as(role)).inject({ method: 'GET', url: '/api/vendors' });
+      expect(res.statusCode).toBe(200);
+      expect(res.json().vendors.map((v: { name: string }) => v.name)).toEqual(['Acme', 'Invacare', 'medline']);
+      expect(Object.keys(res.json().vendors[0]).sort()).toEqual(['id', 'name']);
+    }
+    expect((await (await t.as('viewer')).inject({ method: 'GET', url: '/api/vendors' })).statusCode).toBe(403);
+    expect((await t.app.inject({ method: 'GET', url: '/api/vendors' })).statusCode).toBe(401);
   });
 });

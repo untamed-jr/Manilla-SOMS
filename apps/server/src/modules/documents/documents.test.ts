@@ -40,9 +40,11 @@ function multipart(parts: { name: string; value: string | Buffer; filename?: str
   return { payload: Buffer.concat(chunks), headers: { 'content-type': `multipart/form-data; boundary=${boundary}` } };
 }
 
+// Most tests answer the vendor question up front; the questions themselves are tested in their own describe block.
 const inv = (o: Record<string, unknown> = {}) => ({
   kind: 'invoice',
   vendorName: 'Permobil',
+  confirmNewVendor: true,
   invoiceNumber: 'INV-100',
   invoiceDate: '2026-10-01',
   totalCents: 5000,
@@ -53,12 +55,16 @@ const inv = (o: Record<string, unknown> = {}) => ({
 const cm = (o: Record<string, unknown> = {}) => ({
   kind: 'credit_memo',
   vendorName: 'Permobil',
+  confirmNewVendor: true,
   creditMemoNumber: 'CM-100',
   creditMemoDate: '2026-10-01',
   totalCents: -25000,
   destination: 'open_bills',
   ...o,
 });
+
+/** Filing directly, with the folder and the dollar-amount questions answered. */
+const DIRECT = { destination: 'direct', confirmCreateFolder: true, confirmFileWithAmount: true, noPaymentReason: { code: 'card_refund' } };
 
 function upload(meta: unknown, file: Buffer = PDF, who: Pick<Who, 'inject'> = filer, filename = 'bill.pdf') {
   const { payload, headers } = multipart([
@@ -134,7 +140,7 @@ describe('uploading documents', () => {
   });
 
   it('files directly into the folder for the invoice year, marked no payment', async () => {
-    const res = await upload(inv({ destination: 'direct', invoiceDate: '2026-12-30', totalCents: 0 }));
+    const res = await upload(inv({ ...DIRECT, invoiceDate: '2026-12-30', totalCents: 0 }));
     expect(res.statusCode).toBe(200);
     const d = res.json().document;
     expect(d).toMatchObject({ noPayment: true, location: 'folder', totalCents: 0 });
@@ -143,13 +149,13 @@ describe('uploading documents', () => {
   });
 
   it('files a direct invoice dated 2027-01-01 into 2027', async () => {
-    const d = (await upload(inv({ destination: 'direct', invoiceDate: '2027-01-01' }))).json().document;
+    const d = (await upload(inv({ ...DIRECT, invoiceDate: '2027-01-01' }))).json().document;
     const [folder] = await t.db.select().from(folders).where(eq(folders.id, d.folderId));
     expect(folder!.year).toBe(2027);
   });
 
   it('stores a receipt as unattached, dated by its payment date', async () => {
-    const res = await upload({ kind: 'receipt', vendorName: 'Permobil', paymentDate: '2027-01-14', totalCents: 5000 });
+    const res = await upload({ kind: 'receipt', vendorName: 'Permobil', confirmNewVendor: true, paymentDate: '2027-01-14', totalCents: 5000 });
     expect(res.statusCode).toBe(200);
     expect(res.json().document).toMatchObject({
       type: 'receipt',
@@ -191,7 +197,7 @@ describe('uploading documents', () => {
 
   it('refuses a closed year for direct filing and misc, and creates nothing', async () => {
     await makeFolder(2025, 'Permobil', 'closed');
-    const res = await upload(inv({ destination: 'direct', invoiceDate: '2025-06-01' }));
+    const res = await upload(inv({ ...DIRECT, invoiceDate: '2025-06-01' }));
     expect(res.statusCode).toBe(409);
     expect(res.json().error.code).toBe('YEAR_CLOSED');
     const f = await makeFolder(2024, 'Contracts', 'closed');
@@ -202,9 +208,9 @@ describe('uploading documents', () => {
 
   it('refuses a direct filing into a closed year even when the vendor folder already exists', async () => {
     const f = await makeFolder(2025, 'Permobil');
-    await upload(inv({ destination: 'direct', invoiceDate: '2025-06-01', invoiceNumber: 'A1' }));
+    expect((await upload(inv({ ...DIRECT, invoiceDate: '2025-06-01', invoiceNumber: 'A1', useFolderId: f.id }))).statusCode).toBe(200);
     await t.db.update(years).set({ status: 'closed' }).where(eq(years.year, 2025));
-    const res = await upload(inv({ destination: 'direct', invoiceDate: '2025-07-01', invoiceNumber: 'A2' }));
+    const res = await upload(inv({ ...DIRECT, invoiceDate: '2025-07-01', invoiceNumber: 'A2' }));
     expect(res.json().error.code).toBe('YEAR_CLOSED');
     expect(f.id).toBeTruthy();
     expect(await allDocs()).toHaveLength(1);
@@ -273,7 +279,7 @@ describe('uploading documents', () => {
 
   it('accepts a valid 5 MB upload and serves it back', async () => {
     const big = Buffer.concat([PDF, Buffer.alloc(5 * 1024 * 1024)]);
-    const res = await upload(inv({ destination: 'direct' }), big);
+    const res = await upload(inv({ ...DIRECT }), big);
     expect(res.statusCode).toBe(200);
     const got = await filer.inject({ method: 'GET', url: `/api/documents/${res.json().document.id}/file` });
     expect(got.rawPayload.equals(big)).toBe(true);
@@ -317,18 +323,18 @@ describe('credit memos, totals and "What is it?" labels', () => {
   });
 
   it('refuses a receipt without an amount', async () => {
-    const res = await upload({ kind: 'receipt', vendorName: 'Permobil', paymentDate: '2027-01-14' });
+    const res = await upload({ kind: 'receipt', vendorName: 'Permobil', confirmNewVendor: true, paymentDate: '2027-01-14' });
     expect(res.statusCode).toBe(400);
     expect(res.json().error.code).toBe('VALIDATION');
     expect(res.json().error.details).toEqual(expect.arrayContaining([expect.objectContaining({ message: 'Enter the amount paid.' })]));
     expect(await allDocs()).toHaveLength(0);
     // $0.00 is an amount.
-    expect((await upload({ kind: 'receipt', vendorName: 'Permobil', paymentDate: '2027-01-14', totalCents: 0 })).statusCode).toBe(200);
+    expect((await upload({ kind: 'receipt', vendorName: 'Permobil', confirmNewVendor: true, paymentDate: '2027-01-14', totalCents: 0 })).statusCode).toBe(200);
   });
 
   it('refuses a negative invoice total and a negative receipt amount', async () => {
     expect((await upload(inv({ totalCents: -1 }))).statusCode).toBe(400);
-    expect((await upload({ kind: 'receipt', vendorName: 'Permobil', paymentDate: '2027-01-14', totalCents: -5000 })).statusCode).toBe(400);
+    expect((await upload({ kind: 'receipt', vendorName: 'Permobil', confirmNewVendor: true, paymentDate: '2027-01-14', totalCents: -5000 })).statusCode).toBe(400);
     expect(await allDocs()).toHaveLength(0);
   });
 
@@ -353,20 +359,20 @@ describe('credit memos, totals and "What is it?" labels', () => {
   });
 
   it('files a credit memo directly into the folder of its date\'s year, marked no payment', async () => {
-    const res = await upload(cm({ destination: 'direct', creditMemoDate: '2026-12-31' }));
+    const res = await upload(cm({ ...DIRECT, creditMemoDate: '2026-12-31' }));
     expect(res.statusCode).toBe(200);
     const d = res.json().document;
-    expect(d).toMatchObject({ type: 'credit_memo', noPayment: true, location: 'folder', totalCents: -25000, noPaymentReason: null });
+    expect(d).toMatchObject({ type: 'credit_memo', noPayment: true, location: 'folder', totalCents: -25000, noPaymentReason: { code: 'card_refund' } });
     const [folder] = await t.db.select().from(folders).where(eq(folders.id, d.folderId));
     expect(folder).toMatchObject({ year: 2026, title: 'Permobil' });
-    const next = (await upload(cm({ destination: 'direct', creditMemoDate: '2027-01-01', creditMemoNumber: 'CM-2' }))).json().document;
+    const next = (await upload(cm({ ...DIRECT, creditMemoDate: '2027-01-01', creditMemoNumber: 'CM-2' }))).json().document;
     const [folder2] = await t.db.select().from(folders).where(eq(folders.id, next.folderId));
     expect(folder2!.year).toBe(2027);
   });
 
   it('refuses a credit memo filed directly into a closed year', async () => {
     await makeFolder(2025, 'Permobil', 'closed');
-    const res = await upload(cm({ destination: 'direct', creditMemoDate: '2025-06-01' }));
+    const res = await upload(cm({ ...DIRECT, creditMemoDate: '2025-06-01' }));
     expect(res.json().error.code).toBe('YEAR_CLOSED');
     expect(await allDocs()).toHaveLength(0);
   });
@@ -414,7 +420,7 @@ describe('credit memos, totals and "What is it?" labels', () => {
   it('gives an invoice, a receipt and a credit memo no label', async () => {
     const i = (await upload(inv())).json().document;
     expect(i.label).toBeNull();
-    const r = (await upload({ kind: 'receipt', vendorName: 'Permobil', paymentDate: '2027-01-14', totalCents: 5000 })).json().document;
+    const r = (await upload({ kind: 'receipt', vendorName: 'Permobil', confirmNewVendor: true, paymentDate: '2027-01-14', totalCents: 5000 })).json().document;
     expect(r.label).toBeNull();
   });
 
@@ -431,7 +437,7 @@ describe('credit memos, totals and "What is it?" labels', () => {
   });
 
   it('returns the no-payment reason in the document', async () => {
-    const created = (await upload(cm({ destination: 'direct' }))).json().document;
+    const created = (await upload(cm({ ...DIRECT }))).json().document;
     const withReason = async (code: 'card_refund' | 'other', text: string | null) => {
       await t.db.update(documents).set({ noPaymentReasonCode: code, noPaymentReason: text }).where(eq(documents.id, created.id));
     };
@@ -441,6 +447,100 @@ describe('credit memos, totals and "What is it?" labels', () => {
     await withReason('other', 'Vendor error');
     const again = await filer.inject({ method: 'GET', url: `/api/folders/${created.folderId}/items` });
     expect(again.json().items[0].document.noPaymentReason).toEqual({ code: 'other', text: 'Vendor error' });
+  });
+});
+
+describe('asking before a vendor or folder is made, when a document is added', () => {
+  const addVendor = async (name: string) =>
+    (await t.db.insert(vendors).values({ organizationId: TEST_ORG_ID, name, nameKey: name.toLowerCase() }).returning())[0]!;
+
+  it('asks before creating a vendor, suggesting close spellings', async () => {
+    await addVendor('Permobil');
+    await addVendor('Invacare');
+    const res = await upload(inv({ vendorName: 'Permoibl', confirmNewVendor: undefined }));
+    expect(res.statusCode).toBe(409);
+    expect(res.json().error).toMatchObject({
+      code: 'VENDOR_NOT_FOUND',
+      message: 'I don\'t know a vendor called "Permoibl".',
+      details: { typed: 'Permoibl', suggestions: [{ name: 'Permobil' }] },
+    });
+    expect(await t.db.select().from(vendors)).toHaveLength(2);
+    expect(await allDocs()).toHaveLength(0);
+    // The screen answers with the suggestion's name; the typed spelling is not remembered.
+    const ok = await upload(inv({ vendorName: 'Permobil', confirmNewVendor: undefined }));
+    expect(ok.json().document.vendorName).toBe('Permobil');
+    expect(await t.db.select().from(vendors)).toHaveLength(2);
+  });
+
+  it('asks about a receipt\'s unknown vendor too, and creates the vendor on confirmNewVendor (vendor.create)', async () => {
+    const receipt = { kind: 'receipt', vendorName: 'Zebra Medical', paymentDate: '2027-01-14', totalCents: 100 };
+    expect((await upload(receipt)).json().error.code).toBe('VENDOR_NOT_FOUND');
+    expect(await t.db.select().from(vendors)).toHaveLength(0);
+    const ok = await upload({ ...receipt, confirmNewVendor: true });
+    expect(ok.statusCode).toBe(200);
+    const [v] = await t.db.select().from(vendors);
+    expect(v).toMatchObject({ name: 'Zebra Medical' });
+    const [entry] = await t.db.select().from(auditEntries).where(eq(auditEntries.action, 'vendor.create'));
+    expect(entry).toMatchObject({ entityId: v!.id, vendorId: v!.id, userId: filer.ctx.user.id });
+  });
+
+  it('never asks for a known spelling: "PERMOBIL ", "Permobil, Inc." or an alias', async () => {
+    const p = await addVendor('Permobil');
+    const { vendorAliases } = await import('../../db/schema.ts');
+    await t.db.insert(vendorAliases).values({ organizationId: TEST_ORG_ID, vendorId: p.id, aliasKey: 'pmi' });
+    let n = 0;
+    for (const vendorName of ['Permobil', 'PERMOBIL ', 'permobil', 'Permobil, Inc.', 'PMI']) {
+      const res = await upload(inv({ vendorName, invoiceNumber: `N-${++n}`, confirmNewVendor: undefined }));
+      expect(res.statusCode, vendorName).toBe(200);
+      expect(res.json().document.vendorId).toBe(p.id);
+    }
+    expect(await t.db.select().from(vendors)).toHaveLength(1);
+  });
+
+  it('never suggests a vendor of another organization', async () => {
+    const other = await otherOrg();
+    await t.db.insert(vendors).values({ organizationId: other.orgId, name: 'Permobil', nameKey: 'permobil' });
+    const res = await upload(inv({ confirmNewVendor: undefined }));
+    expect(res.json().error).toMatchObject({ code: 'VENDOR_NOT_FOUND', details: { suggestions: [] } });
+  });
+
+  it('asks before making a vendor folder, offering matching hand-made folders', async () => {
+    await addVendor('Medline');
+    const handMade = await makeFolder(2027, 'Medline');
+    const res = await upload(inv({ ...DIRECT, vendorName: 'Medline', invoiceDate: '2027-02-01', confirmCreateFolder: undefined }));
+    expect(res.statusCode).toBe(409);
+    expect(res.json().error).toMatchObject({
+      code: 'FOLDER_NOT_FOUND',
+      message: 'Medline has no folder in 2027 yet.',
+      details: { year: 2027, vendorName: 'Medline', handMadeCandidates: [{ id: handMade.id, title: 'Medline', archived: false }] },
+    });
+    // The hand-made folder is still unlinked, and no folder was added.
+    expect(await t.db.select().from(folders)).toEqual([handMade]);
+    expect(await allDocs()).toHaveLength(0);
+    const chosen = await upload(inv({ ...DIRECT, vendorName: 'Medline', invoiceDate: '2027-02-01', confirmCreateFolder: undefined, useFolderId: handMade.id }));
+    expect(chosen.json().document.folderId).toBe(handMade.id);
+    expect((await t.db.select().from(folders))[0]!.vendorId).toBe(chosen.json().document.vendorId);
+  });
+
+  it('asks before adding an other document to an archived folder, and brings it back on yes', async () => {
+    const f = await makeFolder(2026);
+    await t.db.update(folders).set({ archivedAt: new Date() }).where(eq(folders.id, f.id));
+    const res = await upload({ kind: 'misc', folderId: f.id, label: 'W-9' });
+    expect(res.statusCode).toBe(409);
+    expect(res.json().error).toMatchObject({
+      code: 'FOLDER_ARCHIVED',
+      message: 'That folder is archived. Bring it back?',
+      details: { folderId: f.id, title: 'Contracts', year: 2026 },
+    });
+    expect(await allDocs()).toHaveLength(0);
+    const ok = await upload({ kind: 'misc', folderId: f.id, label: 'W-9', confirmUnarchive: true });
+    expect(ok.statusCode).toBe(200);
+    expect((await t.db.select().from(folders).where(eq(folders.id, f.id)))[0]!.archivedAt).toBeNull();
+    const [entry] = await t.db.select().from(auditEntries).where(eq(auditEntries.action, 'folder.restore'));
+    expect(entry).toMatchObject({ entityId: f.id, before: { archived: true }, after: { archived: false } });
+    // Answering a question that was not asked changes nothing.
+    expect((await upload({ kind: 'misc', folderId: f.id, label: 'Lease', confirmUnarchive: true })).statusCode).toBe(200);
+    expect(await t.db.select().from(auditEntries).where(eq(auditEntries.action, 'folder.restore'))).toHaveLength(1);
   });
 });
 
@@ -459,7 +559,7 @@ describe('the service checks the rules itself, whatever calls it', () => {
     await refused(cm({ totalCents: 25000 }));
     await refused(cm({ totalCents: 0 }));
     await refused(inv({ totalCents: -1 }));
-    await refused({ kind: 'receipt', vendorName: 'Permobil', paymentDate: '2027-01-14', totalCents: -1 });
+    await refused({ kind: 'receipt', vendorName: 'Permobil', confirmNewVendor: true, paymentDate: '2027-01-14', totalCents: -1 });
   });
 
   it('refuses an invoice or credit memo without a total or without a number', async () => {
@@ -590,13 +690,13 @@ describe('editing documents', () => {
     const m = (await upload({ kind: 'misc', folderId: f.id, label: 'W-9' })).json().document;
     const res = await filer.inject({ method: 'PATCH', url: `/api/documents/${m.id}`, payload: { invoiceNumber: 'X' } });
     expect(res.json().error.code).toBe('VALIDATION');
-    const r = (await upload({ kind: 'receipt', vendorName: 'Permobil', paymentDate: '2026-10-05', totalCents: 1000 })).json().document;
+    const r = (await upload({ kind: 'receipt', vendorName: 'Permobil', confirmNewVendor: true, paymentDate: '2026-10-05', totalCents: 1000 })).json().document;
     const res2 = await filer.inject({ method: 'PATCH', url: `/api/documents/${r.id}`, payload: { invoiceNumber: 'X' } });
     expect(res2.json().error.code).toBe('VALIDATION');
   });
 
   it('refuses edits once the document sits in a closed year', async () => {
-    const d = (await upload(inv({ destination: 'direct', invoiceDate: '2026-06-01' }))).json().document;
+    const d = (await upload(inv({ ...DIRECT, invoiceDate: '2026-06-01' }))).json().document;
     await t.db.update(years).set({ status: 'closed' }).where(eq(years.year, 2026));
     const res = await filer.inject({ method: 'PATCH', url: `/api/documents/${d.id}`, payload: { poNumber: 'late' } });
     expect(res.statusCode).toBe(409);
@@ -614,7 +714,7 @@ describe('editing documents', () => {
   });
 
   it('refuses to change the vendor of a filed document and leaves it unchanged', async () => {
-    const d = (await upload(inv({ destination: 'direct' }))).json().document;
+    const d = (await upload(inv({ ...DIRECT }))).json().document;
     const res = await filer.inject({ method: 'PATCH', url: `/api/documents/${d.id}`, payload: { vendorName: 'Invacare' } });
     expect(res.statusCode).toBe(400);
     expect(res.json().error.code).toBe('VALIDATION');
@@ -624,7 +724,7 @@ describe('editing documents', () => {
   });
 
   it('refuses a date change that would move a filed document to another year, but allows one within the year', async () => {
-    const d = (await upload(inv({ destination: 'direct', invoiceDate: '2026-06-01' }))).json().document;
+    const d = (await upload(inv({ ...DIRECT, invoiceDate: '2026-06-01' }))).json().document;
     const bad = await filer.inject({ method: 'PATCH', url: `/api/documents/${d.id}`, payload: { docDate: '2027-01-02' } });
     expect(bad.statusCode).toBe(400);
     expect(bad.json().error.code).toBe('VALIDATION');
@@ -634,8 +734,13 @@ describe('editing documents', () => {
     expect(ok.json().document.docDate).toBe('2026-12-31');
   });
 
-  it('allows vendor and date edits on an open bill that is not filed yet', async () => {
+  it('allows vendor and date edits on an open bill that is not filed yet, asking about a vendor it does not know', async () => {
     const d = (await upload(inv())).json().document;
+    const unknown = await filer.inject({ method: 'PATCH', url: `/api/documents/${d.id}`, payload: { vendorName: 'Invacare' } });
+    expect(unknown.statusCode).toBe(409);
+    expect(unknown.json().error.code).toBe('VENDOR_NOT_FOUND');
+    expect(await t.db.select().from(vendors)).toHaveLength(1);
+    await t.db.insert(vendors).values({ organizationId: TEST_ORG_ID, name: 'Invacare', nameKey: 'invacare' });
     const res = await filer.inject({
       method: 'PATCH',
       url: `/api/documents/${d.id}`,
@@ -661,7 +766,7 @@ describe('editing documents', () => {
 
 describe('downloading documents', () => {
   it('serves the original bytes back, unchanged, with a safe filename', async () => {
-    const d = (await upload(inv({ destination: 'direct' }), PDF, filer, 'dir/../na me é.pdf')).json().document;
+    const d = (await upload(inv({ ...DIRECT }), PDF, filer, 'dir/../na me é.pdf')).json().document;
     const res = await filer.inject({ method: 'GET', url: `/api/documents/${d.id}/file` });
     expect(res.statusCode).toBe(200);
     expect(res.rawPayload.equals(PDF)).toBe(true);
@@ -677,18 +782,18 @@ describe('downloading documents', () => {
 
   it('downloads fine when the stored name is very long and ends in an emoji, and hides direction tricks', async () => {
     const long = `${'a'.repeat(254)}😀.pdf`;
-    const d = (await upload(inv({ destination: 'direct', invoiceNumber: 'L1' }), PDF, filer, long)).json().document;
+    const d = (await upload(inv({ ...DIRECT, invoiceNumber: 'L1' }), PDF, filer, long)).json().document;
     expect(d.originalName).toBe(`${'a'.repeat(254)}😀`);
     const res = await filer.inject({ method: 'GET', url: `/api/documents/${d.id}/file` });
     expect(res.statusCode).toBe(200);
     expect(res.rawPayload.equals(PDF)).toBe(true);
 
-    const sneaky = (await upload(inv({ destination: 'direct', invoiceNumber: 'L2' }), PDF, filer, 'in\u202evoice\u200b.pdf')).json().document;
+    const sneaky = (await upload(inv({ ...DIRECT, invoiceNumber: 'L2' }), PDF, filer, 'in\u202evoice\u200b.pdf')).json().document;
     expect(sneaky.originalName).toBe('invoice.pdf');
   });
 
   it('keeps quotes and backslashes out of the Content-Disposition filename', async () => {
-    const d = (await upload(inv({ destination: 'direct', invoiceNumber: 'Q1' }))).json().document;
+    const d = (await upload(inv({ ...DIRECT, invoiceNumber: 'Q1' }))).json().document;
     await t.db.update(documents).set({ originalName: 'a"b\\c.pdf' }).where(eq(documents.id, d.id));
     const res = await filer.inject({ method: 'GET', url: `/api/documents/${d.id}/file` });
     expect(res.statusCode).toBe(200);
@@ -697,9 +802,9 @@ describe('downloading documents', () => {
 
   it('lets a viewer fetch a filed document but refuses an open bill, unattached receipt and trashed file', async () => {
     const viewer = await t.as('viewer');
-    const filed = (await upload(inv({ destination: 'direct', invoiceNumber: 'F1' }))).json().document;
+    const filed = (await upload(inv({ ...DIRECT, invoiceNumber: 'F1' }))).json().document;
     const open = (await upload(inv({ invoiceNumber: 'O1' }))).json().document;
-    const receipt = (await upload({ kind: 'receipt', vendorName: 'Permobil', paymentDate: '2026-10-05', totalCents: 1000 })).json().document;
+    const receipt = (await upload({ kind: 'receipt', vendorName: 'Permobil', confirmNewVendor: true, paymentDate: '2026-10-05', totalCents: 1000 })).json().document;
     expect((await viewer.inject({ method: 'GET', url: `/api/documents/${filed.id}/file` })).statusCode).toBe(200);
     expect((await viewer.inject({ method: 'GET', url: `/api/documents/${open.id}/file` })).statusCode).toBe(403);
     expect((await viewer.inject({ method: 'GET', url: `/api/documents/${receipt.id}/file` })).statusCode).toBe(403);

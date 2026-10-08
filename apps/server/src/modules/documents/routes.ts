@@ -1,12 +1,13 @@
 import type { FastifyInstance } from 'fastify';
 import multipart from '@fastify/multipart';
 import { z } from 'zod';
-import { patchDocumentInput, uploadMeta } from '@manila/shared';
+import { fileDirectlyInput, patchDocumentInput, uploadMeta } from '@manila/shared';
 import type { Db } from '../../db/client.ts';
 import { AppError } from '../../lib/errors.ts';
 import { MAX_UPLOAD_BYTES, openFile, putFile } from '../files/store.ts';
 import { storeOriginal } from '../files/store-original.ts';
 import { moveToTrash } from '../trash/service.ts';
+import { fileDirectly } from './file-directly.ts';
 import { createDocument, getDocumentFile, updateDocument } from './service.ts';
 
 const idParams = z.object({ id: z.uuid() });
@@ -64,6 +65,14 @@ export async function registerDocuments(app: FastifyInstance, db: Db, dataDir: s
     const { id } = idParams.parse(req.params);
     const input = patchDocumentInput.parse(req.body);
     return { document: await db.transaction((tx) => updateDocument(tx, ctx, id, input)) };
+  });
+
+  // One-click File directly from Open Bills. The body carries only the answers to the questions, so it may be empty.
+  app.post('/api/documents/:id/file-directly', async (req) => {
+    const ctx = app.requireRole(req, 'admin', 'filer');
+    const { id } = idParams.parse(req.params);
+    const input = fileDirectlyInput.parse(req.body ?? {});
+    return { document: await db.transaction((tx) => fileDirectly(tx, ctx, id, input)) };
   });
 
   app.get('/api/documents/:id/file', async (req, reply) => {

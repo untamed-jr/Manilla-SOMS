@@ -40,8 +40,8 @@ function upload(meta: unknown, who: Pick<Who, 'inject'> = filer) {
   });
 }
 const invoice = (vendorName: string, invoiceNumber: string, destination = 'open_bills') =>
-  upload({ kind: 'invoice', vendorName, invoiceNumber, invoiceDate: '2026-12-18', totalCents: 1000, destination });
-const receipt = (vendorName: string) => upload({ kind: 'receipt', vendorName, paymentDate: '2027-01-14', totalCents: 2000 });
+  upload({ kind: 'invoice', vendorName, confirmNewVendor: true, invoiceNumber, invoiceDate: '2026-12-18', totalCents: 1000, destination });
+const receipt = (vendorName: string) => upload({ kind: 'receipt', vendorName, confirmNewVendor: true, paymentDate: '2027-01-14', totalCents: 2000 });
 
 const audit = (who: Pick<Who, 'inject'>, query = '') => who.inject({ method: 'GET', url: `/api/audit${query}` });
 const entriesOf = async (query = '') => {
@@ -56,7 +56,7 @@ async function seed() {
   const b = (await invoice('Permobil', 'P-2')).json().document;
   const o = (await invoice('Other Co', 'O-1')).json().document;
   const r = (await receipt('Permobil')).json().document;
-  const bundle = await filer.inject({ method: 'POST', url: '/api/bundles', payload: { invoiceIds: [a.id, b.id], receiptIds: [r.id] } });
+  const bundle = await filer.inject({ method: 'POST', url: '/api/bundles', payload: { invoiceIds: [a.id, b.id], receiptIds: [r.id], confirmCreateFolder: true } });
   expect(bundle.statusCode).toBe(200);
   const bundleId = bundle.json().bundle.id as string;
   const o2 = (await invoice('Other Co', 'O-2')).json().document;
@@ -131,10 +131,10 @@ describe('GET /api/audit', () => {
     const theirs = await entriesOf(`?vendorId=${otherId}`);
     expect(theirs.every((e) => e.vendorId === otherId)).toBe(true);
     expect(new Set(mine.map((e) => e.action))).toEqual(
-      new Set(['document.create', 'folder.create', 'bundle.create', 'trash.move', 'trash.restore', 'trash.delete']),
+      new Set(['vendor.create', 'document.create', 'folder.create', 'bundle.create', 'trash.move', 'trash.restore', 'trash.delete']),
     );
     expect(mine.filter((e) => e.action === 'document.create')).toHaveLength(4); // three invoices and a receipt
-    expect(theirs.map((e) => e.action).sort()).toEqual(['document.create', 'document.create', 'trash.move']);
+    expect(theirs.map((e) => e.action).sort()).toEqual(['document.create', 'document.create', 'trash.move', 'vendor.create']);
     // Entries with no vendor are left out of a vendor filter and show no vendor.
     const everything = await entriesOf();
     expect(everything.length).toBeGreaterThan(mine.length + theirs.length);

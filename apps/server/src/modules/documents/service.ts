@@ -14,7 +14,8 @@ import type { Ctx } from '../../lib/context.ts';
 import { AppError } from '../../lib/errors.ts';
 import { recordAudit } from '../audit/service.ts';
 import type { putFile } from '../files/store.ts';
-import { ensureVendorFolder, ensureYear, requireYearOpen, resolveVendor } from '../folders/service.ts';
+import { bringBackIfArchived, lockFolderRow, requireYearOpen, resolveVendor, resolveVendorFolder } from '../folders/service.ts';
+import { reasonColumns, reasonInWords, requireNoPaymentAnswers } from './no-payment.ts';
 
 /** What the file store hands back after saving an original. */
 export type StoredFile = Awaited<ReturnType<typeof putFile>>;
@@ -191,13 +192,19 @@ export async function createDocument(
   };
 
   let row: DocRow;
+  // Filing directly says so in the audit trail, with the reason, in the same words as the one-click File directly.
+  let filedDirectly: string | null = null;
   if (meta.kind === 'invoice' || meta.kind === 'credit_memo') {
     const type = meta.kind;
     const number = meta.kind === 'invoice' ? meta.invoiceNumber : meta.creditMemoNumber;
     const date = meta.kind === 'invoice' ? meta.invoiceDate : meta.creditMemoDate;
     if (number.trim() === '') throw new AppError('VALIDATION', `${type === 'credit_memo' ? 'A credit memo' : 'An invoice'} needs a number.`);
     checkTotalSign(type, meta.totalCents);
-    const vendor = await resolveVendor(tx, ctx, meta.vendorName);
+    // The year is read from the text; a calendar date never becomes a Date. A closed year is refused before any question.
+    const year = Number(date.slice(0, 4));
+    if (meta.destination === 'direct') await requireYearOpen(tx, ctx, year);
+    // The questions come in a fixed order (Plan 1b): vendor, duplicate, filing away a dollar amount, folder.
+    const vendor = await resolveVendor(tx, ctx, meta.vendorName, meta);
     const key = normalizeInvoiceNumber(number);
     await lockInvoiceKey(tx, ctx, vendor.id, type, key);
     if (!meta.confirmDuplicate) await checkDuplicate(tx, ctx, vendor.id, type, key);
@@ -214,20 +221,18 @@ export async function createDocument(
     if (meta.destination === 'open_bills') {
       [row] = await tx.insert(documents).values({ ...bill, location: 'open_bills' }).returning();
     } else {
-      // The year is read from the text; a calendar date never becomes a Date.
-      const year = Number(date.slice(0, 4));
-      await ensureYear(tx, ctx, year);
-      await requireYearOpen(tx, ctx, year); // ensureVendorFolder only checks when it has to make the folder
-      const folder = await ensureVendorFolder(tx, ctx, vendor.id, year);
+      const reason = requireNoPaymentAnswers(type, meta.totalCents, meta);
+      filedDirectly = ` directly, no payment${reasonInWords(reason)}`;
+      const folder = await resolveVendorFolder(tx, ctx, vendor.id, year, meta);
       [row] = await tx
         .insert(documents)
-        .values({ ...bill, location: 'folder', folderId: folder.id, noPayment: true })
+        .values({ ...bill, location: 'folder', folderId: folder.id, noPayment: true, ...reasonColumns(reason) })
         .returning();
     }
   } else if (meta.kind === 'receipt') {
     // The amount is required (Zod says so too); checkTotalSign also refuses a missing one.
     checkTotalSign('receipt', meta.totalCents);
-    const vendor = await resolveVendor(tx, ctx, meta.vendorName);
+    const vendor = await resolveVendor(tx, ctx, meta.vendorName, meta);
     [row] = await tx
       .insert(documents)
       .values({
@@ -240,12 +245,10 @@ export async function createDocument(
       })
       .returning();
   } else {
-    const [folder] = await tx
-      .select()
-      .from(folders)
-      .where(and(eq(folders.id, meta.folderId), eq(folders.organizationId, ctx.orgId)));
-    if (!folder) throw new AppError('NOT_FOUND', 'That folder does not exist.');
-    await requireYearOpen(tx, ctx, folder.year);
+    const found = await lockFolderRow(tx, ctx, meta.folderId);
+    if (!found) throw new AppError('NOT_FOUND', 'That folder does not exist.');
+    await requireYearOpen(tx, ctx, found.year);
+    const folder = await bringBackIfArchived(tx, ctx, found, meta.confirmUnarchive);
     [row] = await tx
       .insert(documents)
       .values({ ...base, type: 'misc', label: checkLabel(meta.label), location: 'folder', folderId: folder.id })
@@ -258,7 +261,7 @@ export async function createDocument(
     vendorId: dto.vendorId,
     entityType: 'document',
     entityId: dto.id,
-    summary: `${ctx.user.name} added ${describe(dto)}`,
+    summary: filedDirectly === null ? `${ctx.user.name} added ${describe(dto)}` : `${ctx.user.name} filed ${describe(dto)}${filedDirectly}`,
     after: auditView(dto),
   });
   return dto;
@@ -305,7 +308,8 @@ export async function updateDocument(tx: Tx, ctx: Ctx, id: string, input: PatchD
   const set: Partial<typeof documents.$inferInsert> = {};
   let vendorId = row.vendorId;
   if (input.vendorName !== undefined) {
-    const vendor = await resolveVendor(tx, ctx, input.vendorName);
+    // Task 7 adds the answer to the vendor question here; until then an edit never creates a vendor.
+    const vendor = await resolveVendor(tx, ctx, input.vendorName, {});
     vendorId = vendor.id;
     if (vendor.id !== row.vendorId) set.vendorId = vendor.id;
   }

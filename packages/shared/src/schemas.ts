@@ -52,6 +52,23 @@ export const noPaymentReason = z.discriminatedUnion('code', [
 ]);
 export type NoPaymentReason = z.infer<typeof noPaymentReason>;
 
+/**
+ * The answers to the folder questions (spec 5.7), sent only after the person chose: make the vendor's folder, use this
+ * folder, or bring an archived folder back. Each answers its own question only; the server checks everything again.
+ */
+export const folderChoice = z.strictObject({
+  confirmCreateFolder: z.boolean().optional(),
+  useFolderId: z.uuid().optional(),
+  confirmUnarchive: z.boolean().optional(),
+});
+export type FolderChoice = z.infer<typeof folderChoice>;
+
+/** The two answers before filing away an invoice or credit memo with a dollar amount (spec 5.5). Sent together. */
+const fileWithAmountAnswers = {
+  confirmFileWithAmount: z.boolean().optional(),
+  noPaymentReason: noPaymentReason.optional(),
+};
+
 export const uploadMeta = z.discriminatedUnion('kind', [
   z.strictObject({
     kind: z.literal('invoice'),
@@ -61,7 +78,11 @@ export const uploadMeta = z.discriminatedUnion('kind', [
     poNumber: optionalText.optional(),
     totalCents: invoiceTotal,
     destination: z.enum(['open_bills', 'direct']),
+    confirmNewVendor: z.boolean().optional(),
     confirmDuplicate: z.boolean().optional(),
+    // Only used when filing directly.
+    ...fileWithAmountAnswers,
+    ...folderChoice.shape,
   }),
   z.strictObject({
     kind: z.literal('credit_memo'),
@@ -71,18 +92,24 @@ export const uploadMeta = z.discriminatedUnion('kind', [
     poNumber: optionalText.optional(),
     totalCents: negativeCents,
     destination: z.enum(['open_bills', 'direct']),
+    confirmNewVendor: z.boolean().optional(),
     confirmDuplicate: z.boolean().optional(),
+    // Only used when filing directly.
+    ...fileWithAmountAnswers,
+    ...folderChoice.shape,
   }),
   z.strictObject({
     kind: z.literal('receipt'),
     vendorName,
     paymentDate: calendarDate,
     totalCents: receiptAmount,
+    confirmNewVendor: z.boolean().optional(),
   }),
   z.strictObject({
     kind: z.literal('misc'),
     folderId: z.uuid(),
     label: documentLabel,
+    confirmUnarchive: z.boolean().optional(),
   }),
 ]);
 export type UploadMeta = z.infer<typeof uploadMeta>;
@@ -102,6 +129,10 @@ export const patchDocumentInput = z
     message: 'Nothing to change.',
   });
 export type PatchDocumentInput = z.infer<typeof patchDocumentInput>;
+
+/** One-click File directly of a bill or credit memo waiting in Open Bills. Every answer is optional. */
+export const fileDirectlyInput = z.strictObject({ ...fileWithAmountAnswers, ...folderChoice.shape });
+export type FileDirectlyInput = z.infer<typeof fileDirectlyInput>;
 
 export type DocumentDto = {
   id: string;
@@ -136,6 +167,7 @@ export const createBundleInput = z.strictObject({
   receiptIds: documentIds,
   confirmMultipleReceipts: z.boolean().optional(),
   confirmAmountMismatch: z.boolean().optional(),
+  ...folderChoice.shape,
 });
 export type CreateBundleInput = z.infer<typeof createBundleInput>;
 
@@ -145,10 +177,11 @@ export const addReceiptInput = z.strictObject({
   creditMemoIds: documentIds.default([]),
   confirmMultipleReceipts: z.boolean().optional(),
   confirmAmountMismatch: z.boolean().optional(),
+  ...folderChoice.shape,
 });
 export type AddReceiptInput = z.infer<typeof addReceiptInput>;
 
-export const replaceReceiptInput = z.strictObject({ newReceiptId: z.uuid(), confirmAmountMismatch: z.boolean().optional() });
+export const replaceReceiptInput = z.strictObject({ newReceiptId: z.uuid(), confirmAmountMismatch: z.boolean().optional(), ...folderChoice.shape });
 export type ReplaceReceiptInput = z.infer<typeof replaceReceiptInput>;
 
 /** A bundle as it leaves the server, in the order it is shown and printed: receipts, then credit memos, then invoices. */

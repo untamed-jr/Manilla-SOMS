@@ -9,6 +9,7 @@ import {
   type AddReceiptInput,
   type BundleDto,
   type CreateBundleInput,
+  type FolderChoice,
   type ReplaceReceiptInput,
 } from '@manila/shared';
 import type { Db, Tx } from '../../db/client.ts';
@@ -17,12 +18,14 @@ import type { Ctx } from '../../lib/context.ts';
 import { AppError } from '../../lib/errors.ts';
 import { recordAudit } from '../audit/service.ts';
 import { requireFiler } from '../documents/service.ts';
-import { ensureVendorFolder, requireYearOpen } from '../folders/service.ts';
+import { bringBackIfArchived, lockFolderRow, requireYearOpen, resolveVendorFolder } from '../folders/service.ts';
 import { loadBundle } from './dto.ts';
 
 /*
  * Locking. Every change here runs in one transaction and locks rows in the same order: the bundle row first
- * (when there is one), then the documents, sorted by id. Two overlapping requests therefore queue on the first
+ * (when there is one), then the documents, sorted by id, then the folder (the folder question, always asked last): the
+ * vendor-folder lock, the folder-name lock when a folder is made, then folder rows. A bundle staying in its year locks
+ * only its own folder's row. Two overlapping requests therefore queue on the first
  * row they share instead of deadlocking, and the second one re-reads each document after the first commits:
  * an invoice or credit memo the first request bundled is no longer in Open Bills, so the second fails with INVOICE_NOT_OPEN
  * and changes nothing. The in-memory test database runs one query at a time, so the locks are only provable on
@@ -170,10 +173,20 @@ function earliestDate(receipts: DocRow[]): string {
   return (dates as string[]).sort()[0]!;
 }
 
-/** Puts the bundle in the vendor's folder for `year`, made if needed. The year must be open. */
-async function refile(tx: Tx, ctx: Ctx, bundle: BundleRow & { year: number }, year: number): Promise<void> {
-  if (year === bundle.year) return;
-  const folder = await ensureVendorFolder(tx, ctx, bundle.vendorId, year);
+/**
+ * Puts the bundle where its receipts now say. A bundle that stays in its year stays in its folder, but a receipt added
+ * to it lands in that folder, so an archived folder is asked about first (spec 4.3). A bundle whose earliest receipt now
+ * falls in another year moves to the vendor's folder for that year, asking first if it is missing or archived (spec 5.7).
+ * Lock order: called after the bundle and document rows are locked.
+ */
+async function refile(tx: Tx, ctx: Ctx, bundle: BundleRow & { year: number }, year: number, choice: FolderChoice): Promise<void> {
+  if (year === bundle.year) {
+    const current = await lockFolderRow(tx, ctx, bundle.folderId);
+    if (!current) throw new AppError('NOT_FOUND', 'That bundle could not be found.');
+    await bringBackIfArchived(tx, ctx, current, choice.confirmUnarchive);
+    return;
+  }
+  const folder = await resolveVendorFolder(tx, ctx, bundle.vendorId, year, choice);
   await tx
     .update(bundles)
     .set({ folderId: folder.id })
@@ -234,7 +247,7 @@ export async function createBundle(tx: Tx, ctx: Ctx, input: CreateBundleInput): 
   }
   checkAmounts(m, 'ticked', input.confirmAmountMismatch);
 
-  const folder = await ensureVendorFolder(tx, ctx, vendorId, year);
+  const folder = await resolveVendorFolder(tx, ctx, vendorId, year, input);
   const [row] = await tx
     .insert(bundles)
     .values({ organizationId: ctx.orgId, vendorId, folderId: folder.id, createdBy: ctx.user.id })
@@ -282,7 +295,7 @@ export async function addReceipt(tx: Tx, ctx: Ctx, bundleId: string, input: AddR
   }
   checkAmounts(whole, 'bundle', input.confirmAmountMismatch);
 
-  await refile(tx, ctx, bundle, year);
+  await refile(tx, ctx, bundle, year, input);
   await attach(tx, ctx, bundleId, [input.receiptId, ...invoiceIds, ...creditMemoIds]);
   const after = await loadBundle(tx, ctx, bundleId);
   const extras = [
@@ -333,7 +346,7 @@ export async function replaceReceipt(
   await requireYearOpen(tx, ctx, year);
   checkAmounts(whole, 'bundle', input.confirmAmountMismatch);
 
-  await refile(tx, ctx, bundle, year);
+  await refile(tx, ctx, bundle, year, input);
   await tx
     .update(documents)
     .set({ location: 'unattached', bundleId: null, folderId: null })

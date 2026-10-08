@@ -74,11 +74,15 @@ const invoice = (number: string, date = '2026-12-18', o: DocOpts = {}) => doc('i
 const receipt = (date = '2027-01-05', o: DocOpts = {}) => doc('receipt', { date, ...o });
 const creditMemo = (number: string, date = '2026-12-19', o: DocOpts = {}) => doc('credit_memo', { number, date, cents: -1000, ...o });
 
-const post = (payload: Record<string, unknown>, who: Pick<Who, 'inject'> = filer) => who.inject({ method: 'POST', url: '/api/bundles', payload });
+// These requests answer "Create the folder" up front, so the tests below are about the bundle rules. The folder
+// questions are tested in 'asking about the folder' (send `confirmCreateFolder: undefined` to leave it unanswered).
+const FOLDER = { confirmCreateFolder: true };
+const post = (payload: Record<string, unknown>, who: Pick<Who, 'inject'> = filer) =>
+  who.inject({ method: 'POST', url: '/api/bundles', payload: { ...FOLDER, ...payload } });
 const addReceipt = (id: string, payload: Record<string, unknown>, who: Pick<Who, 'inject'> = filer) =>
-  who.inject({ method: 'POST', url: `/api/bundles/${id}/receipts`, payload });
+  who.inject({ method: 'POST', url: `/api/bundles/${id}/receipts`, payload: { ...FOLDER, ...payload } });
 const replace = (id: string, receiptId: string, newReceiptId: string, who: Pick<Who, 'inject'> = filer, extra: Record<string, unknown> = {}) =>
-  who.inject({ method: 'PUT', url: `/api/bundles/${id}/receipts/${receiptId}`, payload: { newReceiptId, ...extra } });
+  who.inject({ method: 'PUT', url: `/api/bundles/${id}/receipts/${receiptId}`, payload: { ...FOLDER, newReceiptId, ...extra } });
 const unfile = (id: string, who: Pick<Who, 'inject'> = filer) => who.inject({ method: 'POST', url: `/api/bundles/${id}/unfile` });
 const getBundle = (id: string, who: Pick<Who, 'inject'> = filer) => who.inject({ method: 'GET', url: `/api/bundles/${id}` });
 const items = (folderId: string, who: Pick<Who, 'inject'> = filer) =>
@@ -1142,5 +1146,98 @@ describe('credit memos in bundles', () => {
     expect(added.statusCode).toBe(404);
     expect((await row(theirs)).location).toBe('open_bills');
     expect(await bundleCount()).toBe(1);
+  });
+});
+
+describe('asking about the folder', () => {
+  const NO_FOLDER = { confirmCreateFolder: undefined };
+  const handMade = async (year: number, title: string, archived = false) => {
+    await setYear(year, 'open');
+    const [f] = await t.db.insert(folders).values({ organizationId: TEST_ORG_ID, year, title, archivedAt: archived ? new Date() : null }).returning();
+    return f!;
+  };
+
+  it('asks before a new bundle lands in a missing folder, and files on Create the folder or on a chosen folder', async () => {
+    const custom = await handMade(2027, 'PERMOBIL');
+    const i = await invoice('1');
+    const r = await receipt('2027-01-05');
+    const asked = await post({ invoiceIds: [i], receiptIds: [r], ...NO_FOLDER });
+    expect(asked.statusCode).toBe(409);
+    expect(asked.json().error).toMatchObject({
+      code: 'FOLDER_NOT_FOUND',
+      message: 'Permobil has no folder in 2027 yet.',
+      details: { vendorName: 'Permobil', year: 2027, handMadeCandidates: [{ id: custom.id, title: 'PERMOBIL', archived: false }] },
+    });
+    expect(await bundleCount()).toBe(0);
+    expect((await row(i)).location).toBe('open_bills');
+    expect(await t.db.select().from(folders)).toHaveLength(1);
+    // "Create the folder" would clash with the hand-made one, so the screen offers it to be chosen.
+    expect((await post({ invoiceIds: [i], receiptIds: [r] })).json().error.code).toBe('VALIDATION');
+    const ok = await post({ invoiceIds: [i], receiptIds: [r], ...NO_FOLDER, useFolderId: custom.id });
+    expect(ok.statusCode).toBe(200);
+    expect(ok.json().bundle.folderId).toBe(custom.id);
+    expect((await vendorFolder('Permobil', 2027))!.id).toBe(custom.id);
+    // The next bundle for Permobil in 2027 goes there without a question.
+    const again = await post({ invoiceIds: [await invoice('2')], receiptIds: [await receipt('2027-02-01')], ...NO_FOLDER });
+    expect(again.json().bundle.folderId).toBe(custom.id);
+  });
+
+  it('asks before a new bundle lands in an archived folder, and brings it back on yes', async () => {
+    await setYear(2027, 'open');
+    const [f] = await t.db.insert(folders).values({ organizationId: TEST_ORG_ID, year: 2027, title: 'Permobil', vendorId: await vendor('Permobil'), archivedAt: new Date() }).returning();
+    const body = { invoiceIds: [await invoice('1')], receiptIds: [await receipt('2027-01-05')] };
+    const asked = await post(body);
+    expect(asked.json().error).toMatchObject({ code: 'FOLDER_ARCHIVED', details: { folderId: f!.id, title: 'Permobil', year: 2027 } });
+    expect(await bundleCount()).toBe(0);
+    const ok = await post({ ...body, confirmUnarchive: true });
+    expect(ok.statusCode).toBe(200);
+    expect(ok.json().bundle.folderId).toBe(f!.id);
+    expect((await vendorFolder('Permobil', 2027))!.archivedAt).toBeNull();
+  });
+
+  it('asks before a moved bundle lands in a missing or archived folder, when a receipt is added or replaced', async () => {
+    const b = await bundle({ paymentDate: '2027-01-05' });
+    const early = await receipt('2026-12-28');
+    const asked = await addReceipt(b.id, { receiptId: early, invoiceIds: [], confirmMultipleReceipts: true, ...NO_FOLDER });
+    expect(asked.json().error).toMatchObject({ code: 'FOLDER_NOT_FOUND', details: { year: 2026 } });
+    expect((await row(early)).location).toBe('unattached');
+    expect((await getBundle(b.id)).json().bundle.year).toBe(2027);
+
+    await setYear(2026, 'open');
+    await t.db.insert(folders).values({ organizationId: TEST_ORG_ID, year: 2026, title: 'Permobil', vendorId: await vendor('Permobil'), archivedAt: new Date() });
+    const archived = await replace(b.id, b.receiptId, early, filer, NO_FOLDER);
+    expect(archived.json().error.code).toBe('FOLDER_ARCHIVED');
+    expect((await row(b.receiptId)).location).toBe('bundle');
+    const moved = await replace(b.id, b.receiptId, early, filer, { ...NO_FOLDER, confirmUnarchive: true });
+    expect(moved.statusCode).toBe(200);
+    expect(moved.json().bundle).toMatchObject({ year: 2026, folderId: (await vendorFolder('Permobil', 2026))!.id });
+    expect((await vendorFolder('Permobil', 2026))!.archivedAt).toBeNull();
+  });
+
+  it('asks before a receipt is added to or replaced in a bundle whose folder is archived, and brings it back on yes', async () => {
+    const b = await bundle({ paymentDate: '2027-01-05' });
+    await t.db.update(folders).set({ archivedAt: new Date() }).where(eq(folders.id, b.folderId));
+    const later = await receipt('2027-01-20');
+    const added = await addReceipt(b.id, { receiptId: later, invoiceIds: [], confirmMultipleReceipts: true });
+    expect(added.json().error).toMatchObject({ code: 'FOLDER_ARCHIVED', details: { folderId: b.folderId, year: 2027 } });
+    expect((await row(later)).location).toBe('unattached');
+    const swapped = await replace(b.id, b.receiptId, later);
+    expect(swapped.json().error.code).toBe('FOLDER_ARCHIVED');
+    expect((await row(b.receiptId)).location).toBe('bundle');
+    const ok = await replace(b.id, b.receiptId, later, filer, { confirmUnarchive: true });
+    expect(ok.statusCode).toBe(200);
+    expect(ok.json().bundle.folderId).toBe(b.folderId);
+    expect((await vendorFolder('Permobil', 2027))!.archivedAt).toBeNull();
+    const restored = await t.db.select().from(auditEntries).where(eq(auditEntries.action, 'folder.restore'));
+    expect(restored.map((e) => e.entityId)).toEqual([b.folderId]);
+  });
+
+  it('asks about the folder last, after the receipts and the amounts', async () => {
+    const i = await invoice('1', '2026-12-18', { cents: 100 });
+    const body = { invoiceIds: [i], receiptIds: [await receipt('2027-01-05', { cents: 50 }), await receipt('2027-01-06', { cents: 10 })], ...NO_FOLDER };
+    expect((await post(body)).json().error.code).toBe('MULTIPLE_RECEIPTS');
+    expect((await post({ ...body, confirmMultipleReceipts: true })).json().error.code).toBe('AMOUNT_MISMATCH');
+    expect((await post({ ...body, confirmMultipleReceipts: true, confirmAmountMismatch: true })).json().error.code).toBe('FOLDER_NOT_FOUND');
+    expect((await post({ ...body, confirmMultipleReceipts: true, confirmAmountMismatch: true, confirmCreateFolder: true })).statusCode).toBe(200);
   });
 });

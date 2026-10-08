@@ -54,3 +54,21 @@ export function noTotalMessage(d: { type: DocumentType; invoiceNumber: string | 
   const what = d.type === 'credit_memo' ? 'Credit memo' : 'Invoice';
   return `${what} ${d.invoiceNumber ?? ''}${from} has no total. ${fix}`;
 }
+
+/** The vendor question (spec 5.7): a typed vendor that is not a known vendor or one of its spellings. */
+export function vendorNotFoundMessage(typed: string): string {
+  return `I don't know a vendor called "${typed}".`;
+}
+
+/** The folder question (spec 5.7): filing would need a vendor folder that does not exist yet. */
+export function folderNotFoundMessage(vendorName: string, year: number): string {
+  return `${vendorName} has no folder in ${year} yet.`;
+}
+
+/** The archived-folder question (spec 4.3). The screen shows the folder's title and year above it. */
+export const FOLDER_ARCHIVED_MESSAGE = 'That folder is archived. Bring it back?';
+
+/** The first of the two questions before filing away a document with a dollar amount (spec 5.5). */
+export function fileWithAmountMessage(type: 'invoice' | 'credit_memo'): string {
+  return `Are you sure you want to file away ${type === 'credit_memo' ? 'a credit memo' : 'an invoice'} with a dollar amount?`;
+}

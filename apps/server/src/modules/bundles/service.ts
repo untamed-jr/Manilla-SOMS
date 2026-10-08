@@ -1,5 +1,16 @@
 import { and, asc, eq, inArray, min, or } from 'drizzle-orm';
-import type { AddReceiptInput, BundleDto, CreateBundleInput, ReplaceReceiptInput } from '@manila/shared';
+import {
+  amountMismatchMessage,
+  bundleAmounts,
+  multipleReceiptsMessage,
+  noTotalMessage,
+  plural,
+  type BundleAmounts,
+  type AddReceiptInput,
+  type BundleDto,
+  type CreateBundleInput,
+  type ReplaceReceiptInput,
+} from '@manila/shared';
 import type { Db, Tx } from '../../db/client.ts';
 import { bundles, documents, folders, vendors } from '../../db/schema.ts';
 import type { Ctx } from '../../lib/context.ts';
@@ -13,7 +24,7 @@ import { loadBundle } from './dto.ts';
  * Locking. Every change here runs in one transaction and locks rows in the same order: the bundle row first
  * (when there is one), then the documents, sorted by id. Two overlapping requests therefore queue on the first
  * row they share instead of deadlocking, and the second one re-reads each document after the first commits:
- * an invoice the first request bundled is no longer in Open Bills, so the second fails with INVOICE_NOT_OPEN
+ * an invoice or credit memo the first request bundled is no longer in Open Bills, so the second fails with INVOICE_NOT_OPEN
  * and changes nothing. The in-memory test database runs one query at a time, so the locks are only provable on
  * real PostgreSQL (see the Plan 1 carry-over about running the concurrency tests there).
  */
@@ -74,23 +85,29 @@ async function nameBundle(tx: Tx, ctx: Ctx, bundleId: string): Promise<string> {
   return b.paidOn ? `the ${b.vendorName} bundle paid on ${b.paidOn}` : `a ${b.vendorName} bundle`;
 }
 
-/** The checks every new member passes: right type, invoice still open, receipt still free. */
-async function checkNewMembers(tx: Tx, ctx: Ctx, invoices: DocRow[], receipts: DocRow[]): Promise<void> {
-  if (invoices.some((d) => d.type !== 'invoice')) {
+/** What a bundle lists, or will list once a change is made. */
+type Members = { receipts: DocRow[]; credits: DocRow[]; invoices: DocRow[] };
+
+/** The checks every new member passes: right type, invoice or credit memo still open, receipt still free. */
+async function checkNewMembers(tx: Tx, ctx: Ctx, m: Members): Promise<void> {
+  if (m.invoices.some((d) => d.type !== 'invoice')) {
     throw new AppError('VALIDATION', 'Only invoices can be chosen as the bills a receipt paid.');
   }
-  if (receipts.some((d) => d.type !== 'receipt')) {
+  if (m.credits.some((d) => d.type !== 'credit_memo')) {
+    throw new AppError('VALIDATION', 'Only credit memos can be chosen as the credits used against the bills.');
+  }
+  if (m.receipts.some((d) => d.type !== 'receipt')) {
     throw new AppError('VALIDATION', 'Only a receipt can be attached as the receipt.');
   }
-  const notOpen = invoices.filter((d) => d.location !== 'open_bills');
+  const notOpen = [...m.invoices, ...m.credits].filter((d) => d.location !== 'open_bills');
   if (notOpen.length > 0) {
     throw new AppError(
       'INVOICE_NOT_OPEN',
-      'One of these invoices is no longer in Open Bills. Someone may have just filed it. Refresh and try again.',
+      'One of these bills is no longer in Open Bills. Someone may have just filed it. Refresh and try again.',
       { invoiceIds: notOpen.map((d) => d.id) },
     );
   }
-  const used = receipts.find((d) => d.location !== 'unattached');
+  const used = m.receipts.find((d) => d.location !== 'unattached');
   if (used) {
     const message = used.bundleId
       ? `This receipt is already attached to ${await nameBundle(tx, ctx, used.bundleId)}. A receipt can belong to only one bundle.`
@@ -107,9 +124,41 @@ function oneVendor(docs: DocRow[], vendorId?: string): string {
   if (vendorId) ids.add(vendorId);
   const [only] = ids;
   if (ids.size !== 1 || !only) {
-    throw new AppError('MIXED_VENDORS', 'All invoices and receipts in a bundle must be from the same vendor.');
+    throw new AppError('MIXED_VENDORS', 'All invoices, credit memos and receipts in a bundle must be from the same vendor.');
   }
   return only;
+}
+
+/**
+ * Refuses a bundle in which any document has no total (a row made before totals were required), naming the first one.
+ * A missing amount is never counted as $0.00; the person adds it with Edit details first.
+ */
+async function requireTotals(tx: Tx, ctx: Ctx, vendorId: string, m: Members): Promise<void> {
+  const missing = [...m.receipts, ...m.credits, ...m.invoices].find((d) => d.totalCents === null);
+  if (!missing) return;
+  const [vendor] = await tx
+    .select({ name: vendors.name })
+    .from(vendors)
+    .where(and(eq(vendors.id, vendorId), eq(vendors.organizationId, ctx.orgId)));
+  throw new AppError('VALIDATION', noTotalMessage({ ...missing, vendorName: vendor?.name ?? null }));
+}
+
+const centsOf = (docs: DocRow[]) => docs.map((d) => d.totalCents!);
+
+/**
+ * The receipt amount check over the whole bundle as it would be after the change. A difference is asked about
+ * (AMOUNT_MISMATCH) unless the request answered it; the answer skips nothing else, because every other check has run.
+ */
+function checkAmounts(m: Members, where: 'ticked' | 'bundle', confirmed: boolean | undefined): void {
+  const amounts = bundleAmounts(centsOf(m.receipts), centsOf(m.invoices), centsOf(m.credits));
+  if (!amounts.matches && !confirmed) {
+    const { receiptCents, invoicesCents, creditsCents } = amounts;
+    throw new AppError('AMOUNT_MISMATCH', amountMismatchMessage({ receiptCount: m.receipts.length, receiptCents, invoicesCents, creditsCents }, where), {
+      receiptCents,
+      invoicesCents,
+      creditsCents,
+    });
+  }
 }
 
 /** The earliest payment date among the receipts, which decides the bundle's year. YYYY-MM-DD text sorts as dates. */
@@ -140,7 +189,15 @@ async function attach(tx: Tx, ctx: Ctx, bundleId: string, ids: string[]): Promis
     .where(and(eq(documents.organizationId, ctx.orgId), inArray(documents.id, ids)));
 }
 
-/** What the audit trail keeps about a bundle: where it is filed and which documents it lists. */
+/** The three sums of a bundle, or null when a member has no total (a bundle made before totals were required). */
+function amountsOf(b: BundleDto): BundleAmounts | null {
+  const all = [...b.receipts, ...b.creditMemos, ...b.invoices];
+  if (all.some((d) => d.totalCents === null)) return null;
+  const cents = (docs: typeof all) => docs.map((d) => d.totalCents!);
+  return bundleAmounts(cents(b.receipts), cents(b.invoices), cents(b.creditMemos));
+}
+
+/** What the audit trail keeps about a bundle: where it is filed, which documents it lists, and its three sums. */
 function auditView(b: BundleDto) {
   return {
     vendorId: b.vendorId,
@@ -148,79 +205,91 @@ function auditView(b: BundleDto) {
     year: b.year,
     receiptDate: b.receiptDate,
     receiptIds: b.receipts.map((d) => d.id),
+    creditMemoIds: b.creditMemos.map((d) => d.id),
     invoiceIds: b.invoices.map((d) => d.id),
+    amounts: amountsOf(b),
   };
 }
-
-const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 export async function createBundle(tx: Tx, ctx: Ctx, input: CreateBundleInput): Promise<BundleDto> {
   requireFiler(ctx);
   const invoiceIds = unique(input.invoiceIds);
+  const creditMemoIds = unique(input.creditMemoIds);
   const receiptIds = unique(input.receiptIds);
+  // Credit memos alone never make a bundle.
   if (invoiceIds.length === 0 || receiptIds.length === 0) {
     throw new AppError('VALIDATION', 'A bundle needs at least one invoice and one receipt.');
   }
-  const locked = await lockDocuments(tx, ctx, [...invoiceIds, ...receiptIds]);
-  const invoices = invoiceIds.map((id) => locked.get(id)!);
-  const receipts = receiptIds.map((id) => locked.get(id)!);
-  await checkNewMembers(tx, ctx, invoices, receipts);
-  const vendorId = oneVendor([...invoices, ...receipts]);
-  const year = yearOf(earliestDate(receipts));
+  const locked = await lockDocuments(tx, ctx, [...invoiceIds, ...creditMemoIds, ...receiptIds]);
+  const pick = (ids: string[]) => ids.map((id) => locked.get(id)!);
+  const m: Members = { receipts: pick(receiptIds), credits: pick(creditMemoIds), invoices: pick(invoiceIds) };
+  // The order of checks is fixed (Plan 1b, "Order of questions"): members and vendor, the year, then the questions.
+  await checkNewMembers(tx, ctx, m);
+  const vendorId = oneVendor([...m.invoices, ...m.credits, ...m.receipts]);
+  await requireTotals(tx, ctx, vendorId, m);
+  const year = yearOf(earliestDate(m.receipts));
   await requireYearOpen(tx, ctx, year);
-  if (receipts.length > 1 && !input.confirmMultipleReceipts) {
-    const message =
-      receipts.length === 2
-        ? "You've selected two receipts for this bundle. Did you mean to include both?"
-        : `You've selected ${receipts.length} receipts for this bundle. Did you mean to include all of them?`;
-    throw new AppError('MULTIPLE_RECEIPTS', message);
+  if (m.receipts.length > 1 && !input.confirmMultipleReceipts) {
+    throw new AppError('MULTIPLE_RECEIPTS', multipleReceiptsMessage(m.receipts.length, 'bundling'));
   }
+  checkAmounts(m, 'ticked', input.confirmAmountMismatch);
 
   const folder = await ensureVendorFolder(tx, ctx, vendorId, year);
   const [row] = await tx
     .insert(bundles)
     .values({ organizationId: ctx.orgId, vendorId, folderId: folder.id, createdBy: ctx.user.id })
     .returning();
-  await attach(tx, ctx, row!.id, [...invoiceIds, ...receiptIds]);
+  await attach(tx, ctx, row!.id, [...invoiceIds, ...creditMemoIds, ...receiptIds]);
   const after = await loadBundle(tx, ctx, row!.id);
+  const credits = creditMemoIds.length > 0 ? ` and ${plural(creditMemoIds.length, 'credit memo')}` : '';
   await recordAudit(tx, ctx, {
     action: 'bundle.create',
     vendorId: after.vendorId,
     entityType: 'bundle',
     entityId: after.id,
-    summary: `${ctx.user.name} bundled ${plural(invoiceIds.length, 'invoice')} from ${after.vendorName} with ${plural(receiptIds.length, 'receipt')} paid on ${after.receiptDate} (${year})`,
+    summary: `${ctx.user.name} bundled ${plural(invoiceIds.length, 'invoice')}${credits} from ${after.vendorName} with ${plural(receiptIds.length, 'receipt')} paid on ${after.receiptDate} (${year})`,
     after: auditView(after),
   });
   return after;
 }
 
-/** Adds a later receipt, and any further invoices it paid. The bundle moves if the new receipt is the earliest. */
+/** Adds a later receipt, and any further invoices and credit memos it paid. The bundle moves if the new receipt is the earliest. */
 export async function addReceipt(tx: Tx, ctx: Ctx, bundleId: string, input: AddReceiptInput): Promise<BundleDto> {
   requireFiler(ctx);
   const bundle = await lockBundle(tx, ctx, bundleId);
   const invoiceIds = unique(input.invoiceIds);
-  const locked = await lockDocuments(tx, ctx, [input.receiptId, ...invoiceIds], bundleId);
+  const creditMemoIds = unique(input.creditMemoIds);
+  const locked = await lockDocuments(tx, ctx, [input.receiptId, ...invoiceIds, ...creditMemoIds], bundleId);
   const before = await loadBundle(tx, ctx, bundleId);
   const receipt = locked.get(input.receiptId)!;
-  const invoices = invoiceIds.map((id) => locked.get(id)!);
-  await checkNewMembers(tx, ctx, invoices, [receipt]);
-  oneVendor([...invoices, receipt], bundle.vendorId);
-  const existing = [...locked.values()].filter((d) => d.bundleId === bundleId && d.type === 'receipt');
-  const year = yearOf(earliestDate([...existing, receipt]));
+  const fresh: Members = { receipts: [receipt], credits: creditMemoIds.map((id) => locked.get(id)!), invoices: invoiceIds.map((id) => locked.get(id)!) };
+  await checkNewMembers(tx, ctx, fresh);
+  oneVendor([...fresh.invoices, ...fresh.credits, receipt], bundle.vendorId);
+  const has = (type: DocRow['type']) => [...locked.values()].filter((d) => d.bundleId === bundleId && d.type === type);
+  const existing = has('receipt');
+  // The whole bundle as it would be after this change.
+  const whole: Members = {
+    receipts: [...existing, receipt],
+    credits: [...has('credit_memo'), ...fresh.credits],
+    invoices: [...has('invoice'), ...fresh.invoices],
+  };
+  await requireTotals(tx, ctx, bundle.vendorId, whole);
+  const year = yearOf(earliestDate(whole.receipts));
   await requireYearOpen(tx, ctx, year);
+  // Adding always means a second (or further) receipt, so it is always asked first.
   if (!input.confirmMultipleReceipts) {
-    const n = existing.length;
-    const message =
-      n === 1
-        ? 'This bundle already has a receipt. Did you mean to include two?'
-        : `This bundle already has ${n} receipts. Did you mean to add another?`;
-    throw new AppError('MULTIPLE_RECEIPTS', message);
+    throw new AppError('MULTIPLE_RECEIPTS', multipleReceiptsMessage(existing.length, 'adding'));
   }
+  checkAmounts(whole, 'bundle', input.confirmAmountMismatch);
 
   await refile(tx, ctx, bundle, year);
-  await attach(tx, ctx, bundleId, [input.receiptId, ...invoiceIds]);
+  await attach(tx, ctx, bundleId, [input.receiptId, ...invoiceIds, ...creditMemoIds]);
   const after = await loadBundle(tx, ctx, bundleId);
-  const extra = invoiceIds.length > 0 ? ` and ${plural(invoiceIds.length, 'invoice')}` : '';
+  const extras = [
+    ...(invoiceIds.length > 0 ? [plural(invoiceIds.length, 'invoice')] : []),
+    ...(creditMemoIds.length > 0 ? [plural(creditMemoIds.length, 'credit memo')] : []),
+  ];
+  const extra = extras.length > 0 ? ` and ${extras.join(' and ')}` : '';
   await recordAudit(tx, ctx, {
     action: 'bundle.add_receipt',
     vendorId: after.vendorId,
@@ -250,11 +319,19 @@ export async function replaceReceipt(
   }
   const before = await loadBundle(tx, ctx, bundleId);
   const fresh = locked.get(input.newReceiptId)!;
-  await checkNewMembers(tx, ctx, [], [fresh]);
+  await checkNewMembers(tx, ctx, { receipts: [fresh], credits: [], invoices: [] });
   oneVendor([fresh], bundle.vendorId);
-  const others = [...locked.values()].filter((d) => d.bundleId === bundleId && d.type === 'receipt' && d.id !== receiptId);
-  const year = yearOf(earliestDate([...others, fresh]));
+  const has = (type: DocRow['type']) => [...locked.values()].filter((d) => d.bundleId === bundleId && d.type === type);
+  // The whole bundle as it would be after the swap.
+  const whole: Members = {
+    receipts: [...has('receipt').filter((d) => d.id !== receiptId), fresh],
+    credits: has('credit_memo'),
+    invoices: has('invoice'),
+  };
+  await requireTotals(tx, ctx, bundle.vendorId, whole);
+  const year = yearOf(earliestDate(whole.receipts));
   await requireYearOpen(tx, ctx, year);
+  checkAmounts(whole, 'bundle', input.confirmAmountMismatch);
 
   await refile(tx, ctx, bundle, year);
   await tx
@@ -275,7 +352,7 @@ export async function replaceReceipt(
   return after;
 }
 
-/** Takes a bundle apart: invoices go back to Open Bills, receipts become unattached, the bundle row is deleted. */
+/** Takes a bundle apart: invoices and credit memos go back to Open Bills, receipts become unattached (Receipts waiting), the bundle row is deleted. */
 export async function unfileBundle(tx: Tx, ctx: Ctx, bundleId: string): Promise<void> {
   requireFiler(ctx);
   await lockBundle(tx, ctx, bundleId);
@@ -285,7 +362,7 @@ export async function unfileBundle(tx: Tx, ctx: Ctx, bundleId: string): Promise<
   await tx
     .update(documents)
     .set({ location: 'open_bills', bundleId: null, folderId: null })
-    .where(and(inBundle, eq(documents.type, 'invoice')));
+    .where(and(inBundle, inArray(documents.type, ['invoice', 'credit_memo'])));
   await tx.update(documents).set({ location: 'unattached', bundleId: null, folderId: null }).where(inBundle);
   await tx.delete(bundles).where(and(eq(bundles.id, bundleId), eq(bundles.organizationId, ctx.orgId)));
   await recordAudit(tx, ctx, {

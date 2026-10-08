@@ -1,4 +1,4 @@
-import { formatCents } from '@manila/shared';
+import { formatCents, MAX_CENTS } from '@manila/shared';
 
 // One copy of the money formatting, shared with the server: -25000 is "-$250.00".
 export { formatCents };
@@ -22,8 +22,6 @@ export function formatCentsOrNote(cents: number): string {
 }
 
 export type DollarsResult = { ok: true; cents: number | null } | { ok: false; message: string };
-
-const MAX_CENTS = 2_147_483_647;
 
 /**
  * An amount typed in dollars, as whole cents: "4210", "4,210.00" and "$4,210.50" are fine, an empty box means no amount.

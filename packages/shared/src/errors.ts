@@ -12,6 +12,7 @@ export const ERROR_CODES = [
   'MIXED_VENDORS',
   'INVOICE_NOT_OPEN',
   'YEAR_CLOSED',
+  'AMOUNT_MISMATCH',
   'INTERNAL',
 ] as const;
 

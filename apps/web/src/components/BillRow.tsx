@@ -3,7 +3,8 @@ import type { DocumentDto } from '@manila/shared';
 import { api } from '../api.ts';
 import { useRefreshCabinet } from '../folders.ts';
 import { billName } from '../documentNames.ts';
-import { formatCentsOrNote, formatDate } from '../format.ts';
+import { formatDate } from '../format.ts';
+import { Amount } from './Amount.tsx';
 import { ConfirmDialog } from './ConfirmDialog.tsx';
 
 type Props = {
@@ -14,7 +15,7 @@ type Props = {
   onTick: (ticked: boolean) => void;
 };
 
-/** One open bill or credit memo: its details, a tick box for bundling (invoices only, until credit memos can be bundled), the original, and (for a filer) Move to Trash. */
+/** One open bill or credit memo: its details, a tick box for bundling, the original, and (for a filer) Move to Trash. */
 export function BillRow({ bill, canFile, ticked, onTick }: Props) {
   const refresh = useRefreshCabinet();
   const [asking, setAsking] = useState(false);
@@ -22,8 +23,8 @@ export function BillRow({ bill, canFile, ticked, onTick }: Props) {
   const name = billName(bill);
   const credit = bill.type === 'credit_memo';
   return (
-    <li className={canFile && !credit ? 'bill' : 'bill bill--plain'}>
-      {canFile && !credit && (
+    <li className={canFile ? 'bill' : 'bill bill--plain'}>
+      {canFile && (
         <label className="bill__tick">
           <input type="checkbox" aria-label={`Select ${name}`} checked={ticked} onChange={(e) => onTick(e.target.checked)} />
         </label>
@@ -41,7 +42,7 @@ export function BillRow({ bill, canFile, ticked, onTick }: Props) {
             <div className="facts__item"><dt>PO number</dt><dd className="mono">{bill.poNumber}</dd></div>
           )}
           {bill.totalCents !== null && (
-            <div className="facts__item"><dt>Total</dt><dd className="mono">{formatCentsOrNote(bill.totalCents)}</dd></div>
+            <div className="facts__item"><dt>Total</dt><dd className="mono"><Amount cents={bill.totalCents} /></dd></div>
           )}
         </dl>
       </div>
@@ -70,3 +71,4 @@ export function BillRow({ bill, canFile, ticked, onTick }: Props) {
     </li>
   );
 }
+

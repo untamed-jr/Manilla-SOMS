@@ -1,6 +1,6 @@
 import { useRef, useState, type ChangeEvent } from 'react';
 import type { DocumentDto } from '@manila/shared';
-import { api } from '../api.ts';
+import { api, ApiError } from '../api.ts';
 import { PICKER_HINT } from '../fileTypes.ts';
 import { parseDollars } from '../format.ts';
 
@@ -9,7 +9,7 @@ export type ReceiptEntry = {
   file: File;
   /** YYYY-MM-DD as the date box gives it. It is never turned into a Date. */
   paymentDate: string;
-  /** What was typed, in dollars. Empty means no amount. */
+  /** What was typed, in dollars. Required: every receipt has its amount. */
   amountText: string;
   /** The server's id once this receipt has been uploaded, so it is never uploaded twice. */
   documentId: string | null;
@@ -70,6 +70,7 @@ export function useReceiptUploads(vendorName: string, multiple: boolean): Receip
         if (!e.paymentDate) return `Enter the payment date for ${e.file.name}.`;
         const amount = parseDollars(e.amountText);
         if (!amount.ok) return `${e.file.name}: ${amount.message}`;
+        if (amount.cents === null) return `Enter the amount paid for ${e.file.name}.`;
       }
       return null;
     },
@@ -85,7 +86,8 @@ export function useReceiptUploads(vendorName: string, multiple: boolean): Receip
             kind: 'receipt',
             vendorName,
             paymentDate: e.paymentDate,
-            ...(amount.ok && amount.cents !== null ? { totalCents: amount.cents } : {}),
+            // check() has made sure every receipt not yet saved has an amount; the server refuses one without.
+            totalCents: amount.ok ? amount.cents : null,
           }),
         );
         const { document } = await api.postForm<{ document: DocumentDto }>('/api/documents', form);
@@ -98,7 +100,7 @@ export function useReceiptUploads(vendorName: string, multiple: boolean): Receip
 
 type Props = { uploads: ReceiptUploads; busy: boolean };
 
-/** The file chooser and, for each chosen receipt, its payment date and optional amount. */
+/** The file chooser and, for each chosen receipt, its payment date and amount paid. */
 export function ReceiptFiles({ uploads, busy }: Props) {
   const { entries, multiple } = uploads;
   const kept = !multiple && entries[0]?.documentId != null;
@@ -138,10 +140,11 @@ export function ReceiptFiles({ uploads, busy }: Props) {
                     />
                   </label>
                   <label className="field">
-                    <span>Amount paid<span className="sr-only"> for {e.file.name}</span> (optional)</span>
+                    <span>Amount paid<span className="sr-only"> for {e.file.name}</span></span>
                     <input
                       type="text"
                       inputMode="decimal"
+                      required
                       autoComplete="off"
                       value={e.amountText}
                       disabled={saved || busy}
@@ -157,3 +160,9 @@ export function ReceiptFiles({ uploads, busy }: Props) {
     </>
   );
 }
+
+/** The amount question (spec 5.3), the same on every screen that attaches a receipt. Its sentence is the server's. */
+export const AMOUNT_QUESTION = { title: 'Amounts do not match', confirmLabel: 'Attach anyway', cancelLabel: 'Go back' } as const;
+
+/** True when the server asks whether to attach although the receipts and the bills do not add up. */
+export const isAmountQuestion = (e: unknown): e is ApiError => e instanceof ApiError && e.code === 'AMOUNT_MISMATCH';

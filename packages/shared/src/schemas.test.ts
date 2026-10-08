@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { OTHER_DOCUMENT_SUGGESTIONS } from './document-types.ts';
-import { isCalendarDate, noPaymentReason, patchDocumentInput, uploadMeta } from './schemas.ts';
+import { addReceiptInput, createBundleInput, isCalendarDate, noPaymentReason, patchDocumentInput, replaceReceiptInput, uploadMeta } from './schemas.ts';
 
 describe('isCalendarDate', () => {
   it('accepts real dates and rejects impossible ones', () => {
@@ -24,7 +24,7 @@ describe('uploadMeta', () => {
     expect(uploadMeta.safeParse({ ...inv, invoiceDate: '2026-02-30' }).success).toBe(false);
   });
   it('accepts receipts and misc, refuses unknown kinds and blank vendors', () => {
-    expect(uploadMeta.safeParse({ kind: 'receipt', vendorName: 'A', paymentDate: '2027-01-01' }).success).toBe(true);
+    expect(uploadMeta.safeParse({ kind: 'receipt', vendorName: 'A', paymentDate: '2027-01-01', totalCents: 0 }).success).toBe(true);
     expect(uploadMeta.safeParse({ kind: 'misc', folderId: '00000000-0000-4000-8000-000000000009', label: 'W-9' }).success).toBe(true);
     expect(uploadMeta.safeParse({ kind: 'memo' }).success).toBe(false);
     expect(uploadMeta.safeParse({ ...inv, vendorName: '   ' }).success).toBe(false);
@@ -89,5 +89,34 @@ describe('patchDocumentInput', () => {
     expect(patchDocumentInput.safeParse({}).success).toBe(false);
     expect(patchDocumentInput.safeParse({ confirmDuplicate: true }).success).toBe(false);
     expect(patchDocumentInput.safeParse({ poNumber: null }).success).toBe(true);
+  });
+});
+
+describe('receipt amount', () => {
+  const rc = { kind: 'receipt', vendorName: 'Permobil', paymentDate: '2027-01-14' };
+  it('is required, never below zero, and $0.00 is allowed', () => {
+    const missing = uploadMeta.safeParse(rc);
+    expect(missing.success).toBe(false);
+    expect(missing.error?.issues[0]?.message).toBe('Enter the amount paid.');
+    expect(uploadMeta.safeParse({ ...rc, totalCents: 0 }).success).toBe(true);
+    expect(uploadMeta.safeParse({ ...rc, totalCents: 421050 }).success).toBe(true);
+    for (const totalCents of [-1, 1.5, 2147483648, null]) expect(uploadMeta.safeParse({ ...rc, totalCents }).success).toBe(false);
+  });
+});
+
+describe('bundle requests', () => {
+  const A = '00000000-0000-4000-8000-00000000000a';
+  const B = '00000000-0000-4000-8000-00000000000b';
+  it('take credit memo ids, empty when not sent, and the amount answer', () => {
+    expect(createBundleInput.parse({ invoiceIds: [A], receiptIds: [B] })).toEqual({ invoiceIds: [A], creditMemoIds: [], receiptIds: [B] });
+    expect(createBundleInput.parse({ invoiceIds: [A], creditMemoIds: [B], receiptIds: [B], confirmAmountMismatch: true })).toMatchObject({
+      creditMemoIds: [B],
+      confirmAmountMismatch: true,
+    });
+    expect(addReceiptInput.parse({ receiptId: A, invoiceIds: [] })).toEqual({ receiptId: A, invoiceIds: [], creditMemoIds: [] });
+    expect(addReceiptInput.safeParse({ receiptId: A, invoiceIds: [], creditMemoIds: [B], confirmAmountMismatch: true }).success).toBe(true);
+    expect(replaceReceiptInput.safeParse({ newReceiptId: A, confirmAmountMismatch: true }).success).toBe(true);
+    expect(createBundleInput.safeParse({ invoiceIds: [A], receiptIds: [B], creditMemoIds: ['nope'] }).success).toBe(false);
+    expect(replaceReceiptInput.safeParse({ newReceiptId: A, confirmAmountMismatch: 'yes' }).success).toBe(false);
   });
 });

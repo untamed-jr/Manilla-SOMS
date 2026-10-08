@@ -1,5 +1,5 @@
 import { and, eq, inArray } from 'drizzle-orm';
-import { compareOpenBills, type BundleDto } from '@manila/shared';
+import { compareOpenBills, sumCents, type BundleDto } from '@manila/shared';
 import type { Db, Tx } from '../../db/client.ts';
 import { bundles, documents, folders, vendors } from '../../db/schema.ts';
 import type { Ctx } from '../../lib/context.ts';
@@ -43,10 +43,12 @@ export async function loadBundles(db: Db | Tx, ctx: Ctx, ids: string[]): Promise
     if (!h) return [];
     const rows = byBundle.get(id) ?? [];
     const receipts = rows.filter((r) => r.d.type === 'receipt').sort((a, b) => byDate(a.d, b.d));
-    const invoices = rows
-      .filter((r) => r.d.type !== 'receipt')
-      .map((r) => toDto(r.d, r.vendorName))
-      .sort((a, b) => compareOpenBills(a, b) || byId(a, b));
+    // Credit memos and invoices both sort by date, then number in natural order (the vendor is the same for all).
+    const billsOf = (type: 'invoice' | 'credit_memo') =>
+      rows
+        .filter((r) => r.d.type === type)
+        .map((r) => toDto(r.d, r.vendorName))
+        .sort((a, b) => compareOpenBills(a, b) || byId(a, b));
     const totals = receipts.map((r) => r.d.totalCents);
     return [
       {
@@ -57,9 +59,10 @@ export async function loadBundles(db: Db | Tx, ctx: Ctx, ids: string[]): Promise
         year: h.year,
         // Every bundle has at least one dated receipt; the service refuses anything else.
         receiptDate: receipts[0]?.d.docDate ?? '',
-        totalCents: totals.length > 0 && totals.every((c) => c !== null) ? totals.reduce<number>((s, c) => s + c!, 0) : null,
+        totalCents: totals.length > 0 && totals.every((c) => c !== null) ? sumCents(totals as number[]) : null,
         receipts: receipts.map((r) => toDto(r.d, r.vendorName)),
-        invoices,
+        creditMemos: billsOf('credit_memo'),
+        invoices: billsOf('invoice'),
       },
     ];
   });

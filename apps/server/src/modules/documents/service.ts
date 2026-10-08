@@ -1,6 +1,8 @@
 import { and, eq, ne, sql } from 'drizzle-orm';
 import {
+  duplicateMessage,
   normalizeInvoiceNumber,
+  totalSignAllowed,
   type DocumentDto,
   type DocumentType,
   type PatchDocumentInput,
@@ -124,8 +126,9 @@ export function describe(d: DocumentDto): string {
 /** A credit memo's total is below zero; every other total is never below zero. Zod checks it too, and so does the database. */
 function checkTotalSign(type: DocumentType, totalCents: number): void {
   if (!Number.isSafeInteger(totalCents)) throw new AppError('VALIDATION', 'A total must be a whole number of cents.');
-  if (type === 'credit_memo' && totalCents >= 0) throw new AppError('VALIDATION', 'A credit memo is an amount below zero.');
-  if (type !== 'credit_memo' && totalCents < 0) throw new AppError('VALIDATION', 'Only a credit memo can be below zero.');
+  if (!totalSignAllowed(type, totalCents)) {
+    throw new AppError('VALIDATION', type === 'credit_memo' ? 'A credit memo is an amount below zero.' : 'Only a credit memo can be below zero.');
+  }
 }
 
 /** The "What is it?" label: trimmed, 1 to 80 characters, counted in UTF-16 units like Zod and the input box do. */
@@ -143,7 +146,7 @@ function checkLabel(label: string): string {
  * this is only provable on real PostgreSQL (see the Plan 1 carry-over about running concurrency tests there).
  */
 async function lockInvoiceKey(tx: Tx, ctx: Ctx, vendorId: string, type: DocumentType, key: string): Promise<void> {
-  await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`${ctx.orgId}:${vendorId}:${type}:${key}`}))`);
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`invoice-key:${ctx.orgId}:${vendorId}:${type}:${key}`}))`);
 }
 
 /**
@@ -160,15 +163,7 @@ async function checkDuplicate(tx: Tx, ctx: Ctx, vendorId: string, type: 'invoice
   ];
   if (exceptId) conditions.push(ne(documents.id, exceptId));
   const [dup] = await tx.select({ id: documents.id }).from(documents).where(and(...conditions)).limit(1);
-  if (dup) {
-    const what = type === 'credit_memo' ? 'a credit memo' : 'an invoice';
-    const other = type === 'credit_memo' ? 'credit memo' : 'invoice';
-    throw new AppError(
-      'DUPLICATE_INVOICE',
-      `This vendor already has ${what} with that number. Continue only if it is really a different ${other}.`,
-      { existingId: dup.id },
-    );
-  }
+  if (dup) throw new AppError('DUPLICATE_INVOICE', duplicateMessage(type), { existingId: dup.id });
 }
 
 /**
@@ -230,7 +225,8 @@ export async function createDocument(
         .returning();
     }
   } else if (meta.kind === 'receipt') {
-    if (meta.totalCents !== undefined) checkTotalSign('receipt', meta.totalCents);
+    // The amount is required (Zod says so too); checkTotalSign also refuses a missing one.
+    checkTotalSign('receipt', meta.totalCents);
     const vendor = await resolveVendor(tx, ctx, meta.vendorName);
     [row] = await tx
       .insert(documents)
@@ -239,7 +235,7 @@ export async function createDocument(
         type: 'receipt',
         vendorId: vendor.id,
         docDate: meta.paymentDate,
-        totalCents: meta.totalCents ?? null,
+        totalCents: meta.totalCents,
         location: 'unattached',
       })
       .returning();

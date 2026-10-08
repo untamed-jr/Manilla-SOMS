@@ -14,7 +14,7 @@ const TYPING_PAUSE_MS = 150;
 /** Which dialog is open. Attach keeps the vendor it was opened for, because the ticked bills change under it once they are filed. */
 type Dialog = { kind: 'add' } | { kind: 'attach'; vendorName: string } | null;
 
-/** Every invoice waiting to be paid: search, vendor buttons, tick boxes, and bundling with a receipt. The server decides; this shows its answers. */
+/** Every invoice and credit memo waiting in Open Bills: search, vendor buttons, tick boxes, and bundling with a receipt. The server decides; this shows its answers. */
 export function OpenBills() {
   usePageTitle('Open Bills');
   const { user } = useSession();
@@ -47,13 +47,18 @@ export function OpenBills() {
 
   const picked = bills.filter((b) => ticked.has(b.id));
   const pickedVendors = new Set(picked.map((b) => b.vendorId));
-  const canAttach = picked.length > 0 && pickedVendors.size === 1;
+  // Credit memos are attached together with invoices: a bundle needs at least one invoice (spec 5.2).
+  const pickedInvoices = picked.filter((b) => b.type === 'invoice');
+  const pickedCredits = picked.filter((b) => b.type === 'credit_memo');
+  const canAttach = pickedInvoices.length > 0 && pickedVendors.size === 1;
   const attachHint =
     picked.length === 0
       ? 'Tick the bills a receipt paid, then choose Attach receipt.'
       : pickedVendors.size > 1
         ? 'Tick bills from one vendor to attach a receipt.'
-        : `${picked.length} ${picked.length === 1 ? 'bill' : 'bills'} ticked`;
+        : pickedInvoices.length === 0
+          ? 'Tick at least one invoice. Credit memos are attached together with invoices.'
+          : `${picked.length} ${picked.length === 1 ? 'bill' : 'bills'} ticked`;
 
   const toggle = (id: string, on: boolean) =>
     setTicked((now) => {
@@ -144,7 +149,8 @@ export function OpenBills() {
       {dialog?.kind === 'attach' && (
         <AttachReceiptDialog
           vendorName={dialog.vendorName}
-          invoiceIds={picked.map((b) => b.id)}
+          invoiceIds={pickedInvoices.map((b) => b.id)}
+          creditMemoIds={pickedCredits.map((b) => b.id)}
           onClose={() => closeIf(dialog)}
           onLeftSaved={() => setNotice('The receipt was saved but is not attached to a bill yet.')}
           onFiled={(bundle) => filed(bundle, dialog)}

@@ -41,7 +41,7 @@ function upload(meta: unknown, who: Pick<Who, 'inject'> = filer) {
 }
 const invoice = (vendorName: string, invoiceNumber: string, destination = 'open_bills') =>
   upload({ kind: 'invoice', vendorName, invoiceNumber, invoiceDate: '2026-12-18', totalCents: 1000, destination });
-const receipt = (vendorName: string) => upload({ kind: 'receipt', vendorName, paymentDate: '2027-01-14' });
+const receipt = (vendorName: string) => upload({ kind: 'receipt', vendorName, paymentDate: '2027-01-14', totalCents: 2000 });
 
 const audit = (who: Pick<Who, 'inject'>, query = '') => who.inject({ method: 'GET', url: `/api/audit${query}` });
 const entriesOf = async (query = '') => {
@@ -159,10 +159,10 @@ describe('GET /api/audit', () => {
 
   it('records the vendor when a receipt is added to or replaced in a bundle, and when a vendor folder is deleted', async () => {
     const { bundleId, permobilId } = await seed();
-    const later = (await upload({ kind: 'receipt', vendorName: 'Permobil', paymentDate: '2027-01-20' })).json().document;
+    const later = (await upload({ kind: 'receipt', vendorName: 'Permobil', paymentDate: '2027-01-20', totalCents: 0 })).json().document;
     const added = await filer.inject({ method: 'POST', url: `/api/bundles/${bundleId}/receipts`, payload: { receiptId: later.id, invoiceIds: [], confirmMultipleReceipts: true } });
     expect(added.statusCode).toBe(200);
-    const fresh = (await upload({ kind: 'receipt', vendorName: 'Permobil', paymentDate: '2027-01-21' })).json().document;
+    const fresh = (await upload({ kind: 'receipt', vendorName: 'Permobil', paymentDate: '2027-01-21', totalCents: 0 })).json().document;
     const replaced = await filer.inject({ method: 'PUT', url: `/api/bundles/${bundleId}/receipts/${later.id}`, payload: { newReceiptId: fresh.id } });
     expect(replaced.statusCode).toBe(200);
     await t.db.insert(years).values({ organizationId: TEST_ORG_ID, year: 2024, status: 'open' });

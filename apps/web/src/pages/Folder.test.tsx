@@ -128,6 +128,40 @@ describe('Folder page', () => {
     expect(r.queryByRole('link', { name: /wire-receipt/ })).not.toBeInTheDocument();
   });
 
+  it('opens a bundle with a credit memo as receipts, then credit memos, then invoices, and counts both on its line', async () => {
+    const folder: FakeFolder = {
+      id: FOLDER_ID,
+      year: 2027,
+      title: 'Permobil',
+      vendorId: 'vendor-1',
+      items: [
+        bundleItem({
+          id: BUNDLE_ID,
+          folderId: FOLDER_ID,
+          year: 2027,
+          receiptDate: '2027-01-14',
+          totalCents: 400050,
+          receipts: [{ id: 'receipt-1', originalName: 'wire.pdf', docDate: '2027-01-14', totalCents: 400050 }],
+          creditMemos: [{ id: 'credit-1', originalName: 'cm-7.pdf', invoiceNumber: 'CM-7', docDate: '2026-12-20', totalCents: -50000 }],
+          invoices: [
+            { id: 'invoice-1', originalName: 'inv-100.pdf', invoiceNumber: 'INV-100', docDate: '2026-12-01', totalCents: 250050 },
+            { id: 'invoice-2', originalName: 'inv-200.pdf', invoiceNumber: 'INV-200', docDate: '2026-12-02', totalCents: 200000 },
+          ],
+        }),
+      ],
+    };
+    const { user } = await openFolder('viewer', folder);
+    const r = row('Paid');
+    expect(r.getByText('2 invoices, 1 credit memo')).toBeInTheDocument();
+    await user.click(r.getByRole('button', { name: /Permobil/ }));
+    const list = within(r.getByRole('list', { name: 'Receipts, credit memos and invoices in this bundle' }));
+    const links = list.getAllByRole('link').map((a) => a.getAttribute('href'));
+    expect(links).toEqual(['/api/documents/receipt-1/file', '/api/documents/credit-1/file', '/api/documents/invoice-1/file', '/api/documents/invoice-2/file']);
+    expect(list.getByText('Credit memo')).toBeInTheDocument();
+    expect(list.getByText('-$500.00')).toHaveAttribute('aria-hidden', 'true');
+    expect(list.getByText('credit of $500.00')).toHaveClass('sr-only');
+  });
+
   it('offers the combined PDF to download and to print or open, to every role', async () => {
     await openFolder('viewer');
     const r = row('Paid');
@@ -338,11 +372,28 @@ describe('Folder page', () => {
       const { sent, user } = await openFolder('filer');
       await user.click(row('Paid').getByRole('button', { name: 'Unfile' }));
       const box = within(await screen.findByRole('dialog'));
-      expect(box.getByText('Unfile this bundle? Its invoices go back to Open Bills and its receipt becomes unattached.')).toBeInTheDocument();
+      expect(box.getByText('Unfile this bundle? Its invoices go back to Open Bills and its receipt goes to Receipts waiting.')).toBeInTheDocument();
       await user.click(box.getByRole('button', { name: 'Cancel' }));
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
       expect(sent.cabinet.unfiled).toEqual([]);
       expect(items()).toHaveLength(4);
+    });
+
+    it('says where credit memos and several receipts go', async () => {
+      const folder = permobil();
+      folder.items![0] = bundleItem({
+        id: BUNDLE_ID,
+        folderId: FOLDER_ID,
+        receipts: [{ docDate: '2026-04-20', totalCents: 1000 }, { docDate: '2026-04-21', totalCents: 500 }],
+        creditMemos: [{ invoiceNumber: 'CM-1', docDate: '2026-04-01', totalCents: -500 }],
+        invoices: [{ invoiceNumber: 'INV-1', docDate: '2026-04-01', totalCents: 2000 }],
+      });
+      const { user } = await openFolder('filer', folder);
+      await user.click(row('Paid').getByRole('button', { name: 'Unfile' }));
+      const box = within(await screen.findByRole('dialog'));
+      expect(
+        box.getByText('Unfile this bundle? Its invoices and credit memos go back to Open Bills and its receipts go to Receipts waiting.'),
+      ).toBeInTheDocument();
     });
 
     it('unfiles the bundle on confirm and takes it off the page', async () => {

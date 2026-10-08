@@ -54,6 +54,8 @@ test('a bill goes from upload to a filed bundle', async ({ page }) => {
   const dialog = page.getByRole('dialog', { name: 'Attach receipt' });
   await dialog.getByLabel('Receipt file').setInputFiles(await pdf('Receipt wire'));
   await dialog.getByLabel(/Payment date/).fill('2027-01-14');
+  // The amount paid is required: the two $100.00 invoices.
+  await dialog.getByLabel(/Amount paid/).fill('200.00');
   await dialog.getByRole('button', { name: 'Attach and file' }).click();
   await expect(page.getByText('Filed in the Permobil folder for 2027.')).toBeVisible();
 

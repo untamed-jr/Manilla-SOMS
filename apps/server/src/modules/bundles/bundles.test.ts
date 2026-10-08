@@ -43,7 +43,8 @@ type DocOpts = {
   createdBy?: string;
   createdAt?: Date;
 };
-async function doc(type: 'invoice' | 'receipt' | 'misc', o: DocOpts = {}): Promise<string> {
+/** A document row. Invoices and receipts are $0.00 unless `cents` says otherwise; `cents: null` makes a row from before totals were required. */
+async function doc(type: 'invoice' | 'receipt' | 'credit_memo' | 'misc', o: DocOpts = {}): Promise<string> {
   const orgId = o.orgId ?? TEST_ORG_ID;
   const [d] = await t.db
     .insert(documents)
@@ -58,9 +59,9 @@ async function doc(type: 'invoice' | 'receipt' | 'misc', o: DocOpts = {}): Promi
       invoiceNumber: o.number ?? null,
       invoiceNumberKey: o.number ? normalizeInvoiceNumber(o.number) : null,
       docDate: o.date === undefined ? null : o.date,
-      totalCents: o.cents ?? null,
+      totalCents: o.cents === undefined ? (type === 'misc' ? null : 0) : o.cents,
       source: 'upload',
-      location: o.location ?? (type === 'invoice' ? 'open_bills' : type === 'receipt' ? 'unattached' : 'folder'),
+      location: o.location ?? (type === 'invoice' || type === 'credit_memo' ? 'open_bills' : type === 'receipt' ? 'unattached' : 'folder'),
       folderId: o.folderId ?? null,
       permanent: o.permanent ?? false,
       createdBy: o.createdBy ?? filer.ctx.user.id,
@@ -71,12 +72,13 @@ async function doc(type: 'invoice' | 'receipt' | 'misc', o: DocOpts = {}): Promi
 }
 const invoice = (number: string, date = '2026-12-18', o: DocOpts = {}) => doc('invoice', { number, date, ...o });
 const receipt = (date = '2027-01-05', o: DocOpts = {}) => doc('receipt', { date, ...o });
+const creditMemo = (number: string, date = '2026-12-19', o: DocOpts = {}) => doc('credit_memo', { number, date, cents: -1000, ...o });
 
 const post = (payload: Record<string, unknown>, who: Pick<Who, 'inject'> = filer) => who.inject({ method: 'POST', url: '/api/bundles', payload });
 const addReceipt = (id: string, payload: Record<string, unknown>, who: Pick<Who, 'inject'> = filer) =>
   who.inject({ method: 'POST', url: `/api/bundles/${id}/receipts`, payload });
-const replace = (id: string, receiptId: string, newReceiptId: string, who: Pick<Who, 'inject'> = filer) =>
-  who.inject({ method: 'PUT', url: `/api/bundles/${id}/receipts/${receiptId}`, payload: { newReceiptId } });
+const replace = (id: string, receiptId: string, newReceiptId: string, who: Pick<Who, 'inject'> = filer, extra: Record<string, unknown> = {}) =>
+  who.inject({ method: 'PUT', url: `/api/bundles/${id}/receipts/${receiptId}`, payload: { newReceiptId, ...extra } });
 const unfile = (id: string, who: Pick<Who, 'inject'> = filer) => who.inject({ method: 'POST', url: `/api/bundles/${id}/unfile` });
 const getBundle = (id: string, who: Pick<Who, 'inject'> = filer) => who.inject({ method: 'GET', url: `/api/bundles/${id}` });
 const items = (folderId: string, who: Pick<Who, 'inject'> = filer) =>
@@ -100,9 +102,9 @@ async function vendorFolder(name: string, year: number) {
 }
 
 /** One invoice and one receipt for Permobil, bundled. Returns the bundle and the ids used. */
-async function bundle(o: { invoiceDate?: string; paymentDate?: string; number?: string } = {}) {
-  const i = await invoice(o.number ?? `INV-${Math.random().toString(36).slice(2, 8)}`, o.invoiceDate ?? '2026-12-18');
-  const r = await receipt(o.paymentDate ?? '2027-01-05');
+async function bundle(o: { invoiceDate?: string; paymentDate?: string; number?: string; cents?: number } = {}) {
+  const i = await invoice(o.number ?? `INV-${Math.random().toString(36).slice(2, 8)}`, o.invoiceDate ?? '2026-12-18', { cents: o.cents ?? 0 });
+  const r = await receipt(o.paymentDate ?? '2027-01-05', { cents: o.cents ?? 0 });
   const res = await post({ invoiceIds: [i], receiptIds: [r] });
   expect(res.statusCode).toBe(200);
   return { ...res.json().bundle, invoiceId: i, receiptId: r };
@@ -490,7 +492,7 @@ describe('changing a bundle', () => {
   });
 
   it('replaces a receipt and frees the old one', async () => {
-    const b = await bundle({ paymentDate: '2027-01-05' });
+    const b = await bundle({ paymentDate: '2027-01-05', cents: 500 });
     const right = await receipt('2027-01-06', { cents: 500 });
     const res = await replace(b.id, b.receiptId, right);
     expect(res.statusCode).toBe(200);
@@ -791,5 +793,354 @@ describe('folder items', () => {
 
   it('returns 404 for an unknown folder', async () => {
     expect((await items('00000000-0000-4000-8000-000000000099')).statusCode).toBe(404);
+  });
+});
+
+describe('credit memos in bundles', () => {
+  const ids = (list: { id: string }[]) => list.map((d) => d.id);
+  const numbers = (list: { invoiceNumber: string }[]) => list.map((d) => d.invoiceNumber);
+  const openIds = async () =>
+    (await filer.inject({ method: 'GET', url: '/api/open-bills' })).json().groups.flatMap((g: { bills: { id: string }[] }) => ids(g.bills));
+
+  it('bundles credit memos and lists receipts, then credit memos, then invoices', async () => {
+    const i7 = await invoice('7', '2026-12-20', { cents: 3000 });
+    const i99 = await invoice('99', '2026-12-18', { cents: 2000 });
+    const cm10 = await creditMemo('CM-10', '2026-12-19', { cents: -500 });
+    const cm2 = await creditMemo('CM-2', '2026-12-19', { cents: -500 });
+    const cm9 = await creditMemo('CM-9', '2026-12-01', { cents: -1000 });
+    const late = await receipt('2027-01-05', { cents: 1000 });
+    const early = await receipt('2027-01-03', { cents: 2000 });
+    const res = await post({ invoiceIds: [i7, i99], creditMemoIds: [cm10, cm2, cm9], receiptIds: [late, early], confirmMultipleReceipts: true });
+    expect(res.statusCode).toBe(200);
+    const b = res.json().bundle;
+    expect(ids(b.receipts)).toEqual([early, late]);
+    // Credit memos by date, then number in natural order.
+    expect(numbers(b.creditMemos)).toEqual(['CM-9', 'CM-2', 'CM-10']);
+    expect(ids(b.creditMemos)).toEqual([cm9, cm2, cm10]);
+    expect(numbers(b.invoices)).toEqual(['99', '7']);
+    expect(b).toMatchObject({ year: 2027, receiptDate: '2027-01-03', totalCents: 3000 });
+    for (const d of b.creditMemos) expect(d).toMatchObject({ type: 'credit_memo', location: 'bundle', bundleId: b.id, folderId: null });
+    // The same order when the bundle is read again, and in its folder.
+    expect((await getBundle(b.id)).json().bundle).toEqual(b);
+    const listed = (await items(b.folderId)).json().items;
+    expect(listed).toEqual([{ kind: 'bundle', sortDate: '2027-01-03', bundle: b }]);
+    expect(await openIds()).toEqual([]);
+  });
+
+  it('refuses a bundle with credit memos but no invoice', async () => {
+    const cm = await creditMemo('CM-1');
+    const r = await receipt('2027-01-05', { cents: 0 });
+    const res = await post({ invoiceIds: [], creditMemoIds: [cm], receiptIds: [r], confirmAmountMismatch: true });
+    expect(res.statusCode).toBe(400);
+    expect(res.json().error).toMatchObject({ code: 'VALIDATION', message: 'A bundle needs at least one invoice and one receipt.' });
+    expect(await bundleCount()).toBe(0);
+    expect((await row(cm)).location).toBe('open_bills');
+  });
+
+  it('asks when the receipt does not match invoices minus credits, and files on confirm', async () => {
+    const inv450050 = await invoice('100', '2026-12-18', { cents: 450050 });
+    const cm50000 = await creditMemo('CM-1', '2026-12-19', { cents: -50000 });
+    const rc421050 = await receipt('2027-01-14', { cents: 421050 });
+    const body = { invoiceIds: [inv450050], creditMemoIds: [cm50000], receiptIds: [rc421050] };
+    const yearsBefore = await t.db.select().from(years);
+    const res = await post(body);
+    expect(res.statusCode).toBe(409);
+    expect(res.json().error).toMatchObject({
+      code: 'AMOUNT_MISMATCH',
+      message: 'The receipt says $4,210.50, but the bills you ticked come to $4,000.50 (invoices $4,500.50 minus credits $500.00). Attach anyway?',
+      details: { receiptCents: 421050, invoicesCents: 450050, creditsCents: 50000 },
+    });
+    // Nothing was made while asking.
+    expect(await bundleCount()).toBe(0);
+    expect(await t.db.select().from(years)).toEqual(yearsBefore);
+    expect(await t.db.select().from(folders)).toEqual([]);
+    expect((await row(inv450050)).location).toBe('open_bills');
+    expect((await row(cm50000)).location).toBe('open_bills');
+    expect((await row(rc421050)).location).toBe('unattached');
+
+    const ok = await post({ ...body, confirmAmountMismatch: true });
+    expect(ok.statusCode).toBe(200);
+    expect(ids(ok.json().bundle.creditMemos)).toEqual([cm50000]);
+  });
+
+  it('files without a question when the amounts match to the cent, and asks when one cent is off', async () => {
+    const i = await invoice('100', '2026-12-18', { cents: 450050 });
+    const cm = await creditMemo('CM-1', '2026-12-19', { cents: -50000 });
+    const off = await receipt('2027-01-14', { cents: 400051 });
+    expect((await post({ invoiceIds: [i], creditMemoIds: [cm], receiptIds: [off] })).json().error.code).toBe('AMOUNT_MISMATCH');
+    const exact = await receipt('2027-01-14', { cents: 400050 });
+    const res = await post({ invoiceIds: [i], creditMemoIds: [cm], receiptIds: [exact] });
+    expect(res.statusCode).toBe(200);
+    expect(res.json().bundle.totalCents).toBe(400050);
+  });
+
+  it('says only the invoices when no credit memo is ticked, and compares them alone', async () => {
+    const i = await invoice('100', '2026-12-18', { cents: 450050 });
+    const r = await receipt('2027-01-14', { cents: 421050 });
+    const res = await post({ invoiceIds: [i], receiptIds: [r] });
+    expect(res.json().error).toMatchObject({
+      code: 'AMOUNT_MISMATCH',
+      message: 'The receipt says $4,210.50, but the bills you ticked come to $4,500.50. Attach anyway?',
+      details: { receiptCents: 421050, invoicesCents: 450050, creditsCents: 0 },
+    });
+  });
+
+  it('adds several receipts together before comparing', async () => {
+    const i = await invoice('100', '2026-12-18', { cents: 450050 });
+    const cm = await creditMemo('CM-1', '2026-12-19', { cents: -50000 });
+    const a = await receipt('2027-01-14', { cents: 200000 });
+    const b = await receipt('2027-01-15', { cents: 200050 });
+    const ok = await post({ invoiceIds: [i], creditMemoIds: [cm], receiptIds: [a, b], confirmMultipleReceipts: true });
+    expect(ok.statusCode).toBe(200);
+    expect(ok.json().bundle.totalCents).toBe(400050);
+
+    const i2 = await invoice('200', '2026-12-18', { cents: 1000 });
+    const c = await receipt('2027-01-14', { cents: 600 });
+    const d = await receipt('2027-01-15', { cents: 600 });
+    const asked = await post({ invoiceIds: [i2], receiptIds: [c, d], confirmMultipleReceipts: true });
+    expect(asked.json().error).toMatchObject({
+      code: 'AMOUNT_MISMATCH',
+      message: 'The receipts add up to $12.00, but the bills you ticked come to $10.00. Attach anyway?',
+      details: { receiptCents: 1200, invoicesCents: 1000, creditsCents: 0 },
+    });
+  });
+
+  it('refuses a member without a total, naming it, and never counts it as $0.00', async () => {
+    // Counted as $0.00 these would match, so a pass here would mean the missing amount was treated as zero.
+    const old = await invoice('123', '2026-12-18', { cents: null });
+    const r = await receipt('2027-01-14', { cents: 0 });
+    const flags = { confirmMultipleReceipts: true, confirmAmountMismatch: true };
+    const res = await post({ invoiceIds: [old], receiptIds: [r], ...flags });
+    expect(res.statusCode).toBe(400);
+    expect(res.json().error).toMatchObject({ code: 'VALIDATION', message: 'Invoice 123 from Permobil has no total. Add it with Edit details, then try again.' });
+
+    const i = await invoice('124', '2026-12-18', { cents: 0 });
+    const oldReceipt = await receipt('2027-01-14', { cents: null });
+    const res2 = await post({ invoiceIds: [i], receiptIds: [oldReceipt], ...flags });
+    expect(res2.json().error).toMatchObject({
+      code: 'VALIDATION',
+      message: 'The receipt from Permobil paid on 2027-01-14 has no amount. Add it with Edit details, then try again.',
+    });
+    expect(await bundleCount()).toBe(0);
+    expect((await row(old)).location).toBe('open_bills');
+
+    // A bundle made before totals were required: adding or replacing a receipt compares the whole bundle, so it is refused too.
+    const b = await bundle({ number: 'OLD-1' });
+    await t.db.update(documents).set({ totalCents: null }).where(eq(documents.id, b.invoiceId));
+    const extra = await receipt('2027-01-20', { cents: 0 });
+    const added = await addReceipt(b.id, { receiptId: extra, invoiceIds: [], ...flags });
+    expect(added.json().error).toMatchObject({ code: 'VALIDATION', message: 'Invoice OLD-1 from Permobil has no total. Add it with Edit details, then try again.' });
+    const swapped = await replace(b.id, b.receiptId, extra, filer, { confirmAmountMismatch: true });
+    expect(swapped.json().error.code).toBe('VALIDATION');
+    expect((await row(extra)).location).toBe('unattached');
+  });
+
+  it('asks about two receipts before it asks about the amounts, and each flag answers only its own question', async () => {
+    const i = await invoice('100', '2026-12-18', { cents: 1000 });
+    const a = await receipt('2027-01-14', { cents: 700 });
+    const b = await receipt('2027-01-15', { cents: 700 });
+    const body = { invoiceIds: [i], receiptIds: [a, b] };
+    expect((await post(body)).json().error.code).toBe('MULTIPLE_RECEIPTS');
+    expect((await post({ ...body, confirmAmountMismatch: true })).json().error.code).toBe('MULTIPLE_RECEIPTS');
+    expect((await post({ ...body, confirmMultipleReceipts: true })).json().error.code).toBe('AMOUNT_MISMATCH');
+    expect(await bundleCount()).toBe(0);
+    expect((await post({ ...body, confirmMultipleReceipts: true, confirmAmountMismatch: true })).statusCode).toBe(200);
+  });
+
+  it('compares the whole bundle when a receipt is added later or replaced', async () => {
+    const i = await invoice('100', '2026-12-18', { cents: 450050 });
+    const cm = await creditMemo('CM-1', '2026-12-19', { cents: -50000 });
+    const first = await receipt('2027-01-14', { cents: 400050 });
+    const made = await post({ invoiceIds: [i], creditMemoIds: [cm], receiptIds: [first] });
+    expect(made.statusCode).toBe(200);
+    const id = made.json().bundle.id;
+
+    // A second receipt alone no longer matches the bills already in the bundle.
+    const second = await receipt('2027-01-20', { cents: 1000 });
+    const asked = await addReceipt(id, { receiptId: second, invoiceIds: [], confirmMultipleReceipts: true });
+    expect(asked.statusCode).toBe(409);
+    expect(asked.json().error).toMatchObject({
+      code: 'AMOUNT_MISMATCH',
+      message: 'The receipts add up to $4,010.50, but the bills in this bundle come to $4,000.50 (invoices $4,500.50 minus credits $500.00). Attach anyway?',
+      details: { receiptCents: 401050, invoicesCents: 450050, creditsCents: 50000 },
+    });
+    expect((await row(second)).location).toBe('unattached');
+    // Adding always asks about the second receipt first: with no answers at all (although the amounts differ too),
+    // and with only the amount answered.
+    const bare = await addReceipt(id, { receiptId: second, invoiceIds: [] });
+    expect(bare.json().error).toMatchObject({ code: 'MULTIPLE_RECEIPTS', message: 'This bundle already has a receipt. Did you mean to include two?' });
+    expect((await addReceipt(id, { receiptId: second, invoiceIds: [], confirmAmountMismatch: true })).json().error.code).toBe('MULTIPLE_RECEIPTS');
+
+    // With the invoice it paid (and a credit memo) the whole bundle matches again: no amount question.
+    const i2 = await invoice('101', '2026-12-20', { cents: 1500 });
+    const cm2 = await creditMemo('CM-2', '2026-12-21', { cents: -500 });
+    const ok = await addReceipt(id, { receiptId: second, invoiceIds: [i2], creditMemoIds: [cm2], confirmMultipleReceipts: true });
+    expect(ok.statusCode).toBe(200);
+    expect(ids(ok.json().bundle.creditMemos)).toEqual([cm, cm2]);
+    expect(ids(ok.json().bundle.invoices)).toEqual([i, i2]);
+
+    // Replacing the second receipt with one for a different amount asks, about the whole bundle.
+    const wrong = await receipt('2027-01-21', { cents: 2000 });
+    const replaceAsked = await replace(id, second, wrong);
+    expect(replaceAsked.json().error).toMatchObject({
+      code: 'AMOUNT_MISMATCH',
+      message: 'The receipts add up to $4,020.50, but the bills in this bundle come to $4,010.50 (invoices $4,515.50 minus credits $505.00). Attach anyway?',
+      details: { receiptCents: 402050, invoicesCents: 451550, creditsCents: 50500 },
+    });
+    expect(await row(second)).toMatchObject({ location: 'bundle', bundleId: id });
+    expect((await row(wrong)).location).toBe('unattached');
+    const swapped = await replace(id, second, wrong, filer, { confirmAmountMismatch: true });
+    expect(swapped.statusCode).toBe(200);
+    // A replacement that makes the whole bundle add up needs no question.
+    const right = await receipt('2027-01-22', { cents: 1000 });
+    expect((await replace(id, wrong, right)).statusCode).toBe(200);
+  });
+
+  it('unfiles credit memos back to Open Bills and receipts to waiting', async () => {
+    const i = await invoice('100', '2026-12-18', { cents: 5000 });
+    const cm = await creditMemo('CM-1', '2026-12-19', { cents: -1000 });
+    const r = await receipt('2027-01-14', { cents: 4000 });
+    const b = (await post({ invoiceIds: [i], creditMemoIds: [cm], receiptIds: [r] })).json().bundle;
+    expect((await unfile(b.id)).statusCode).toBe(204);
+    expect(await row(cm)).toMatchObject({ location: 'open_bills', bundleId: null, folderId: null });
+    expect(await row(i)).toMatchObject({ location: 'open_bills', bundleId: null, folderId: null });
+    expect(await row(r)).toMatchObject({ location: 'unattached', bundleId: null, folderId: null });
+    expect((await openIds()).sort()).toEqual([cm, i].sort());
+  });
+
+  it('rejects a credit memo from another vendor', async () => {
+    const i = await invoice('100', '2026-12-18', { cents: 1000 });
+    const cm = await creditMemo('CM-1', '2026-12-19', { vendor: 'Invacare', cents: -1000 });
+    const r = await receipt('2027-01-14', { cents: 0 });
+    const flags = { confirmMultipleReceipts: true, confirmAmountMismatch: true };
+    const res = await post({ invoiceIds: [i], creditMemoIds: [cm], receiptIds: [r], ...flags });
+    expect(res.statusCode).toBe(409);
+    expect(res.json().error.code).toBe('MIXED_VENDORS');
+    const b = await bundle();
+    const later = await receipt('2027-01-20', { cents: 0 });
+    expect((await addReceipt(b.id, { receiptId: later, invoiceIds: [], creditMemoIds: [cm], ...flags })).json().error.code).toBe('MIXED_VENDORS');
+    expect((await row(cm)).location).toBe('open_bills');
+    expect((await row(later)).location).toBe('unattached');
+  });
+
+  it('refuses a credit memo that is not in Open Bills, and a document given as the wrong kind', async () => {
+    const i = await invoice('100', '2026-12-18', { cents: 1000 });
+    const r = await receipt('2027-01-14', { cents: 1000 });
+    const filed = await creditMemo('CM-F', '2026-12-19', { location: 'folder' });
+    const notOpen = await post({ invoiceIds: [i], creditMemoIds: [filed], receiptIds: [r], confirmAmountMismatch: true });
+    expect(notOpen.statusCode).toBe(409);
+    expect(notOpen.json().error).toMatchObject({
+      code: 'INVOICE_NOT_OPEN',
+      message: 'One of these bills is no longer in Open Bills. Someone may have just filed it. Refresh and try again.',
+      details: { invoiceIds: [filed] },
+    });
+    const cm = await creditMemo('CM-1');
+    const i2 = await invoice('101', '2026-12-18', { cents: 1000 });
+    for (const body of [
+      { invoiceIds: [i], creditMemoIds: [i2], receiptIds: [r] },
+      { invoiceIds: [cm], receiptIds: [r] },
+      { invoiceIds: [i], creditMemoIds: [r], receiptIds: [r] },
+      { invoiceIds: [i], receiptIds: [cm] },
+    ]) {
+      const res = await post({ ...body, confirmAmountMismatch: true });
+      expect(res.statusCode).toBe(400);
+      expect(res.json().error.code).toBe('VALIDATION');
+    }
+    expect(await bundleCount()).toBe(0);
+  });
+
+  it('keeps every other refusal when every flag is set', async () => {
+    const flags = { confirmMultipleReceipts: true, confirmAmountMismatch: true };
+    const i = await invoice('100', '2026-12-18', { cents: 1000 });
+    const cm = await creditMemo('CM-1');
+    const r = await receipt('2027-01-14', { cents: 5 });
+    const filedInvoice = await invoice('F-1', '2026-12-18', { location: 'folder' });
+    const otherVendor = await invoice('O-1', '2026-12-18', { vendor: 'Invacare' });
+    const b = await bundle({ paymentDate: '2027-01-05' });
+    const expectations: [Record<string, unknown>, string][] = [
+      [{ invoiceIds: [filedInvoice], creditMemoIds: [cm], receiptIds: [r] }, 'INVOICE_NOT_OPEN'],
+      [{ invoiceIds: [i, otherVendor], creditMemoIds: [cm], receiptIds: [r] }, 'MIXED_VENDORS'],
+      [{ invoiceIds: [i], creditMemoIds: [cm], receiptIds: [b.receiptId] }, 'RECEIPT_IN_USE'],
+    ];
+    for (const [body, code] of expectations) expect((await post({ ...body, ...flags })).json().error.code).toBe(code);
+    expect((await addReceipt(b.id, { receiptId: r, invoiceIds: [filedInvoice], ...flags })).json().error.code).toBe('INVOICE_NOT_OPEN');
+    expect((await addReceipt(b.id, { receiptId: r, invoiceIds: [otherVendor], ...flags })).json().error.code).toBe('MIXED_VENDORS');
+    expect((await replace(b.id, b.receiptId, b.receiptId, filer, { confirmAmountMismatch: true })).json().error.code).toBe('RECEIPT_IN_USE');
+    await setYear(2026, 'closed');
+    const closed = await receipt('2026-12-30', { cents: 5 });
+    expect((await post({ invoiceIds: [i], creditMemoIds: [cm], receiptIds: [closed], ...flags })).json().error.code).toBe('YEAR_CLOSED');
+    expect((await addReceipt(b.id, { receiptId: closed, invoiceIds: [], ...flags })).json().error.code).toBe('YEAR_CLOSED');
+    expect((await replace(b.id, b.receiptId, closed, filer, { confirmAmountMismatch: true })).json().error.code).toBe('YEAR_CLOSED');
+    expect(await bundleCount()).toBe(1);
+    expect((await row(cm)).location).toBe('open_bills');
+    expect((await row(r)).location).toBe('unattached');
+  });
+
+  it('lets only one of two simultaneous requests bundle the same credit memo', async () => {
+    // As for invoices: the in-memory database runs one query at a time; row locking is proven on real PostgreSQL.
+    const cm = await creditMemo('CM-1', '2026-12-19', { cents: -1000 });
+    const a = await invoice('1', '2026-12-18', { cents: 1000 });
+    const b = await invoice('2', '2026-12-18', { cents: 1000 });
+    const [ra, rb] = [await receipt('2027-01-14', { cents: 0 }), await receipt('2027-01-15', { cents: 0 })];
+    const [x, y] = await Promise.all([
+      post({ invoiceIds: [a], creditMemoIds: [cm], receiptIds: [ra] }),
+      post({ invoiceIds: [b], creditMemoIds: [cm], receiptIds: [rb] }),
+    ]);
+    expect([x.statusCode, y.statusCode].sort()).toEqual([200, 409]);
+    const loser = x.statusCode === 409 ? x : y;
+    expect(loser.json().error).toMatchObject({ code: 'INVOICE_NOT_OPEN', details: { invoiceIds: [cm] } });
+    const all = await t.db.select().from(bundles);
+    expect(all).toHaveLength(1);
+    expect((await row(cm)).bundleId).toBe(all[0]!.id);
+    const loserReceipt = x.statusCode === 409 ? ra : rb;
+    const loserInvoice = x.statusCode === 409 ? a : b;
+    expect((await row(loserReceipt)).location).toBe('unattached');
+    expect((await row(loserInvoice)).location).toBe('open_bills');
+  });
+
+  it('records the credit memos and the three sums in the audit trail', async () => {
+    const i = await invoice('100', '2026-12-18', { cents: 450050 });
+    const cm = await creditMemo('CM-1', '2026-12-19', { cents: -50000 });
+    const r = await receipt('2027-01-14', { cents: 421050 });
+    const made = await post({ invoiceIds: [i], creditMemoIds: [cm], receiptIds: [r], confirmAmountMismatch: true });
+    const id = made.json().bundle.id;
+    const later = await receipt('2027-01-20', { cents: 0 });
+    await addReceipt(id, { receiptId: later, invoiceIds: [], confirmMultipleReceipts: true, confirmAmountMismatch: true });
+    const swap = await receipt('2027-01-21', { cents: 100 });
+    await replace(id, later, swap, filer, { confirmAmountMismatch: true });
+    await unfile(id);
+    const entries = (await t.db.select().from(auditEntries)).filter((e) => e.action.startsWith('bundle.'));
+    expect(entries.map((e) => e.action)).toEqual(['bundle.create', 'bundle.add_receipt', 'bundle.replace_receipt', 'bundle.unfile']);
+    const [create, add, swapped, unfiled] = entries;
+    expect(create!.summary).toBe(`${filer.ctx.user.name} bundled 1 invoice and 1 credit memo from Permobil with 1 receipt paid on 2027-01-14 (2027)`);
+    expect(create!.after).toMatchObject({
+      creditMemoIds: [cm],
+      invoiceIds: [i],
+      receiptIds: [r],
+      amounts: { receiptCents: 421050, invoicesCents: 450050, creditsCents: 50000, matches: false },
+    });
+    expect(add!.before).toMatchObject({ creditMemoIds: [cm], amounts: { receiptCents: 421050, matches: false } });
+    expect(add!.after).toMatchObject({ creditMemoIds: [cm], receiptIds: [r, later], amounts: { receiptCents: 421050, invoicesCents: 450050, creditsCents: 50000 } });
+    expect(swapped!.after).toMatchObject({ creditMemoIds: [cm], receiptIds: [r, swap], amounts: { receiptCents: 421150 } });
+    expect(unfiled!.before).toMatchObject({ creditMemoIds: [cm], amounts: { receiptCents: 421150, invoicesCents: 450050, creditsCents: 50000, matches: false } });
+  });
+
+  it('keeps another organization\'s credit memos out of reach', async () => {
+    const [org] = await t.db.insert(organizations).values({ name: 'Other Co' }).returning();
+    const [user] = await t.db
+      .insert(users)
+      .values({ organizationId: org!.id, username: 'other', displayName: 'Other', passwordHash: 'x', role: 'admin' })
+      .returning();
+    const theirs = await creditMemo('CM-1', '2026-12-19', { orgId: org!.id, createdBy: user!.id });
+    const i = await invoice('100', '2026-12-18', { cents: 1000 });
+    const r = await receipt('2027-01-14', { cents: 2000 });
+    const res = await post({ invoiceIds: [i], creditMemoIds: [theirs], receiptIds: [r], confirmAmountMismatch: true });
+    expect(res.statusCode).toBe(404);
+    const b = await bundle();
+    const later = await receipt('2027-01-20', { cents: 0 });
+    const added = await addReceipt(b.id, { receiptId: later, invoiceIds: [], creditMemoIds: [theirs], confirmMultipleReceipts: true, confirmAmountMismatch: true });
+    expect(added.statusCode).toBe(404);
+    expect((await row(theirs)).location).toBe('open_bills');
+    expect(await bundleCount()).toBe(1);
   });
 });

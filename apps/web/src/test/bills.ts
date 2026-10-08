@@ -1,11 +1,21 @@
 import { http, HttpResponse, type JsonBodyType } from 'msw';
 import {
+  amountMismatchMessage,
+  bundleAmounts,
   compareOpenBillRows,
   compareOpenBills,
   compareVendorNames,
+  duplicateMessage,
   isCalendarDate,
+  MAX_CENTS,
+  MIN_CENTS,
+  multipleReceiptsMessage,
+  noTotalMessage,
   normalizeInvoiceNumber,
   normalizeVendorName,
+  parseAmountCents,
+  sumCents,
+  totalSignAllowed,
   type BundleDto,
   type DocumentDto,
   type FolderItem,
@@ -55,14 +65,11 @@ const NOT_FOUND_DOC = 'One of the chosen documents could not be found. Refresh a
 const forbidden = () => new Refusal('FORBIDDEN', 'You do not have permission to do that.', 403);
 const plainDoc = (d: DocumentDto): DocumentDto => d;
 
-/** What a person typed as an amount, in cents, or null: the same rule as the server's search. */
-function amountCents(q: string): number | null {
-  const m = /^-?(\d{1,12})(?:\.(\d{0,2}))?$/.exec(q.replace(/[\s$,]/g, ''));
-  return m ? Number(m[1]) * 100 + Number((m[2] ?? '').padEnd(2, '0')) : null;
-}
-
 const docsOf = (item: FolderItem): DocumentDto[] =>
-  item.kind === 'document' ? [item.document] : [...item.bundle.receipts, ...item.bundle.invoices];
+  item.kind === 'document' ? [item.document] : [...item.bundle.receipts, ...item.bundle.creditMemos, ...item.bundle.invoices];
+
+/** What a bundle lists, or will list once a change is made. */
+type Members = { receipts: DocumentDto[]; credits: DocumentDto[]; invoices: DocumentDto[] };
 
 export type BillsOptions = {
   folders: FakeFolder[];
@@ -145,18 +152,20 @@ export function billsModel(opts: BillsOptions) {
     return (dates as string[]).sort()[0]!;
   }
 
-  function bundleDto(id: string, vendorId: string, vendorName: string, folderId: string, year: number, receipts: DocumentDto[], invoices: DocumentDto[]): BundleDto {
-    const sortedReceipts = [...receipts].sort((a, b) => (a.docDate ?? '').localeCompare(b.docDate ?? ''));
+  /** The server's order: receipts by date, then credit memos, then invoices, each by date then number. */
+  function bundleDto(id: string, vendorId: string, vendorName: string, folderId: string, year: number, m: Members): BundleDto {
+    const sortedReceipts = [...m.receipts].sort((a, b) => (a.docDate ?? '').localeCompare(b.docDate ?? ''));
     return {
       id,
       vendorId,
       vendorName,
       folderId,
       year,
-      receiptDate: earliestDate(receipts),
-      totalCents: receipts.some((r) => r.totalCents === null) ? null : receipts.reduce((sum, r) => sum + (r.totalCents ?? 0), 0),
+      receiptDate: earliestDate(m.receipts),
+      totalCents: m.receipts.some((r) => r.totalCents === null) ? null : sumCents(m.receipts.map((r) => r.totalCents!)),
       receipts: sortedReceipts,
-      invoices: [...invoices].sort(compareOpenBills),
+      creditMemos: [...m.credits].sort(compareOpenBills),
+      invoices: [...m.invoices].sort(compareOpenBills),
     };
   }
 
@@ -187,14 +196,17 @@ export function billsModel(opts: BillsOptions) {
     }
   }
 
-  function checkNewMembers(invoices: DocumentDto[], receipts: DocumentDto[]): void {
+  function checkNewMembers({ invoices, credits, receipts }: Members): void {
     if (invoices.some((d) => d.type !== 'invoice')) throw new Refusal('VALIDATION', 'Only invoices can be chosen as the bills a receipt paid.', 400);
+    if (credits.some((d) => d.type !== 'credit_memo')) {
+      throw new Refusal('VALIDATION', 'Only credit memos can be chosen as the credits used against the bills.', 400);
+    }
     if (receipts.some((d) => d.type !== 'receipt')) throw new Refusal('VALIDATION', 'Only a receipt can be attached as the receipt.', 400);
-    const notOpen = invoices.filter((d) => d.location !== 'open_bills');
+    const notOpen = [...invoices, ...credits].filter((d) => d.location !== 'open_bills');
     if (notOpen.length > 0) {
       throw new Refusal(
         'INVOICE_NOT_OPEN',
-        'One of these invoices is no longer in Open Bills. Someone may have just filed it. Refresh and try again.',
+        'One of these bills is no longer in Open Bills. Someone may have just filed it. Refresh and try again.',
         409,
         { invoiceIds: notOpen.map((d) => d.id) },
       );
@@ -214,8 +226,25 @@ export function billsModel(opts: BillsOptions) {
     const ids = new Set(docs.map((d) => d.vendorId));
     if (vendorId) ids.add(vendorId);
     const [only] = ids;
-    if (ids.size !== 1 || !only) throw new Refusal('MIXED_VENDORS', 'All invoices and receipts in a bundle must be from the same vendor.', 409);
+    if (ids.size !== 1 || !only) {
+      throw new Refusal('MIXED_VENDORS', 'All invoices, credit memos and receipts in a bundle must be from the same vendor.', 409);
+    }
     return only;
+  }
+
+  /** A document without a total (made before totals were required) is refused, never counted as $0.00. */
+  function requireTotals(vendorName: string, m: Members): void {
+    const missing = [...m.receipts, ...m.credits, ...m.invoices].find((d) => d.totalCents === null);
+    if (missing) throw new Refusal('VALIDATION', noTotalMessage({ ...missing, vendorName }), 400);
+  }
+
+  /** The amount check over the whole bundle as it would be: receipts against invoices minus the size of the credits. */
+  function checkAmounts(m: Members, where: 'ticked' | 'bundle', confirmed: boolean | undefined): void {
+    const cents = (docs: DocumentDto[]) => docs.map((d) => d.totalCents!);
+    const { matches, ...details } = bundleAmounts(cents(m.receipts), cents(m.invoices), cents(m.credits));
+    if (!matches && !confirmed) {
+      throw new Refusal('AMOUNT_MISMATCH', amountMismatchMessage({ ...details, receiptCount: m.receipts.length }, where), 409, details);
+    }
   }
 
   const unique = (ids: string[]) => [...new Set(ids)];
@@ -236,10 +265,11 @@ export function billsModel(opts: BillsOptions) {
     requireFiler();
     const text = (v: unknown) => (typeof v === 'string' ? v.trim() : '');
     const bad = () => new Refusal('VALIDATION', 'Some of the information is missing or not valid.', 400);
-    // The server's ranges: invoice and receipt amounts 0 to 2147483647, a credit memo -2147483648 to -1.
+    // The server's ranges: invoice and receipt amounts 0 to MAX_CENTS, a credit memo MIN_CENTS to -1.
     const isWhole = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v);
-    const inRange = (v: number, credit: boolean) => (credit ? v >= -2_147_483_648 && v <= -1 : v >= 0 && v <= 2_147_483_647);
-    if (meta.totalCents !== undefined && !(isWhole(meta.totalCents) && inRange(meta.totalCents, meta.kind === 'credit_memo'))) throw bad();
+    const type = meta.kind === 'credit_memo' ? 'credit_memo' : meta.kind === 'receipt' ? 'receipt' : 'invoice';
+    const inRange = (v: number) => v >= MIN_CENTS && v <= MAX_CENTS && totalSignAllowed(type, v);
+    if (meta.totalCents !== undefined && !(isWhole(meta.totalCents) && inRange(meta.totalCents))) throw bad();
     const totalCents = typeof meta.totalCents === 'number' ? meta.totalCents : null;
     if (meta.kind === 'invoice' || meta.kind === 'credit_memo') {
       const credit = meta.kind === 'credit_memo';
@@ -256,14 +286,7 @@ export function billsModel(opts: BillsOptions) {
           (d) => d.type === meta.kind && d.vendorId === vendor.id && normalizeInvoiceNumber(d.invoiceNumber ?? '') === key && d.location !== 'trash',
         );
         if (dup) {
-          throw new Refusal(
-            'DUPLICATE_INVOICE',
-            credit
-              ? 'This vendor already has a credit memo with that number. Continue only if it is really a different credit memo.'
-              : 'This vendor already has an invoice with that number. Continue only if it is really a different invoice.',
-            409,
-            { existingId: dup.id },
-          );
+          throw new Refusal('DUPLICATE_INVOICE', duplicateMessage(credit ? 'credit_memo' : 'invoice'), 409, { existingId: dup.id });
         }
       }
       const base = {
@@ -289,80 +312,78 @@ export function billsModel(opts: BillsOptions) {
       return created;
     }
     const paymentDate = text(meta.paymentDate);
-    if (meta.kind !== 'receipt' || !text(meta.vendorName) || !isCalendarDate(paymentDate)) throw bad();
+    // A receipt's amount is required, as on the server.
+    if (meta.kind !== 'receipt' || !text(meta.vendorName) || !isCalendarDate(paymentDate) || totalCents === null) throw bad();
     const vendor = vendorFor(text(meta.vendorName));
     const created = doc({ type: 'receipt', vendorId: vendor.id, vendorName: vendor.name, docDate: paymentDate, totalCents, location: 'unattached', originalName: name });
     unattached.push(created);
     return created;
   }
 
-  function createBundle(body: { invoiceIds: string[]; receiptIds: string[]; confirmMultipleReceipts?: boolean }): BundleDto {
+  type Flags = { confirmMultipleReceipts?: boolean; confirmAmountMismatch?: boolean };
+  const vendorById = (id: string) => [...vendors.values()].find((v) => v.id === id)!;
+
+  // The same order of checks as the server: members and vendor, totals, the year, then the questions, then the folder.
+  function createBundle(body: { invoiceIds: string[]; creditMemoIds?: string[]; receiptIds: string[] } & Flags): BundleDto {
     requireFiler();
     const invoiceIds = unique(body.invoiceIds);
+    const creditMemoIds = unique(body.creditMemoIds ?? []);
     const receiptIds = unique(body.receiptIds);
     if (invoiceIds.length === 0 || receiptIds.length === 0) throw new Refusal('VALIDATION', 'A bundle needs at least one invoice and one receipt.', 400);
-    const invoices = lookup(invoiceIds);
-    const receipts = lookup(receiptIds);
-    checkNewMembers(invoices, receipts);
-    const vendorId = oneVendor([...invoices, ...receipts]);
-    const year = Number(earliestDate(receipts).slice(0, 4));
+    const m: Members = { invoices: lookup(invoiceIds), credits: lookup(creditMemoIds), receipts: lookup(receiptIds) };
+    checkNewMembers(m);
+    const vendorId = oneVendor([...m.invoices, ...m.credits, ...m.receipts]);
+    const vendor = vendorById(vendorId);
+    requireTotals(vendor.name, m);
+    const year = Number(earliestDate(m.receipts).slice(0, 4));
     requireYearOpen(year);
-    if (receipts.length > 1 && !body.confirmMultipleReceipts) {
-      throw new Refusal(
-        'MULTIPLE_RECEIPTS',
-        receipts.length === 2
-          ? "You've selected two receipts for this bundle. Did you mean to include both?"
-          : `You've selected ${receipts.length} receipts for this bundle. Did you mean to include all of them?`,
-        409,
-      );
+    if (m.receipts.length > 1 && !body.confirmMultipleReceipts) {
+      throw new Refusal('MULTIPLE_RECEIPTS', multipleReceiptsMessage(m.receipts.length, 'bundling'), 409);
     }
-    const vendor = [...vendors.values()].find((v) => v.id === vendorId)!;
+    checkAmounts(m, 'ticked', body.confirmAmountMismatch);
     const folder = ensureFolder(vendor, year);
     const id = nextId();
-    attachTo(id, [...invoices, ...receipts]);
-    const bundle = bundleDto(id, vendorId, vendor.name, folder.id, year, receipts, invoices);
+    attachTo(id, [...m.invoices, ...m.credits, ...m.receipts]);
+    const bundle = bundleDto(id, vendorId, vendor.name, folder.id, year, m);
     folder.items!.unshift({ kind: 'bundle', sortDate: bundle.receiptDate, bundle });
     return bundle;
   }
 
   /** Puts the bundle in the vendor's folder for its (possibly new) year and refreshes its figures. */
-  function rebuild(folder: FakeFolder, item: Extract<FolderItem, { kind: 'bundle' }>, receipts: DocumentDto[], invoices: DocumentDto[]): BundleDto {
+  function rebuild(folder: FakeFolder, item: Extract<FolderItem, { kind: 'bundle' }>, m: Members): BundleDto {
     const old = item.bundle;
-    const year = Number(earliestDate(receipts).slice(0, 4));
-    const vendor = [...vendors.values()].find((v) => v.id === old.vendorId)!;
+    const year = Number(earliestDate(m.receipts).slice(0, 4));
     requireYearOpen(year);
-    const target = year === old.year ? folder : ensureFolder(vendor, year);
-    const bundle = bundleDto(old.id, old.vendorId, old.vendorName, target.id, year, receipts, invoices);
+    const target = year === old.year ? folder : ensureFolder(vendorById(old.vendorId), year);
+    const bundle = bundleDto(old.id, old.vendorId, old.vendorName, target.id, year, m);
     folder.items = folder.items!.filter((i) => i !== item);
     target.items!.unshift({ kind: 'bundle', sortDate: bundle.receiptDate, bundle });
     return bundle;
   }
 
-  function addReceipt(bundleId: string, body: { receiptId: string; invoiceIds: string[]; confirmMultipleReceipts?: boolean }): BundleDto {
+  function addReceipt(bundleId: string, body: { receiptId: string; invoiceIds: string[]; creditMemoIds?: string[] } & Flags): BundleDto {
     requireFiler();
     const { folder, item } = findBundle(bundleId);
     const bundle = (item as Extract<FolderItem, { kind: 'bundle' }>).bundle;
     requireYearOpen(bundle.year);
-    const invoiceIds = unique(body.invoiceIds);
     const [receipt] = lookup([body.receiptId]);
-    const invoices = lookup(invoiceIds);
-    checkNewMembers(invoices, [receipt!]);
-    oneVendor([...invoices, receipt!], bundle.vendorId);
-    const year = Number(earliestDate([...bundle.receipts, receipt!]).slice(0, 4));
-    requireYearOpen(year);
-    if (!body.confirmMultipleReceipts) {
-      const n = bundle.receipts.length;
-      throw new Refusal(
-        'MULTIPLE_RECEIPTS',
-        n === 1 ? 'This bundle already has a receipt. Did you mean to include two?' : `This bundle already has ${n} receipts. Did you mean to add another?`,
-        409,
-      );
-    }
-    attachTo(bundleId, [receipt!, ...invoices]);
-    return rebuild(folder, item as Extract<FolderItem, { kind: 'bundle' }>, [...bundle.receipts, receipt!], [...bundle.invoices, ...invoices]);
+    const fresh: Members = { receipts: [receipt!], credits: lookup(unique(body.creditMemoIds ?? [])), invoices: lookup(unique(body.invoiceIds)) };
+    checkNewMembers(fresh);
+    oneVendor([...fresh.invoices, ...fresh.credits, receipt!], bundle.vendorId);
+    const whole: Members = {
+      receipts: [...bundle.receipts, receipt!],
+      credits: [...bundle.creditMemos, ...fresh.credits],
+      invoices: [...bundle.invoices, ...fresh.invoices],
+    };
+    requireTotals(bundle.vendorName, whole);
+    requireYearOpen(Number(earliestDate(whole.receipts).slice(0, 4)));
+    if (!body.confirmMultipleReceipts) throw new Refusal('MULTIPLE_RECEIPTS', multipleReceiptsMessage(bundle.receipts.length, 'adding'), 409);
+    checkAmounts(whole, 'bundle', body.confirmAmountMismatch);
+    attachTo(bundleId, [receipt!, ...fresh.invoices, ...fresh.credits]);
+    return rebuild(folder, item as Extract<FolderItem, { kind: 'bundle' }>, whole);
   }
 
-  function replaceReceipt(bundleId: string, receiptId: string, body: { newReceiptId: string }): BundleDto {
+  function replaceReceipt(bundleId: string, receiptId: string, body: { newReceiptId: string } & Flags): BundleDto {
     requireFiler();
     const { folder, item } = findBundle(bundleId);
     const bundle = (item as Extract<FolderItem, { kind: 'bundle' }>).bundle;
@@ -370,15 +391,16 @@ export function billsModel(opts: BillsOptions) {
     const [fresh] = lookup([body.newReceiptId]);
     const old = bundle.receipts.find((r) => r.id === receiptId);
     if (!old) throw new Refusal('NOT_FOUND', 'That receipt is not on this bundle.', 404);
-    checkNewMembers([], [fresh!]);
+    checkNewMembers({ receipts: [fresh!], credits: [], invoices: [] });
     oneVendor([fresh!], bundle.vendorId);
-    const others = bundle.receipts.filter((r) => r.id !== receiptId);
-    const year = Number(earliestDate([...others, fresh!]).slice(0, 4));
-    requireYearOpen(year);
+    const whole: Members = { receipts: [...bundle.receipts.filter((r) => r.id !== receiptId), fresh!], credits: bundle.creditMemos, invoices: bundle.invoices };
+    requireTotals(bundle.vendorName, whole);
+    requireYearOpen(Number(earliestDate(whole.receipts).slice(0, 4)));
+    checkAmounts(whole, 'bundle', body.confirmAmountMismatch);
     Object.assign(old, { location: 'unattached', bundleId: null, folderId: null });
     unattached.push(old);
     attachTo(bundleId, [fresh!]);
-    return rebuild(folder, item as Extract<FolderItem, { kind: 'bundle' }>, [...others, fresh!], bundle.invoices);
+    return rebuild(folder, item as Extract<FolderItem, { kind: 'bundle' }>, whole);
   }
 
   const guard = (run: () => object) => {
@@ -399,7 +421,7 @@ export function billsModel(opts: BillsOptions) {
         if (role() === 'viewer' && !opts.viewersSee) throw forbidden();
         const q = (url.searchParams.get('q') ?? '').trim().toLowerCase();
         const vendorId = url.searchParams.get('vendorId');
-        const cents = amountCents(q);
+        const cents = parseAmountCents(q);
         const counts = new Map<string, { vendorId: string; vendorName: string; count: number }>();
         for (const b of openBills) {
           const v = counts.get(b.vendorId!) ?? { vendorId: b.vendorId!, vendorName: b.vendorName!, count: 0 };
@@ -447,7 +469,7 @@ export function billsModel(opts: BillsOptions) {
     http.put('/api/bundles/:id/receipts/:receiptId', async ({ request, params }) => {
       const body = await request.json();
       recordBundle('PUT', `/api/bundles/${String(params.id)}/receipts/${String(params.receiptId)}`, body);
-      return guard(() => ({ bundle: replaceReceipt(String(params.id), String(params.receiptId), body as { newReceiptId: string }) }));
+      return guard(() => ({ bundle: replaceReceipt(String(params.id), String(params.receiptId), body as Parameters<typeof replaceReceipt>[2]) }));
     }),
   ];
 
@@ -456,9 +478,9 @@ export function billsModel(opts: BillsOptions) {
     sent,
     /** Used by the upload route of the folder fake for invoices and receipts. */
     upload: (meta: Record<string, unknown>, name: string): Response => guard(() => ({ document: createFromUpload(meta, name) })),
-    /** The cabinet fake calls this when a bundle is unfiled: its invoices go back to Open Bills. */
+    /** The cabinet fake calls this when a bundle is unfiled: its invoices and credit memos go back to Open Bills, its receipts wait. */
     unfiled: (bundle: BundleDto) => {
-      for (const d of bundle.invoices) openBills.push(Object.assign(d, { location: 'open_bills', bundleId: null }));
+      for (const d of [...bundle.creditMemos, ...bundle.invoices]) openBills.push(Object.assign(d, { location: 'open_bills', bundleId: null }));
       for (const d of bundle.receipts) unattached.push(Object.assign(d, { location: 'unattached', bundleId: null }));
     },
     /** The cabinet fake calls this for "Move to Trash" on an open bill. Returns false when it is not one. */
@@ -469,5 +491,7 @@ export function billsModel(opts: BillsOptions) {
     },
     openBills,
     unattached,
+    /** Every document the fake knows, wherever it is, for tests that need an id. */
+    everyDocument,
   };
 }

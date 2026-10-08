@@ -62,12 +62,17 @@ export const documentItem = (over: Partial<DocumentDto> = {}, sortDate = over.do
 });
 
 export const bundleItem = (
-  over: Partial<Omit<BundleDto, 'receipts' | 'invoices'>> & { receipts?: Partial<DocumentDto>[]; invoices?: Partial<DocumentDto>[] } = {},
+  over: Partial<Omit<BundleDto, 'receipts' | 'creditMemos' | 'invoices'>> & {
+    receipts?: Partial<DocumentDto>[];
+    creditMemos?: Partial<DocumentDto>[];
+    invoices?: Partial<DocumentDto>[];
+  } = {},
 ): FolderItem => {
   const id = over.id ?? nextId();
-  const inBundle = (d: Partial<DocumentDto>, type: 'invoice' | 'receipt') =>
+  const inBundle = (d: Partial<DocumentDto>, type: 'invoice' | 'receipt' | 'credit_memo') =>
     makeDocument({ type, location: 'bundle', bundleId: id, vendorName: over.vendorName ?? 'Permobil', ...d });
   const receipts = (over.receipts ?? [{}]).map((d) => inBundle(d, 'receipt'));
+  const creditMemos = (over.creditMemos ?? []).map((d) => inBundle(d, 'credit_memo'));
   const invoices = (over.invoices ?? [{}]).map((d) => inBundle(d, 'invoice'));
   const bundle: BundleDto = {
     id,
@@ -78,6 +83,7 @@ export const bundleItem = (
     receiptDate: over.receiptDate ?? receipts[0]?.docDate ?? '2026-01-01',
     totalCents: over.totalCents ?? null,
     receipts,
+    creditMemos,
     invoices,
   };
   return { kind: 'bundle', sortDate: bundle.receiptDate, bundle };
@@ -88,7 +94,7 @@ const FORBIDDEN = () => errorBody('FORBIDDEN', 'You do not have permission to do
 const NOT_FOUND = () => errorBody('NOT_FOUND', 'That folder does not exist.', 404);
 
 function docsOf(item: FolderItem): DocumentDto[] {
-  return item.kind === 'document' ? [item.document] : [...item.bundle.receipts, ...item.bundle.invoices];
+  return item.kind === 'document' ? [item.document] : [...item.bundle.receipts, ...item.bundle.creditMemos, ...item.bundle.invoices];
 }
 
 export function cabinetHandlers(opts: {

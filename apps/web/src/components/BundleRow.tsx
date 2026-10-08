@@ -1,5 +1,5 @@
 import { useId, useState } from 'react';
-import type { BundleDto, DocumentDto } from '@manila/shared';
+import { plural, type BundleDto, type DocumentDto } from '@manila/shared';
 import { api } from '../api.ts';
 import { formatCentsOrNote, formatDate } from '../format.ts';
 import { useRefreshCabinet } from '../folders.ts';
@@ -14,7 +14,10 @@ type Props = {
   canFile: boolean;
 };
 
-/** A bundle: receipts clipped to the invoices they paid. Closed it is one line; opened it lists the files, receipts first. */
+/**
+ * A bundle: receipts clipped to the invoices they paid and any credit memos used against them. Closed it is one line;
+ * opened it lists the files in the bundle's order: receipts, then credit memos, then invoices (spec 5.2).
+ */
 export function BundleRow({ bundle, canFile }: Props) {
   const panel = useId();
   const refresh = useRefreshCabinet();
@@ -23,7 +26,8 @@ export function BundleRow({ bundle, canFile }: Props) {
   const [adding, setAdding] = useState(false);
   const [left, setLeft] = useState(false);
   const [replacing, setReplacing] = useState<DocumentDto | null>(null);
-  const invoices = `${bundle.invoices.length} ${bundle.invoices.length === 1 ? 'invoice' : 'invoices'}`;
+  const credits = bundle.creditMemos.length;
+  const contents = `${plural(bundle.invoices.length, 'invoice')}${credits > 0 ? `, ${plural(credits, 'credit memo')}` : ''}`;
   const pdf = `/api/bundles/${bundle.id}/pdf`;
   return (
     <li className="bundle">
@@ -32,7 +36,7 @@ export function BundleRow({ bundle, canFile }: Props) {
         <span className="bundle__vendor">{bundle.vendorName}</span>
         <span className="tag">Paid</span>
         <span className="bundle__meta">Receipt {formatDate(bundle.receiptDate)}</span>
-        <span className="bundle__meta">{invoices}</span>
+        <span className="bundle__meta">{contents}</span>
         {bundle.totalCents !== null && <span className="mono">{formatCentsOrNote(bundle.totalCents)}</span>}
       </button>
       <div className="bundle__actions">
@@ -45,8 +49,8 @@ export function BundleRow({ bundle, canFile }: Props) {
       </div>
       {left && <p role="status" className="message message--ok">The receipt was saved but is not attached to a bill yet.</p>}
       {open && (
-        <ul id={panel} className="bundle__files" aria-label="Receipts and invoices in this bundle">
-          {[...bundle.receipts, ...bundle.invoices].map((d) => (
+        <ul id={panel} className="bundle__files" aria-label={credits > 0 ? 'Receipts, credit memos and invoices in this bundle' : 'Receipts and invoices in this bundle'}>
+          {[...bundle.receipts, ...bundle.creditMemos, ...bundle.invoices].map((d) => (
             <DocumentRow
               key={d.id}
               document={d}
@@ -68,7 +72,10 @@ export function BundleRow({ bundle, canFile }: Props) {
       {asking && (
         <ConfirmDialog
           title="Unfile bundle"
-          message="Unfile this bundle? Its invoices go back to Open Bills and its receipt becomes unattached."
+          // Spec 5.6: invoices and credit memos return to Open Bills, receipts go to Receipts waiting.
+          message={`Unfile this bundle? Its invoices${credits > 0 ? ' and credit memos' : ''} go back to Open Bills and its ${
+            bundle.receipts.length === 1 ? 'receipt goes' : 'receipts go'
+          } to Receipts waiting.`}
           confirmLabel="Unfile bundle"
           onConfirm={async () => {
             await api.post(`/api/bundles/${bundle.id}/unfile`);

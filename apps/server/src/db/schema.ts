@@ -12,6 +12,7 @@ import {
   uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core';
+import type { DocumentType } from '@manila/shared';
 
 const id = () => uuid('id').primaryKey().defaultRandom();
 const createdAt = () => timestamp('created_at', { withTimezone: true }).notNull().defaultNow();
@@ -156,7 +157,7 @@ export const documents = pgTable(
     mime: text('mime').notNull(),
     sizeBytes: integer('size_bytes').notNull(),
     originalName: text('original_name').notNull(),
-    type: text('type').$type<'invoice' | 'receipt' | 'credit_memo' | 'misc'>().notNull(),
+    type: text('type').$type<DocumentType>().notNull(),
     vendorId: uuid('vendor_id').references(() => vendors.id),
     invoiceNumber: text('invoice_number'),
     invoiceNumberKey: text('invoice_number_key'),

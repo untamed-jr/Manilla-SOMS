@@ -150,10 +150,10 @@ export async function buildBundlePdf(dataDir: string, docs: PdfSource[]): Promis
   return out.save();
 }
 
-/** The bundle's files in the same order the bundle lists them (receipts, then invoices), with the name for the download. */
+/** The bundle's files in the same order the bundle lists them (receipts, then credit memos, then invoices), with the name for the download. */
 export async function loadBundlePdfSources(db: Db, ctx: Ctx, id: string): Promise<{ fileName: string; docs: PdfSource[] }> {
   const bundle = await loadBundle(db, ctx, id);
-  const ordered = [...bundle.receipts, ...bundle.invoices];
+  const ordered = [...bundle.receipts, ...bundle.creditMemos, ...bundle.invoices];
   const rows = ordered.length
     ? await db
         .select({ id: documents.id, sha256: documents.sha256 })

@@ -275,13 +275,13 @@ describe('GET /api/bundles/:id/pdf', () => {
   async function seed(orgId = TEST_ORG_ID, pages?: { receipt: number; invoice: number }) {
     const filer = await t.as('filer');
     const [v] = await t.db.insert(vendors).values({ organizationId: orgId, name: 'Per/mobil', nameKey: normalizeVendorName(`Per/mobil ${orgId}`) }).returning();
-    const mk = async (type: 'invoice' | 'receipt', buf: Buffer, over: Partial<typeof documents.$inferInsert>) => {
+    const mk = async (type: 'invoice' | 'receipt' | 'credit_memo', buf: Buffer, over: Partial<typeof documents.$inferInsert>) => {
       const f = await putFile(t.dataDir, buf);
       const [d] = await t.db
         .insert(documents)
         .values({
           organizationId: orgId, sha256: f.sha256, mime: f.mime, sizeBytes: f.sizeBytes, originalName: `${type}.pdf`, type,
-          vendorId: v!.id, source: 'upload', location: type === 'invoice' ? 'open_bills' : 'unattached', createdBy: filer.ctx.user.id, ...over,
+          vendorId: v!.id, source: 'upload', location: type === 'receipt' ? 'unattached' : 'open_bills', totalCents: 0, createdBy: filer.ctx.user.id, ...over,
         })
         .returning();
       return d!.id;
@@ -291,8 +291,24 @@ describe('GET /api/bundles/:id/pdf', () => {
     const early = await mk('invoice', await makePdf(pages ? Array.from({ length: pages.invoice }, () => [500, 600] as [number, number]) : [[500, 600], [510, 610]]), { docDate: '2026-12-01', invoiceNumber: 'A-1', invoiceNumberKey: 'A1' });
     const res = await filer.inject({ method: 'POST', url: '/api/bundles', payload: { invoiceIds: [late, early], receiptIds: [receiptId] } });
     expect(res.statusCode).toBe(200);
-    return { filer, id: res.json().bundle.id as string, bundle: res.json().bundle };
+    return { filer, id: res.json().bundle.id as string, bundle: res.json().bundle, mk };
   }
+
+  it('puts the credit memo pages between the receipt and the invoices', async () => {
+    const { filer, mk } = await seed();
+    // A second bundle: invoice $100.00, credit memos -$10.00 and -$20.00, receipt $70.00, each with its own page size.
+    const invoice = await mk('invoice', await makePdf([[520, 620]]), { docDate: '2026-11-01', invoiceNumber: 'C-1', invoiceNumberKey: 'C1', totalCents: 10000 });
+    const cmLate = await mk('credit_memo', await makePdf([[402, 502]]), { docDate: '2026-11-20', invoiceNumber: 'CM-1', invoiceNumberKey: 'CM1', totalCents: -1000 });
+    const cmEarly = await mk('credit_memo', await makePdf([[401, 501]]), { docDate: '2026-11-10', invoiceNumber: 'CM-2', invoiceNumberKey: 'CM2', totalCents: -2000 });
+    const receipt = await mk('receipt', await makePdf([[310, 410]]), { docDate: '2027-02-01', totalCents: 7000 });
+    const made = await filer.inject({ method: 'POST', url: '/api/bundles', payload: { invoiceIds: [invoice], creditMemoIds: [cmLate, cmEarly], receiptIds: [receipt] } });
+    expect(made.statusCode).toBe(200);
+    const res = await filer.inject({ method: 'GET', url: `/api/bundles/${made.json().bundle.id}/pdf` });
+    expect(res.statusCode).toBe(200);
+    expect(await pagesOf(res.rawPayload)).toEqual([
+      { width: 310, height: 410 }, { width: 401, height: 501 }, { width: 402, height: 502 }, { width: 520, height: 620 },
+    ]);
+  });
 
   it('streams the combined PDF in bundle order with a clean file name', async () => {
     const { filer, id, bundle } = await seed();

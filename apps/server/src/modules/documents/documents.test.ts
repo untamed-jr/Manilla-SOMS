@@ -316,6 +316,16 @@ describe('credit memos, totals and "What is it?" labels', () => {
     expect(await allDocs()).toHaveLength(0);
   });
 
+  it('refuses a receipt without an amount', async () => {
+    const res = await upload({ kind: 'receipt', vendorName: 'Permobil', paymentDate: '2027-01-14' });
+    expect(res.statusCode).toBe(400);
+    expect(res.json().error.code).toBe('VALIDATION');
+    expect(res.json().error.details).toEqual(expect.arrayContaining([expect.objectContaining({ message: 'Enter the amount paid.' })]));
+    expect(await allDocs()).toHaveLength(0);
+    // $0.00 is an amount.
+    expect((await upload({ kind: 'receipt', vendorName: 'Permobil', paymentDate: '2027-01-14', totalCents: 0 })).statusCode).toBe(200);
+  });
+
   it('refuses a negative invoice total and a negative receipt amount', async () => {
     expect((await upload(inv({ totalCents: -1 }))).statusCode).toBe(400);
     expect((await upload({ kind: 'receipt', vendorName: 'Permobil', paymentDate: '2027-01-14', totalCents: -5000 })).statusCode).toBe(400);
@@ -580,7 +590,7 @@ describe('editing documents', () => {
     const m = (await upload({ kind: 'misc', folderId: f.id, label: 'W-9' })).json().document;
     const res = await filer.inject({ method: 'PATCH', url: `/api/documents/${m.id}`, payload: { invoiceNumber: 'X' } });
     expect(res.json().error.code).toBe('VALIDATION');
-    const r = (await upload({ kind: 'receipt', vendorName: 'Permobil', paymentDate: '2026-10-05' })).json().document;
+    const r = (await upload({ kind: 'receipt', vendorName: 'Permobil', paymentDate: '2026-10-05', totalCents: 1000 })).json().document;
     const res2 = await filer.inject({ method: 'PATCH', url: `/api/documents/${r.id}`, payload: { invoiceNumber: 'X' } });
     expect(res2.json().error.code).toBe('VALIDATION');
   });
@@ -689,7 +699,7 @@ describe('downloading documents', () => {
     const viewer = await t.as('viewer');
     const filed = (await upload(inv({ destination: 'direct', invoiceNumber: 'F1' }))).json().document;
     const open = (await upload(inv({ invoiceNumber: 'O1' }))).json().document;
-    const receipt = (await upload({ kind: 'receipt', vendorName: 'Permobil', paymentDate: '2026-10-05' })).json().document;
+    const receipt = (await upload({ kind: 'receipt', vendorName: 'Permobil', paymentDate: '2026-10-05', totalCents: 1000 })).json().document;
     expect((await viewer.inject({ method: 'GET', url: `/api/documents/${filed.id}/file` })).statusCode).toBe(200);
     expect((await viewer.inject({ method: 'GET', url: `/api/documents/${open.id}/file` })).statusCode).toBe(403);
     expect((await viewer.inject({ method: 'GET', url: `/api/documents/${receipt.id}/file` })).statusCode).toBe(403);

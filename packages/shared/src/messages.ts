@@ -1,0 +1,56 @@
+// Wording that both the server and the web test fakes produce, so the fakes cannot drift from the server.
+// Kept free of Zod and of anything that runs on import.
+import type { DocumentType } from './document-types.ts';
+import { formatCents } from './money.ts';
+
+/** "1 invoice", "2 credit memos": a count of things in words. */
+export function plural(n: number, word: string): string {
+  return `${n} ${word}${n === 1 ? '' : 's'}`;
+}
+
+/** The three sums of a bundle's amount check, as AMOUNT_MISMATCH sends them in `details`. */
+export type AmountMismatchDetails = { receiptCents: number; invoicesCents: number; creditsCents: number };
+
+/**
+ * The amount question (spec 5.3): what the receipts say against the invoices minus the credits.
+ * `where` is 'ticked' while bundling ticked bills, 'bundle' when a receipt is added to or replaced in a bundle.
+ */
+export function amountMismatchMessage(d: AmountMismatchDetails & { receiptCount: number }, where: 'ticked' | 'bundle'): string {
+  const receipts = d.receiptCount === 1 ? `The receipt says ${formatCents(d.receiptCents)}` : `The receipts add up to ${formatCents(d.receiptCents)}`;
+  const bills = where === 'ticked' ? 'the bills you ticked' : 'the bills in this bundle';
+  const owed = formatCents(d.invoicesCents - d.creditsCents);
+  const parts = d.creditsCents === 0 ? '' : ` (invoices ${formatCents(d.invoicesCents)} minus credits ${formatCents(d.creditsCents)})`;
+  return `${receipts}, but ${bills} come to ${owed}${parts}. Attach anyway?`;
+}
+
+/**
+ * The second-receipt question. `n` is the number of receipts selected while bundling, or the number the bundle
+ * already has when one is added later.
+ */
+export function multipleReceiptsMessage(n: number, when: 'bundling' | 'adding'): string {
+  if (when === 'adding') {
+    return n === 1 ? 'This bundle already has a receipt. Did you mean to include two?' : `This bundle already has ${n} receipts. Did you mean to add another?`;
+  }
+  return n === 2
+    ? "You've selected two receipts for this bundle. Did you mean to include both?"
+    : `You've selected ${n} receipts for this bundle. Did you mean to include all of them?`;
+}
+
+/** The possible-duplicate warning. Invoices and credit memos are checked against their own kind. */
+export function duplicateMessage(type: 'invoice' | 'credit_memo'): string {
+  return type === 'credit_memo'
+    ? 'This vendor already has a credit memo with that number. Continue only if it is really a different credit memo.'
+    : 'This vendor already has an invoice with that number. Continue only if it is really a different invoice.';
+}
+
+/**
+ * Why a document made before totals were required cannot be bundled yet. A missing amount is never counted as $0.00.
+ * Dates are shown as stored (YYYY-MM-DD), like the other bundle refusals.
+ */
+export function noTotalMessage(d: { type: DocumentType; invoiceNumber: string | null; vendorName: string | null; docDate: string | null }): string {
+  const from = d.vendorName ? ` from ${d.vendorName}` : '';
+  const fix = 'Add it with Edit details, then try again.';
+  if (d.type === 'receipt') return `The receipt${from}${d.docDate ? ` paid on ${d.docDate}` : ''} has no amount. ${fix}`;
+  const what = d.type === 'credit_memo' ? 'Credit memo' : 'Invoice';
+  return `${what} ${d.invoiceNumber ?? ''}${from} has no total. ${fix}`;
+}

@@ -3,11 +3,12 @@ import { useState, type ReactNode } from 'react';
 import type { DocumentDto } from '@manila/shared';
 import { api } from '../api.ts';
 import { displayName, noPaymentText, TYPE_NAMES } from '../documentNames.ts';
-import { formatCentsOrNote, formatDate } from '../format.ts';
+import { formatDate } from '../format.ts';
+import { Amount } from './Amount.tsx';
 import { useRefreshCabinet } from '../folders.ts';
 import { ConfirmDialog } from './ConfirmDialog.tsx';
 
-type Fact = { label: string; value: string; mono?: boolean };
+type Fact = { label: string; value: ReactNode; mono?: boolean };
 
 function factsOf(d: DocumentDto): Fact[] {
   const facts: Fact[] = [{ label: 'Type', value: TYPE_NAMES[d.type] }];
@@ -16,7 +17,7 @@ function factsOf(d: DocumentDto): Fact[] {
   if (d.invoiceNumber) facts.push({ label: credit ? 'Credit memo number' : 'Invoice number', value: d.invoiceNumber, mono: true });
   if (d.docDate) facts.push({ label: credit ? 'Credit memo date' : 'Date', value: formatDate(d.docDate) });
   if (d.poNumber) facts.push({ label: 'PO number', value: d.poNumber, mono: true });
-  if (d.totalCents !== null) facts.push({ label: 'Amount', value: formatCentsOrNote(d.totalCents), mono: true });
+  if (d.totalCents !== null) facts.push({ label: 'Amount', value: <Amount cents={d.totalCents} />, mono: true });
   return facts;
 }
 

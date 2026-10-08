@@ -47,17 +47,19 @@ async function openFolder(role: Role = 'filer', extra: Parameters<typeof useFake
   return { sent, user };
 }
 
-async function chooseReceipt(user: ReturnType<typeof userEvent.setup>, name: string, date: string, amount?: string) {
+/** Chooses one receipt. The amount is required; $0.00 keeps an added receipt from changing what the bundle adds up to. */
+async function chooseReceipt(user: ReturnType<typeof userEvent.setup>, name: string, date: string, amount = '0.00') {
   await user.upload(dialog().getByLabelText(/^Receipt file/), pdf(name));
   fireEvent.change(dialog().getByLabelText(`Payment date for ${name}`), { target: { value: date } });
-  if (amount) await user.type(dialog().getByLabelText(`Amount paid for ${name} (optional)`), amount);
+  if (amount) await user.type(dialog().getByLabelText(`Amount paid for ${name}`), amount);
 }
 
 describe('Adding another receipt to a bundle', () => {
   it('shows the server question first, then the invoice choice, then sends one request with everything', async () => {
     const { sent, user } = await openFolder();
     await user.click(screen.getByRole('button', { name: 'Add another receipt' }));
-    await chooseReceipt(user, 'second.pdf', '2027-02-03', '10.00');
+    // $20.00 pays INV-500 exactly, so the whole bundle still adds up.
+    await chooseReceipt(user, 'second.pdf', '2027-02-03', '20.00');
     await user.click(dialog().getByRole('button', { name: 'Continue' }));
 
     // The first request is the question: no flag, no invoices, and the server changes nothing.
@@ -91,9 +93,11 @@ describe('Adding another receipt to a bundle', () => {
     expect(final.path).toBe(`/api/bundles/${BUNDLE_ID}/receipts`);
     expect(final.body.confirmMultipleReceipts).toBe(true);
     expect(final.body.invoiceIds).toHaveLength(1);
+    expect(final.body.creditMemoIds).toEqual([]);
+    expect(final.body).not.toHaveProperty('confirmAmountMismatch');
     expect(final.body.receiptId).toBe(sent.bills.bundleRequests[0]!.body.receiptId);
     expect(sent.cabinet.uploads).toHaveLength(1);
-    expect(sent.cabinet.uploads[0]!.meta).toEqual({ kind: 'receipt', vendorName: 'Permobil', paymentDate: '2027-02-03', totalCents: 1000 });
+    expect(sent.cabinet.uploads[0]!.meta).toEqual({ kind: 'receipt', vendorName: 'Permobil', paymentDate: '2027-02-03', totalCents: 2000 });
 
     // The folder shows the bundle with its new receipt and invoice; the open bill left Open Bills.
     await screen.findByText('2 invoices');
@@ -184,11 +188,11 @@ describe('Adding another receipt to a bundle', () => {
     await user.click(box);
     server.use(
       http.post(`/api/bundles/${BUNDLE_ID}/receipts`, () =>
-        errorBody('INVOICE_NOT_OPEN', 'One of these invoices is no longer in Open Bills. Someone may have just filed it. Refresh and try again.', 409),
+        errorBody('INVOICE_NOT_OPEN', 'One of these bills is no longer in Open Bills. Someone may have just filed it. Refresh and try again.', 409),
       ),
     );
     await user.click(dialog().getByRole('button', { name: 'Add receipt' }));
-    expect(await dialog().findByRole('alert')).toHaveTextContent('One of these invoices is no longer in Open Bills.');
+    expect(await dialog().findByRole('alert')).toHaveTextContent('One of these bills is no longer in Open Bills.');
     expect(screen.getByRole('dialog')).toBeInTheDocument();
   });
 
@@ -207,6 +211,59 @@ describe('Adding another receipt to a bundle', () => {
     await user.click(dialog().getByRole('button', { name: 'Add receipt' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(sent.bills.bundleRequests.at(-1)!.body.invoiceIds).toEqual([]);
+    expect(sent.cabinet.uploads).toHaveLength(1);
+  });
+
+  it('lets credit memos be ticked with the extra invoices, and sends them apart', async () => {
+    const { sent, user } = await openFolder('filer', {
+      openBills: [...openBills(), { vendorName: 'Permobil', invoiceNumber: 'CM-7', type: 'credit_memo', docDate: '2026-12-21', totalCents: -500 }],
+    });
+    await user.click(screen.getByRole('button', { name: 'Add another receipt' }));
+    // INV-400 ($10.00) minus CM-7 ($5.00).
+    await chooseReceipt(user, 'second.pdf', '2027-02-03', '5.00');
+    await user.click(dialog().getByRole('button', { name: 'Continue' }));
+    await user.click(await screen.findByRole('button', { name: 'Yes, include them' }));
+    const boxes = await dialog().findAllByRole('checkbox');
+    expect(boxes.map((b) => b.getAttribute('aria-label'))).toEqual([
+      'Select credit memo CM-7 from Permobil',
+      'Select invoice INV-400 from Permobil',
+      'Select invoice INV-500 from Permobil',
+    ]);
+    // The credit memo's amount is read out as a credit, not a bare minus sign.
+    expect(within(screen.getByRole('list', { name: 'Open bills from Permobil' })).getByText('credit of $5.00')).toHaveClass('sr-only');
+    await user.click(boxes[0]!);
+    await user.click(boxes[1]!);
+    await user.click(dialog().getByRole('button', { name: 'Add receipt' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    const final = sent.bills.bundleRequests.at(-1)!.body;
+    const id = (n: string) => sent.model.everyDocument().find((d) => d.invoiceNumber === n)!.id;
+    expect(final).toMatchObject({ invoiceIds: [id('INV-400')], creditMemoIds: [id('CM-7')], confirmMultipleReceipts: true });
+    expect(final).not.toHaveProperty('confirmAmountMismatch');
+    await screen.findByText('2 invoices, 1 credit memo');
+  });
+
+  it('asks the amount question about the whole bundle after the second receipt, and adds only on Attach anyway', async () => {
+    const { sent, user } = await openFolder();
+    await user.click(screen.getByRole('button', { name: 'Add another receipt' }));
+    await chooseReceipt(user, 'second.pdf', '2027-02-03', '10.00');
+    await user.click(dialog().getByRole('button', { name: 'Continue' }));
+    await user.click(await screen.findByRole('button', { name: 'Yes, include them' }));
+    await user.click(await screen.findByRole('button', { name: 'Add receipt' }));
+    const sentence = 'The receipts add up to $4,220.00, but the bills in this bundle come to $4,210.00. Attach anyway?';
+    expect(await screen.findByRole('heading', { name: 'Amounts do not match' })).toBeInTheDocument();
+    expect(dialog().getByText(sentence)).toBeInTheDocument();
+    expect(sent.bills.bundleRequests).toHaveLength(2);
+    // Go back returns to the invoice choice and sends nothing.
+    await user.click(dialog().getByRole('button', { name: 'Go back' }));
+    expect(await screen.findByRole('heading', { name: 'Which invoices does this receipt pay?' })).toBeInTheDocument();
+    expect(sent.bills.bundleRequests).toHaveLength(2);
+    await user.click(dialog().getByRole('button', { name: 'Add receipt' }));
+    await screen.findByText(sentence);
+    expect(sent.bills.bundleRequests[2]!.body).not.toHaveProperty('confirmAmountMismatch');
+    await user.click(dialog().getByRole('button', { name: 'Attach anyway' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(sent.bills.bundleRequests).toHaveLength(4);
+    expect(sent.bills.bundleRequests[3]!.body).toMatchObject({ confirmMultipleReceipts: true, confirmAmountMismatch: true });
     expect(sent.cabinet.uploads).toHaveLength(1);
   });
 
@@ -246,6 +303,26 @@ describe('Replacing a receipt', () => {
     expect(screen.getByRole('link', { name: /right.pdf/ })).toBeInTheDocument();
   });
 
+  it('asks the amount question when the new receipt does not match, and replaces only on Attach anyway', async () => {
+    const { sent, user } = await startReplace();
+    await chooseReceipt(user, 'right.pdf', '2027-01-15', '4,000.00');
+    await user.click(dialog().getByRole('button', { name: 'Replace it' }));
+    const sentence = 'The receipt says $4,000.00, but the bills in this bundle come to $4,210.00. Attach anyway?';
+    expect(await screen.findByText(sentence)).toBeInTheDocument();
+    expect(sent.bills.bundleRequests[0]!.body).toEqual({ newReceiptId: expect.any(String) });
+    await user.click(dialog().getByRole('button', { name: 'Go back' }));
+    expect(await screen.findByRole('heading', { name: 'Replace receipt' })).toBeInTheDocument();
+    expect(sent.bills.bundleRequests).toHaveLength(1);
+    await user.click(dialog().getByRole('button', { name: 'Replace it' }));
+    await user.click(await screen.findByRole('button', { name: 'Attach anyway' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(sent.bills.bundleRequests).toHaveLength(3);
+    expect(sent.bills.bundleRequests[1]!.body).not.toHaveProperty('confirmAmountMismatch');
+    expect(sent.bills.bundleRequests[2]!.body).toMatchObject({ confirmAmountMismatch: true });
+    expect(sent.cabinet.uploads).toHaveLength(1);
+    await screen.findByText('Receipt Jan 15, 2027');
+  });
+
   it('shows the server refusal plainly, and a retry does not upload the receipt twice', async () => {
     const { sent, user } = await startReplace();
     let refuse = true;
@@ -256,7 +333,7 @@ describe('Replacing a receipt', () => {
         return errorBody('MIXED_VENDORS', 'All invoices and receipts in a bundle must be from the same vendor.', 409);
       }),
     );
-    await chooseReceipt(user, 'right.pdf', '2027-01-15');
+    await chooseReceipt(user, 'right.pdf', '2027-01-15', '4,210.00');
     await user.click(dialog().getByRole('button', { name: 'Replace it' }));
     expect(await dialog().findByRole('alert')).toHaveTextContent('All invoices and receipts in a bundle must be from the same vendor.');
     expect(dialog().getByRole('alert')).toHaveTextContent('The receipt was saved but has not replaced the old one yet.');

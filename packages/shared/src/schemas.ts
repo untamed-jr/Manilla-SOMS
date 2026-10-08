@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type { DocumentType } from './document-types.ts';
+import { MAX_CENTS, MIN_CENTS } from './money.ts';
 
 /** True only for a real calendar day written exactly as YYYY-MM-DD. Pure arithmetic: no Date is built. */
 export function isCalendarDate(s: string): boolean {
@@ -17,13 +18,16 @@ export function isCalendarDate(s: string): boolean {
 export const calendarDate = z.string().refine(isCalendarDate, 'Use a real date written as YYYY-MM-DD.');
 
 /** Whole cents, never negative ($0.00 is valid), and within what the database column holds. */
-export const cents = z.number().int().min(0).max(2_147_483_647);
+export const cents = z.number().int().min(0).max(MAX_CENTS);
 
 /** Whole cents below zero, for a credit memo. $0.00 is not a credit memo. */
-export const negativeCents = z.number().int().min(-2_147_483_648).max(-1);
+export const negativeCents = z.number().int().min(MIN_CENTS).max(-1);
 
 /** An invoice total is required; $0.00 is allowed. */
-const invoiceTotal = z.number({ error: 'Enter the invoice total.' }).int().min(0).max(2_147_483_647);
+const invoiceTotal = z.number({ error: 'Enter the invoice total.' }).int().min(0).max(MAX_CENTS);
+
+/** A receipt amount is required; $0.00 is allowed, below zero is not. */
+const receiptAmount = z.number({ error: 'Enter the amount paid.' }).int().min(0).max(MAX_CENTS);
 
 const vendorName = z.string().trim().min(1, 'A vendor needs a name.').max(200);
 const invoiceNumber = z.string().trim().min(1, 'An invoice needs a number.').max(100);
@@ -73,7 +77,7 @@ export const uploadMeta = z.discriminatedUnion('kind', [
     kind: z.literal('receipt'),
     vendorName,
     paymentDate: calendarDate,
-    totalCents: cents.optional(),
+    totalCents: receiptAmount,
   }),
   z.strictObject({
     kind: z.literal('misc'),
@@ -90,7 +94,7 @@ export const patchDocumentInput = z
     docDate: calendarDate.optional(),
     poNumber: optionalText.nullable().optional(),
     // The sign depends on the document's type (a credit memo is below zero), so the server checks it against the stored type.
-    totalCents: z.number().int().min(-2_147_483_648).max(2_147_483_647).optional(),
+    totalCents: z.number().int().min(MIN_CENTS).max(MAX_CENTS).optional(),
     permanent: z.boolean().optional(),
     confirmDuplicate: z.boolean().optional(),
   })
@@ -127,22 +131,27 @@ const documentIds = z.array(z.uuid()).max(500);
 
 export const createBundleInput = z.strictObject({
   invoiceIds: documentIds,
+  /** Credit memos used against the invoices: optional, any number. */
+  creditMemoIds: documentIds.default([]),
   receiptIds: documentIds,
   confirmMultipleReceipts: z.boolean().optional(),
+  confirmAmountMismatch: z.boolean().optional(),
 });
 export type CreateBundleInput = z.infer<typeof createBundleInput>;
 
 export const addReceiptInput = z.strictObject({
   receiptId: z.uuid(),
   invoiceIds: documentIds,
+  creditMemoIds: documentIds.default([]),
   confirmMultipleReceipts: z.boolean().optional(),
+  confirmAmountMismatch: z.boolean().optional(),
 });
 export type AddReceiptInput = z.infer<typeof addReceiptInput>;
 
-export const replaceReceiptInput = z.strictObject({ newReceiptId: z.uuid() });
+export const replaceReceiptInput = z.strictObject({ newReceiptId: z.uuid(), confirmAmountMismatch: z.boolean().optional() });
 export type ReplaceReceiptInput = z.infer<typeof replaceReceiptInput>;
 
-/** A bundle as it leaves the server: receipts by date, then invoices in Open Bills order. */
+/** A bundle as it leaves the server, in the order it is shown and printed: receipts, then credit memos, then invoices. */
 export type BundleDto = {
   id: string;
   vendorId: string;
@@ -153,7 +162,11 @@ export type BundleDto = {
   receiptDate: string;
   /** What the receipts add up to, or null when any receipt has no total. */
   totalCents: number | null;
+  /** By payment date. */
   receipts: DocumentDto[];
+  /** By date, then number in natural order. */
+  creditMemos: DocumentDto[];
+  /** In Open Bills order: date, then number. */
   invoices: DocumentDto[];
 };
 

@@ -1,5 +1,5 @@
 import { and, eq, inArray } from 'drizzle-orm';
-import { compareOpenBillRows, compareVendorNames, type DocumentDto } from '@manila/shared';
+import { compareOpenBillRows, compareVendorNames, parseAmountCents, type DocumentDto } from '@manila/shared';
 import type { Db } from '../../db/client.ts';
 import { documents, vendors } from '../../db/schema.ts';
 import type { Ctx } from '../../lib/context.ts';
@@ -15,20 +15,6 @@ export type OpenBillsResult = {
   vendors: { vendorId: string; vendorName: string; count: number }[];
   groups: { vendorId: string; vendorName: string; bills: DocumentDto[] }[];
 };
-
-/**
- * Turns what a person typed into an amount in cents, or null when it is not an amount.
- * Spaces, "$" and commas are dropped; what is left must be digits with an optional point and at most two decimals
- * ("4210", "4,210.00", "$4,210.5", "4210."). Whole-number arithmetic only. A search is an exact amount, never a
- * prefix: "4210.0" means $4,210.00, so it does not match $4,210.50 or $42,100.
- * One leading minus sign is allowed and ignored, because a search matches the amount without its sign: "250" and
- * "-250" both find a credit memo of -$250.00.
- */
-export function parseAmountCents(q: string): number | null {
-  const m = /^-?(\d{1,12})(?:\.(\d{0,2}))?$/.exec(q.replace(/[\s$,]/g, ''));
-  if (!m) return null;
-  return Number(m[1]) * 100 + Number((m[2] ?? '').padEnd(2, '0'));
-}
 
 export async function listOpenBills(
   db: Db,
@@ -58,6 +44,7 @@ export async function listOpenBills(
     compareVendorNames(a.vendorName, b.vendorName) || (a.vendorId < b.vendorId ? -1 : 1);
 
   const q = (input.q ?? '').trim().toLowerCase();
+  // An amount search matches the size of a total, so "250" and "-250" both find a credit memo of -$250.00.
   const cents = parseAmountCents(q);
   const matches = (b: DocumentDto) =>
     (!input.vendorId || b.vendorId === input.vendorId) &&

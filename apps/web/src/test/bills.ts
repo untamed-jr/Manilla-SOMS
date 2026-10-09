@@ -41,11 +41,16 @@ type BillKey = Parameters<typeof compareOpenBillRows>[0];
 
 export type FakeBill = Partial<DocumentDto> & { vendorName: string; invoiceNumber: string };
 
+/** A receipt that starts out waiting to be attached. */
+export type FakeReceipt = Partial<DocumentDto> & { vendorName: string };
+
 export type BillsSent = {
   /** Every call to a bundle route, in order. */
   bundleRequests: { method: string; path: string; body: Record<string, unknown> }[];
   /** The query string of every Open Bills list request. */
   listRequests: string[];
+  /** How many times Receipts waiting was asked for. */
+  waitingRequests: number;
 };
 
 class Refusal extends Error {
@@ -82,12 +87,14 @@ export type BillsOptions = {
   getUser: () => SessionUser | null;
   /** Open bills to start with. */
   bills: FakeBill[];
+  /** Receipts that start out waiting to be attached. */
+  receipts?: FakeReceipt[];
   /** Whether a viewer may see Open Bills (the admin's setting). */
   viewersSee: boolean;
 };
 
 export function billsModel(opts: BillsOptions) {
-  const sent: BillsSent = { bundleRequests: [], listRequests: [] };
+  const sent: BillsSent = { bundleRequests: [], listRequests: [], waitingRequests: 0 };
   const vendors = new Map<string, { id: string; name: string }>();
   const vendorFor = (name: string) => {
     const key = normalizeVendorName(name);
@@ -147,7 +154,9 @@ export function billsModel(opts: BillsOptions) {
   const openBills: DocumentDto[] = opts.bills.map((b) =>
     doc({ docDate: '2026-12-01', originalName: `${b.invoiceNumber}.pdf`, ...b, vendorId: vendorFor(b.vendorName).id }),
   );
-  const unattached: DocumentDto[] = [];
+  const unattached: DocumentDto[] = (opts.receipts ?? []).map((r) =>
+    doc({ type: 'receipt', docDate: '2027-01-14', totalCents: 100, originalName: 'receipt.pdf', ...r, vendorId: vendorFor(r.vendorName).id, location: 'unattached' }),
+  );
 
   const isClosed = (year: number) => opts.years.some((y) => y.year === year && y.status === 'closed');
   const requireYearOpen = (year: number) => {
@@ -504,6 +513,23 @@ export function billsModel(opts: BillsOptions) {
       recordBundle('POST', `/api/documents/${String(params.id)}/file-directly`, body);
       return guard(() => fileDirectly(String(params.id), body as Record<string, unknown>));
     }),
+    // The light count Home uses, and Receipts waiting: the same permissions as the server (a viewer never sees receipts).
+    http.get('/api/open-bills/count', () =>
+      guard(() => {
+        if (role() === 'viewer' && !opts.viewersSee) throw forbidden();
+        return { openBills: openBills.length, receiptsWaiting: role() === 'viewer' ? null : unattached.length };
+      }),
+    ),
+    http.get('/api/receipts-waiting', () => {
+      sent.waitingRequests += 1;
+      return guard(() => {
+        requireFiler();
+        const receipts = [...unattached].sort(
+          (a, b) => compareVendorNames(a.vendorName!, b.vendorName!) || (a.docDate ?? '').localeCompare(b.docDate ?? ''),
+        );
+        return { receipts };
+      });
+    }),
     http.get('/api/open-bills', ({ request }) => {
       const url = new URL(request.url);
       sent.listRequests.push(url.search);
@@ -575,8 +601,11 @@ export function billsModel(opts: BillsOptions) {
     },
     /** The cabinet fake calls this for "Move to Trash" on an open bill. Returns false when it is not one. */
     trash: (id: string): boolean => {
-      const found = openBills.find((d) => d.id === id);
-      if (found) removeFrom(openBills, [found]);
+      const found = openBills.find((d) => d.id === id) ?? unattached.find((d) => d.id === id);
+      if (found) {
+        removeFrom(openBills, [found]);
+        removeFrom(unattached, [found]);
+      }
       return found !== undefined;
     },
     openBills,

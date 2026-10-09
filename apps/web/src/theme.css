@@ -561,3 +561,11 @@ input[type='search'] { appearance: none; }
   .audit td { border: 0; padding: 0.25rem 0; }
   .audit td::before { content: attr(data-label); display: block; color: var(--muted); font-size: 0.875rem; }
 }
+
+/* Receipts waiting to be attached (Open Bills and Home) */
+.open-bills-folder__waiting { margin-top: 0.25rem; font-weight: 600; }
+.waiting { margin: 0 0 1.5rem; }
+.waiting h2 { margin: 0 0 0.5rem; font-size: 1.375rem; }
+.attach-list { list-style: none; margin: 0 0 1rem; padding: 0; display: flex; flex-direction: column; gap: 0.25rem; }
+.attach-list .check { display: flex; margin: 0; }
+.attach-list__heading { margin: 1rem 0 0.25rem; font-size: 1.0625rem; }

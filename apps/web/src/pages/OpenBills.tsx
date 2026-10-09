@@ -1,10 +1,12 @@
 import { useEffect, useId, useMemo, useState } from 'react';
-import type { BundleDto } from '@manila/shared';
+import { plural, type BundleDto, type DocumentDto } from '@manila/shared';
 import { useSession } from '../auth.tsx';
 import { AddInvoiceDialog } from '../components/AddInvoiceDialog.tsx';
+import { AttachWaitingReceiptDialog } from '../components/AttachWaitingReceiptDialog.tsx';
 import { AttachReceiptDialog } from '../components/AttachReceiptDialog.tsx';
 import { BillRow } from '../components/BillRow.tsx';
-import { useOpenBills } from '../openBills.ts';
+import { ReceiptsWaiting } from '../components/ReceiptsWaiting.tsx';
+import { useOpenBills, useReceiptsWaiting } from '../openBills.ts';
 import { useDebouncedValue } from '../useDebouncedValue.ts';
 import { usePageTitle } from '../usePageTitle.ts';
 
@@ -12,7 +14,7 @@ import { usePageTitle } from '../usePageTitle.ts';
 const TYPING_PAUSE_MS = 150;
 
 /** Which dialog is open. Attach keeps the vendor it was opened for, because the ticked bills change under it once they are filed. */
-type Dialog = { kind: 'add' } | { kind: 'attach'; vendorName: string } | null;
+type Dialog = { kind: 'add' } | { kind: 'attach'; vendorName: string } | { kind: 'attachWaiting'; receipt: DocumentDto } | null;
 
 /** Every invoice and credit memo waiting in Open Bills: search, vendor buttons, tick boxes, and bundling with a receipt. The server decides; this shows its answers. */
 export function OpenBills() {
@@ -29,6 +31,8 @@ export function OpenBills() {
   const [notice, setNotice] = useState<string | null>(null);
 
   const list = useOpenBills({ q, vendorId });
+  // Only admins and filers ask: the server refuses a viewer, and a viewer is never told about waiting receipts.
+  const waiting = useReceiptsWaiting(canFile).data?.receipts ?? [];
   const data = list.data;
   const refreshing = list.isPlaceholderData;
   const bills = useMemo(() => (data ? data.groups.flatMap((g) => g.bills) : []), [data]);
@@ -76,7 +80,8 @@ export function OpenBills() {
   const closeIf = (mine: Dialog) => setDialog((now) => (now === mine ? null : now));
   const filed = (bundle: BundleDto, mine: Dialog) => {
     closeIf(mine);
-    setTicked(new Set());
+    // Attach receipt used the page's ticks, so they are done with. Attach to bills used its own, so the page's stay.
+    if (mine?.kind === 'attach') setTicked(new Set());
     setNotice(`Filed in the ${bundle.vendorName} folder for ${bundle.year}.`);
   };
 
@@ -108,6 +113,14 @@ export function OpenBills() {
       {notice && <p role="status" className="message message--ok">{notice}</p>}
       {list.isError && (
         <p role="alert" className="message message--error">{list.error.message}</p>
+      )}
+      {canFile && waiting.length > 0 && (
+        <>
+          <p className="message message--note" role="status">
+            {waiting.length === 1 ? 'There is 1 receipt waiting to be attached.' : `There are ${plural(waiting.length, 'receipt')} waiting to be attached.`}
+          </p>
+          <ReceiptsWaiting receipts={waiting} onAttach={(receipt) => open({ kind: 'attachWaiting', receipt })} />
+        </>
       )}
 
       <label className="field">
@@ -146,6 +159,14 @@ export function OpenBills() {
       )}
 
       {dialog?.kind === 'add' && <AddInvoiceDialog vendors={(data?.vendors ?? []).map((v) => v.vendorName)} onClose={() => closeIf(dialog)} />}
+      {dialog?.kind === 'attachWaiting' && (
+        <AttachWaitingReceiptDialog
+          receipt={dialog.receipt}
+          waiting={waiting}
+          onClose={() => closeIf(dialog)}
+          onFiled={(bundle) => filed(bundle, dialog)}
+        />
+      )}
       {dialog?.kind === 'attach' && (
         <AttachReceiptDialog
           vendorName={dialog.vendorName}

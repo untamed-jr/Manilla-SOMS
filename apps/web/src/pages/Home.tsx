@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import type { YearSummary } from '@manila/shared';
+import { plural, type YearSummary } from '@manila/shared';
 import { api, ApiError } from '../api.ts';
 import { usePageTitle } from '../usePageTitle.ts';
 import { useOpenBillsCount } from '../openBills.ts';
@@ -48,11 +48,13 @@ function Cabinet({ years }: { years: YearSummary[] }) {
 function OpenBillsFolder() {
   const { data, error, isPending } = useOpenBillsCount();
   if (error instanceof ApiError && error.status === 403) return null;
-  const count = isPending ? 'Counting open bills…' : error ? 'Count not available' : `${data.total} open`;
+  const count = isPending ? 'Counting open bills…' : error ? 'Count not available' : `${data.openBills} open`;
+  const waiting = data?.receiptsWaiting ?? 0;
   return (
     <Link to="/open-bills" className="open-bills-folder">
       <span className="open-bills-folder__tab">Open Bills</span>
       <span className="open-bills-folder__count">{count}</span>
+      {waiting > 0 && <span className="open-bills-folder__waiting">{plural(waiting, 'receipt')} waiting</span>}
     </Link>
   );
 }

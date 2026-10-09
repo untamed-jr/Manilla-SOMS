@@ -2,7 +2,7 @@ import { delay, http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
 import type { Role, SessionUser, YearSummary } from '@manila/shared';
 import { adminHandlers, type AdminFake } from './admin.ts';
-import { billsModel, type FakeBill } from './bills.ts';
+import { billsModel, type FakeBill, type FakeReceipt } from './bills.ts';
 import { cabinetHandlers, type FakeFolder } from './cabinet.ts';
 import { errorBody } from './errors.ts';
 
@@ -25,6 +25,8 @@ export type FakeOptions = {
    * to see them, or a list of real bills (then the fake answers search, vendor buttons, bundling and Trash like the server).
    */
   openBills?: number | 'forbidden' | FakeBill[];
+  /** Receipts waiting to be attached (answered with Receipts waiting, the counts and the attach window). */
+  receiptsWaiting?: FakeReceipt[];
   /** Whether a viewer is let in to Open Bills (the admin's setting). Only used with a list of bills. */
   viewersSeeOpenBills?: boolean;
   /** The footer version, or 'fail' when the health check is down. */
@@ -60,6 +62,7 @@ export function useFakeApi(opts: FakeOptions = {}) {
     years: yearList,
     getUser: () => user,
     bills: Array.isArray(opts.openBills) ? opts.openBills : [],
+    receipts: opts.receiptsWaiting,
     viewersSee: opts.viewersSeeOpenBills ?? false,
   });
   const cabinet = cabinetHandlers({ folders, years: yearList, getUser: () => user, holdUpload: opts.holdUpload, bills });
@@ -97,6 +100,11 @@ export function useFakeApi(opts: FakeOptions = {}) {
     ...(Array.isArray(opts.openBills)
       ? []
       : [
+          http.get('/api/open-bills/count', async () => {
+            await delay(0);
+            if (opts.openBills === 'forbidden') return errorBody('FORBIDDEN', 'You do not have permission to do that.', 403);
+            return HttpResponse.json({ openBills: opts.openBills ?? 0, receiptsWaiting: user?.role === 'viewer' ? null : (opts.receiptsWaiting?.length ?? 0) });
+          }),
           http.get('/api/open-bills', async () => {
             await delay(0);
             if (opts.openBills === 'forbidden') return errorBody('FORBIDDEN', 'You do not have permission to do that.', 403);

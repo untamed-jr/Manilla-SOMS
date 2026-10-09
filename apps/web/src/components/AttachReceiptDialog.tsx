@@ -1,6 +1,7 @@
 import { plural, type BundleDto } from '@manila/shared';
 import { api, ApiError } from '../api.ts';
 import { useRefreshCabinet } from '../folders.ts';
+import { useReceiptsWaiting } from '../openBills.ts';
 import { isConfirmQuestion, useConfirmFlow, type ConfirmFlags } from './ConfirmFlow.tsx';
 import { Dialog } from './Dialog.tsx';
 import { ReceiptFiles, useReceiptUploads, type ReceiptUploads } from './ReceiptFiles.tsx';
@@ -35,6 +36,7 @@ function savedNote(uploads: ReceiptUploads): string | null {
 export function AttachReceiptDialog({ vendorName, invoiceIds, creditMemoIds, onClose: close, onLeftSaved, onFiled }: Props) {
   const refresh = useRefreshCabinet();
   const uploads = useReceiptUploads(vendorName, true);
+  const waitingHere = (useReceiptsWaiting(true).data?.receipts ?? []).filter((r) => r.vendorName === vendorName).length;
   const onClose = () => {
     if (uploads.savedCount > 0) onLeftSaved?.();
     close();
@@ -71,6 +73,11 @@ export function AttachReceiptDialog({ vendorName, invoiceIds, creditMemoIds, onC
       <p>
         Receipt for {vendorName}, paying {plural(invoiceIds.length, 'bill')}{less}. Add one receipt file for each payment.
       </p>
+      {waitingHere > 0 && (
+        <p className="message message--note">
+          {vendorName} has {plural(waitingHere, 'receipt')} waiting. To use {waitingHere === 1 ? 'it' : 'one'}, close this window and choose Attach to bills on it.
+        </p>
+      )}
       {none && <p className="muted">The bills you ticked are no longer in Open Bills. Close this window and tick the bills again.</p>}
       <ReceiptFiles uploads={uploads} busy={attach.busy} />
       {failure && (

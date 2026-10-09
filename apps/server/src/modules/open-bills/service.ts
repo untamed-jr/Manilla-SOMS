@@ -16,14 +16,19 @@ export type OpenBillsResult = {
   groups: { vendorId: string; vendorName: string; bills: DocumentDto[] }[];
 };
 
+/** A viewer may see Open Bills only when the admin has switched that on. */
+export async function requireOpenBillsAccess(db: Db, ctx: Ctx): Promise<void> {
+  if (ctx.user.role === 'viewer' && (await getSetting(db, ctx, 'viewers_see_open_bills', false)) !== true) {
+    throw new AppError('FORBIDDEN', 'You do not have permission to do that.');
+  }
+}
+
 export async function listOpenBills(
   db: Db,
   ctx: Ctx,
   input: { q?: string; vendorId?: string },
 ): Promise<OpenBillsResult> {
-  if (ctx.user.role === 'viewer' && (await getSetting(db, ctx, 'viewers_see_open_bills', false)) !== true) {
-    throw new AppError('FORBIDDEN', 'You do not have permission to do that.');
-  }
+  await requireOpenBillsAccess(db, ctx);
 
   // An office has a few dozen to a few hundred open bills, so they are loaded together; searching and sorting
   // then happen here with the shared rules (no database collation, no LIKE wildcards to escape).

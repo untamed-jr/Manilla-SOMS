@@ -8,3 +8,4 @@ coverage/
 data/
 playwright-report/
 test-results/
+dist-demo/

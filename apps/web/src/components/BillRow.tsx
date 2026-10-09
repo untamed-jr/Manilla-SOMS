@@ -1,3 +1,4 @@
+import { fileHref } from '../config.ts';
 import { useState } from 'react';
 import type { DocumentDto } from '@manila/shared';
 import { api } from '../api.ts';
@@ -61,7 +62,7 @@ export function BillRow({ bill, canFile, ticked, onTick, onFiled, onSaved }: Pro
         </dl>
       </div>
       <div className="bill__actions">
-        <a href={`/api/documents/${bill.id}/file`} target="_blank" rel="noopener noreferrer" className="bill__link">
+        <a href={fileHref(`/api/documents/${bill.id}/file`)} target="_blank" rel="noopener noreferrer" className="bill__link">
           Open original<span className="sr-only"> of {name} (opens in a new tab)</span>
         </a>
         {canFile && (

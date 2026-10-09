@@ -1,3 +1,4 @@
+import { fileHref } from '../config.ts';
 import { useId, useState } from 'react';
 import { plural, type BundleDto, type DocumentDto } from '@manila/shared';
 import { api } from '../api.ts';
@@ -43,8 +44,8 @@ export function BundleRow({ bundle, canFile, canEdit, onSaved }: Props) {
         {bundle.totalCents !== null && <span className="mono">{formatCentsOrNote(bundle.totalCents)}</span>}
       </button>
       <div className="bundle__actions">
-        <a href={`${pdf}?download=1`} className="button button--light" download>Download bundle</a>
-        <a href={pdf} target="_blank" rel="noopener noreferrer" className="button button--light">
+        <a href={fileHref(`${pdf}?download=1`)} className="button button--light" download>Download bundle</a>
+        <a href={fileHref(pdf)} target="_blank" rel="noopener noreferrer" className="button button--light">
           Print or open<span className="sr-only"> (opens in a new tab)</span>
         </a>
         {canFile && <button type="button" className="button button--light" onClick={() => { setLeft(false); setAdding(true); }}>Add another receipt</button>}

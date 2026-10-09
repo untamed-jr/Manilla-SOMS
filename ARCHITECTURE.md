@@ -66,7 +66,7 @@ Files are validated and saved with `putFile` first, so a bad file is refused ear
 
 | Plan | New code |
 |---|---|
-| 1b. Owner changes | Inside the existing modules: `documents/edit.ts`, `documents/permanent.ts`, `folders/vendor-folder.ts`, `folders/similar.ts`, `open-bills/waiting.ts`, `auth/throttle.ts`, `cli/reset-sign-in.ts`; screens `AddDocumentDialog`, `EditDetailsDialog`, `ConfirmFlow`, `ReceiptsWaiting`. Amount parsing and formatting live in `packages/shared/src/amounts.ts`. `apps/web/src/demo/` arrives with the demo, not yet |
+| 1b. Owner changes | Inside the existing modules: `documents/edit.ts`, `documents/permanent.ts`, `folders/vendor-folder.ts`, `folders/similar.ts`, `open-bills/waiting.ts`, `auth/throttle.ts`, `cli/reset-sign-in.ts`; screens `AddDocumentDialog`, `EditDetailsDialog`, `ConfirmFlow`, `ReceiptsWaiting`. Amount parsing and formatting live in `packages/shared/src/amounts.ts`. `apps/web/src/demo/` is the clickable demo (single-file build `pnpm --filter @manila/web build:demo` into `apps/web/dist-demo`, using the web fakes in `src/test/fakeApi.ts`; never served or released) |
 | 2. Phone layout, camera scan | `apps/web` (responsive styles, camera capture component, home-screen manifest); small additions to `documents` for source `scan` |
 | 3. Reader | `modules/reader/` (text extraction, OCR, field finding, vendor reading hints), a confirm screen in `apps/web`, invoice suggestions in `modules/bundles/` |
 | 4. Inbox tray | `modules/mail/`, `modules/classifier/`, `modules/inbox/` (filing from the tray, owed-move retries, rehab forward), Inbox pages in `apps/web` |

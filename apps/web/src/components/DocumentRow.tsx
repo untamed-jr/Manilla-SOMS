@@ -1,3 +1,4 @@
+import { fileHref } from '../config.ts';
 import { useMutation } from '@tanstack/react-query';
 import { useRef, useState, type ReactNode } from 'react';
 import type { DocumentDto } from '@manila/shared';
@@ -59,7 +60,7 @@ export function DocumentRow({ document: d, canFile, inBundle = false, actions, c
   return (
     <li className="doc">
       <div className="doc__head">
-        <a href={`/api/documents/${d.id}/file`} target="_blank" rel="noopener noreferrer" className="doc__name">
+        <a href={fileHref(`/api/documents/${d.id}/file`)} target="_blank" rel="noopener noreferrer" className="doc__name">
           {displayName(d)}
           <span className="sr-only"> (opens in a new tab)</span>
         </a>

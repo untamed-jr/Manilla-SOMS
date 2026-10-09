@@ -6,7 +6,7 @@ import { api } from '../api.ts';
 import { useSession } from '../auth.tsx';
 import { BundleRow } from '../components/BundleRow.tsx';
 import { DocumentRow } from '../components/DocumentRow.tsx';
-import { UploadDialog } from '../components/UploadDialog.tsx';
+import { AddDocumentDialog } from '../components/AddDocumentDialog.tsx';
 import { folderKeys } from '../folders.ts';
 import { usePageTitle } from '../usePageTitle.ts';
 
@@ -18,6 +18,7 @@ export function Folder() {
   const { user } = useSession();
   const canFile = user?.role === 'admin' || user?.role === 'filer';
   const [upload, setUpload] = useState<Upload>(null);
+  const [notice, setNotice] = useState<string | null>(null);
 
   const folder = useQuery({ queryKey: folderKeys.one(id), queryFn: async () => (await api.get<{ folder: FolderDetail }>(`/api/folders/${id}`)).folder });
   const items = useQuery({ queryKey: folderKeys.items(id), queryFn: async () => (await api.get<{ items: FolderItem[] }>(`/api/folders/${id}/items`)).items });
@@ -62,9 +63,10 @@ export function Folder() {
         <h1>{f.title}</h1>
         {f.archived && <span className="tag">Archived</span>}
         {canFile && (
-          <button type="button" className="button page-head__action" onClick={() => setUpload({ file: null })}>Upload document</button>
+          <button type="button" className="button page-head__action" onClick={() => setUpload({ file: null })}>Add document</button>
         )}
       </div>
+      {notice && <p role="status" className="message message--ok">{notice}</p>}
       {items.data.length === 0 ? (
         <p className="card">Nothing is filed in this folder yet.</p>
       ) : (
@@ -78,7 +80,13 @@ export function Folder() {
           )}
         </ul>
       )}
-      {upload && <UploadDialog folderId={f.id} initialFile={upload.file} onClose={() => setUpload(null)} />}
+      {upload && (
+        <AddDocumentDialog
+          initial={{ type: 'misc', folder: { id: f.id, title: f.title, year: f.year }, ...(upload.file ? { file: upload.file } : {}) }}
+          onClose={() => setUpload(null)}
+          onAdded={setNotice}
+        />
+      )}
     </div>
   );
 }

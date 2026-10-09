@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
+import { useEffect, useId, useRef, type DragEvent, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 
 const FOCUSABLE = 'a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])';
@@ -11,13 +11,15 @@ type Props = {
   initialFocus?: RefObject<HTMLElement | null>;
   /** True while a request is running: Escape does not close the dialog, so no work is left running behind it. */
   locked?: boolean;
+  /** When given, a file dropped anywhere on the dialog (or its backdrop) is handed to this. Without it the dialog takes no drops. */
+  onFileDrop?: (file: File) => void;
 };
 
 /**
  * A modal dialog. Focus moves into it, Tab stays inside it, Escape closes it, and focus goes back to the control
  * that was focused when it opened (or to the main area if that control is gone).
  */
-export function Dialog({ title, onClose, children, initialFocus, locked = false }: Props) {
+export function Dialog({ title, onClose, children, initialFocus, locked = false, onFileDrop }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const titleId = useId();
   const onCloseRef = useRef(onClose);
@@ -70,8 +72,21 @@ export function Dialog({ title, onClose, children, initialFocus, locked = false 
     }
   }
 
+  // Without these the browser would open a dropped file in place of Manila.
+  const dropProps = onFileDrop
+    ? {
+        onDragOver: (e: DragEvent) => e.preventDefault(),
+        onDrop: (e: DragEvent) => {
+          e.preventDefault();
+          // The page behind (a folder takes drops too) must not also react.
+          e.stopPropagation();
+          const dropped = e.dataTransfer.files[0];
+          if (dropped) onFileDrop(dropped);
+        },
+      }
+    : {};
   return createPortal(
-    <div className="dialog-backdrop">
+    <div className="dialog-backdrop" {...dropProps}>
       <div ref={box} role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1} className="dialog" onKeyDown={onKeyDown}>
         <h2 id={titleId} className="dialog__title">{title}</h2>
         {children}

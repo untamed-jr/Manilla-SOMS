@@ -508,6 +508,13 @@ export function billsModel(opts: BillsOptions) {
   }
 
   const handlers = [
+    // The vendors Manila knows, for the suggestions in Add document. Like the server: admins and filers only.
+    http.get('/api/vendors', () =>
+      guard(() => {
+        requireFiler();
+        return { vendors: [...vendors.values()].sort((a, b) => compareVendorNames(a.name, b.name)).map(({ id, name }) => ({ id, name })) };
+      }),
+    ),
     http.post('/api/documents/:id/file-directly', async ({ request, params }) => {
       const body = await request.json().catch(() => ({}));
       recordBundle('POST', `/api/documents/${String(params.id)}/file-directly`, body);

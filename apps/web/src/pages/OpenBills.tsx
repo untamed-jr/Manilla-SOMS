@@ -1,7 +1,7 @@
 import { useEffect, useId, useMemo, useState } from 'react';
 import { plural, type BundleDto, type DocumentDto } from '@manila/shared';
 import { useSession } from '../auth.tsx';
-import { AddInvoiceDialog } from '../components/AddInvoiceDialog.tsx';
+import { AddDocumentDialog } from '../components/AddDocumentDialog.tsx';
 import { AttachWaitingReceiptDialog } from '../components/AttachWaitingReceiptDialog.tsx';
 import { AttachReceiptDialog } from '../components/AttachReceiptDialog.tsx';
 import { BillRow } from '../components/BillRow.tsx';
@@ -102,7 +102,7 @@ export function OpenBills() {
         <h1>Open Bills</h1>
         {canFile && (
           <>
-            <button type="button" className="button page-head__action" onClick={() => open({ kind: 'add' })}>Add invoice</button>
+            <button type="button" className="button page-head__action" onClick={() => open({ kind: 'add' })}>Add document</button>
             <button type="button" className="button" disabled={!canAttach} aria-describedby={`${headings}-hint`} onClick={openAttach}>
               Attach receipt
             </button>
@@ -142,7 +142,7 @@ export function OpenBills() {
 
           {data.total > 0 && !refreshing && <p className="muted" role="status">Showing {data.shown} of {data.total} open bills</p>}
           {refreshing && <p role="status">Loading open bills…</p>}
-          {data.total === 0 && <p className="card">There are no open bills.{canFile && ' Use Add invoice to add one.'}</p>}
+          {data.total === 0 && <p className="card">There are no open bills.{canFile && ' Use Add document to add one.'}</p>}
           {data.total > 0 && data.shown === 0 && !refreshing && <p className="card">No open bills match. Try fewer letters, or choose All vendors.</p>}
 
           {data.groups.map((g) => (
@@ -158,7 +158,7 @@ export function OpenBills() {
         </>
       )}
 
-      {dialog?.kind === 'add' && <AddInvoiceDialog vendors={(data?.vendors ?? []).map((v) => v.vendorName)} onClose={() => closeIf(dialog)} />}
+      {dialog?.kind === 'add' && <AddDocumentDialog onClose={() => closeIf(dialog)} onAdded={setNotice} />}
       {dialog?.kind === 'attachWaiting' && (
         <AttachWaitingReceiptDialog
           receipt={dialog.receipt}

@@ -569,3 +569,9 @@ input[type='search'] { appearance: none; }
 .attach-list { list-style: none; margin: 0 0 1rem; padding: 0; display: flex; flex-direction: column; gap: 0.25rem; }
 .attach-list .check { display: flex; margin: 0; }
 .attach-list__heading { margin: 1rem 0 0.25rem; font-size: 1.0625rem; }
+
+/* Add document */
+.dropzone--over { border-color: var(--bar); background: #ffffff; }
+.dropzone__choose { margin-top: 0.75rem; }
+.dropzone:focus-within .dropzone__choose { outline: 3px solid var(--bar); outline-offset: 2px; }
+.fixed-folder { margin: 0 0 1rem; overflow-wrap: anywhere; }

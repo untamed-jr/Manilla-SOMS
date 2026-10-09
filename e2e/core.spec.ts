@@ -27,11 +27,12 @@ async function pdf(title: string) {
   return { name: `${title.toLowerCase().replace(/\W+/g, '-')}.pdf`, mimeType: 'application/pdf', buffer: Buffer.from(await doc.save()) };
 }
 
-/** Fills in and saves the Add invoice window. Whatever the server asks next is left to the caller. */
+/** Opens Add document, chooses Invoice and fills in the details. Whatever the server asks after Save is left to the caller. */
 async function fillInvoice(page: Page, vendor: string, number: string, date: string, total = '100.00') {
-  await page.getByRole('button', { name: 'Add invoice' }).click();
-  const dialog = page.getByRole('dialog', { name: 'Add invoice' });
-  await dialog.getByLabel('Invoice file').setInputFiles(await pdf(`Invoice ${number}`));
+  await page.getByRole('button', { name: 'Add document' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Add document' });
+  await dialog.getByLabel('Choose a file').setInputFiles(await pdf(`Invoice ${number}`));
+  await dialog.getByRole('radio', { name: 'Invoice' }).check();
   await dialog.getByLabel('Vendor').fill(vendor);
   await dialog.getByLabel('Invoice number').fill(number);
   await dialog.getByLabel('Invoice date').fill(date);
@@ -42,7 +43,7 @@ async function fillInvoice(page: Page, vendor: string, number: string, date: str
 /** Adds an invoice to Open Bills. A vendor Manila does not know yet is created when the person says so. */
 async function addInvoice(page: Page, vendor: string, number: string, date: string, opts: { newVendor?: boolean } = {}) {
   const dialog = await fillInvoice(page, vendor, number, date);
-  await dialog.getByRole('button', { name: 'Save invoice' }).click();
+  await dialog.getByRole('button', { name: 'Save' }).click();
   if (opts.newVendor) {
     const question = page.getByRole('dialog', { name: 'Which vendor?' });
     await expect(question).toContainText(`I don't know a vendor called "${vendor}".`);
@@ -192,7 +193,7 @@ test('the vendor, archived-folder and dollar-amount questions', async ({ page })
   await page.getByRole('link', { name: 'Open Bills' }).first().click();
   const dialog = await fillInvoice(page, 'Permoibl', 'PM-2001', '2027-03-01', '0.00');
   await expect(dialog.getByRole('radio', { name: 'File directly' })).toBeChecked();
-  await dialog.getByRole('button', { name: 'Save invoice' }).click();
+  await dialog.getByRole('button', { name: 'Save' }).click();
   const which = page.getByRole('dialog', { name: 'Which vendor?' });
   await expect(which).toContainText('Did you mean Permobil? Or create it as a new vendor?');
   await which.getByRole('button', { name: 'Use Permobil' }).click();
@@ -227,7 +228,7 @@ test('the vendor, archived-folder and dollar-amount questions', async ({ page })
   await expect(page.getByRole('link', { name: /^Medline/ })).toBeVisible();
   await page.getByRole('link', { name: 'Open Bills' }).first().click();
   const medline = await fillInvoice(page, 'Medline', 'ML-1', '2027-04-01', '0.00');
-  await medline.getByRole('button', { name: 'Save invoice' }).click();
+  await medline.getByRole('button', { name: 'Save' }).click();
   await page.getByRole('dialog', { name: 'Which vendor?' }).getByRole('button', { name: 'Create new vendor' }).click();
   const missing = page.getByRole('dialog', { name: 'No folder yet' });
   await expect(missing).toContainText('Medline has no folder in 2027 yet.');

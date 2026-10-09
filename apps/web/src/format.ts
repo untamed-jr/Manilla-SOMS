@@ -45,6 +45,21 @@ export function parseDollars(text: string): DollarsResult {
 }
 
 /**
+ * A credit memo amount as whole cents, always below zero: "250", "-250", "$250.00" and "-$250.00" all give -25000.
+ * Nothing is rounded. An empty box and $0.00 are refused with a plain message; the server checks the amount again.
+ */
+export function parseCreditMemoAmount(text: string): DollarsResult {
+  const t = text.trim();
+  if (t === '') return { ok: false, message: 'Enter the credit memo amount.' };
+  const unsigned = t.replace(/^-\s*/, '');
+  if (/^(\$\s*)?-/.test(unsigned)) return { ok: false, message: 'Enter the amount in dollars, like 250.00.' };
+  const amount = parseDollars(unsigned);
+  if (!amount.ok) return amount;
+  if (amount.cents === null || amount.cents === 0) return { ok: false, message: 'A credit memo needs an amount above $0.00.' };
+  return { ok: true, cents: -amount.cents };
+}
+
+/**
  * A moment in time (an ISO timestamp such as a Trash or audit time) as words in the person's own time zone:
  * "Jan 5, 2027" or, with the time, "Jan 5, 2027, 3:04 PM". Only for timestamps, never for a calendar date (use formatDate).
  */

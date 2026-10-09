@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatCents, formatCentsOrNote, formatDate, parseDollars } from './format.ts';
+import { formatCents, formatCentsOrNote, formatDate, parseCreditMemoAmount, parseDollars } from './format.ts';
 
 describe('formatCents', () => {
   it.each([
@@ -87,5 +87,30 @@ describe('formatCentsOrNote', () => {
   it('shows a credit memo amount, and a note for an amount that is not whole cents', () => {
     expect(formatCentsOrNote(-25000)).toBe('-$250.00');
     expect(formatCentsOrNote(1.5)).toBe('Amount unavailable');
+  });
+});
+
+describe('parseCreditMemoAmount', () => {
+  it.each(['250', '-250', '$250.00', '-$250.00', ' -250.00 ', '- 250', '250.0', '0250'])('stores %s as minus $250.00', (text) => {
+    expect(parseCreditMemoAmount(text)).toEqual({ ok: true, cents: -25000 });
+  });
+
+  it('keeps cents and thousands separators', () => {
+    expect(parseCreditMemoAmount('-1,234.05')).toEqual({ ok: true, cents: -123405 });
+    expect(parseCreditMemoAmount('0.01')).toEqual({ ok: true, cents: -1 });
+  });
+
+  it.each([
+    ['', 'Enter the credit memo amount.'],
+    ['   ', 'Enter the credit memo amount.'],
+    ['0', 'A credit memo needs an amount above $0.00.'],
+    ['-0.00', 'A credit memo needs an amount above $0.00.'],
+    ['$0', 'A credit memo needs an amount above $0.00.'],
+  ])('refuses %j in plain English', (text, message) => {
+    expect(parseCreditMemoAmount(text)).toEqual({ ok: false, message });
+  });
+
+  it.each(['--250', '$-250', 'abc', '2.505', '99999999999999999999'])('refuses %s without a second sign or rounding', (text) => {
+    expect(parseCreditMemoAmount(text).ok).toBe(false);
   });
 });

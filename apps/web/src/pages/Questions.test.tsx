@@ -2,6 +2,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import { trashItem } from '../test/admin.ts';
+import { fillInvoice } from '../test/addDocument.ts';
 import type { FakeBill } from '../test/bills.ts';
 import { bundleItem, type FakeFolder } from '../test/cabinet.ts';
 import { renderApp } from '../test/render.tsx';
@@ -37,19 +38,10 @@ async function openBillsPage(folders: FakeFolder[] = [permobil2026()], extra: Fa
   return { sent, user, folders };
 }
 
-async function fillInvoice(user: User, v: { vendor: string; number: string; date: string; total: string; direct?: boolean }) {
-  const d = dialog();
-  await user.upload(d.getByLabelText('Invoice file'), pdf('invoice.pdf'));
-  await user.type(d.getByLabelText('Vendor'), v.vendor);
-  await user.type(d.getByLabelText('Invoice number'), v.number);
-  fireEvent.change(d.getByLabelText('Invoice date'), { target: { value: v.date } });
-  await user.type(d.getByLabelText('Total'), v.total);
-  if (v.direct) await user.click(d.getByRole('radio', { name: 'File directly' }));
-}
-const addInvoice = async (user: User) => user.click(screen.getByRole('button', { name: 'Add invoice' }));
-const save = (user: User) => user.click(dialog().getByRole('button', { name: 'Save invoice' }));
+const addInvoice = async (user: User) => user.click(screen.getByRole('button', { name: 'Add document' }));
+const save = (user: User) => user.click(dialog().getByRole('button', { name: 'Save' }));
 
-describe('Add invoice: the vendor question', () => {
+describe('Add document: the vendor question', () => {
   it('sends the first request with no answer, then files under the suggested vendor', async () => {
     const { sent, user } = await openBillsPage();
     await addInvoice(user);
@@ -112,7 +104,7 @@ describe('Add invoice: the vendor question', () => {
   });
 });
 
-describe('Add invoice: filing directly', () => {
+describe('Add document: filing directly', () => {
   it('asks to create the vendor folder, then files with confirmCreateFolder only', async () => {
     const { sent, user, folders } = await openBillsPage();
     await addInvoice(user);
@@ -364,16 +356,16 @@ describe('Drawer: + New folder', () => {
   });
 });
 
-describe('Folder: Upload into an archived folder', () => {
+describe('Folder: Add document into an archived folder', () => {
   it('asks first and brings the folder back on yes', async () => {
     const folder: FakeFolder = { id: 'folder-w9', year: 2026, title: 'Old Co', archived: true };
     const sent = useFakeApi({ user: makeUser('filer'), openBills: 0, folders: [folder] });
     const user = userEvent.setup();
     renderApp('/folders/folder-w9');
-    await user.click(await screen.findByRole('button', { name: 'Upload document' }));
+    await user.click(await screen.findByRole('button', { name: 'Add document' }));
     await user.upload(dialog().getByLabelText('Choose a file'), pdf('w9.pdf'));
     await user.type(dialog().getByLabelText('What is it?'), 'W-9');
-    await user.click(dialog().getByRole('button', { name: 'Upload' }));
+    await user.click(dialog().getByRole('button', { name: 'Save' }));
     expect(await screen.findByRole('heading', { name: 'Archived folder' })).toBeInTheDocument();
     expect(sent.cabinet.uploads[0]!.meta).toEqual({ kind: 'misc', folderId: 'folder-w9', label: 'W-9' });
     await user.click(dialog().getByRole('button', { name: 'Bring it back' }));

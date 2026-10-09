@@ -186,7 +186,7 @@ describe('Folder page', () => {
   describe('a viewer', () => {
     it('sees no upload, unfile, trash or Permanent toggle, but does see the Permanent tag', async () => {
       await openFolder('viewer');
-      expect(screen.queryByRole('button', { name: 'Upload document' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Add document' })).not.toBeInTheDocument();
       expect(screen.queryByRole('button', { name: 'Unfile' })).not.toBeInTheDocument();
       expect(screen.queryByRole('button', { name: 'Move to Trash' })).not.toBeInTheDocument();
       expect(screen.queryByRole('checkbox', { name: 'Permanent' })).not.toBeInTheDocument();
@@ -208,18 +208,18 @@ describe('Folder page', () => {
     expect(row('inv-300.pdf').getByText('$0.05')).toBeInTheDocument();
   });
 
-  describe('upload', () => {
-    it('uploads a chosen file into this folder as a misc document', async () => {
+  describe('Add document from a folder', () => {
+    it('adds a chosen file into this folder as an other document', async () => {
       const { sent, user } = await openFolder('filer');
-      await user.click(screen.getByRole('button', { name: 'Upload document' }));
-      const box = within(await screen.findByRole('dialog', { name: 'Upload document' }));
+      await user.click(screen.getByRole('button', { name: 'Add document' }));
+      const box = within(await screen.findByRole('dialog', { name: 'Add document' }));
       const input = box.getByLabelText('Choose a file');
       expect(input).toHaveAttribute('accept', expect.stringMatching(/pdf/));
       expect(input).toHaveAttribute('accept', expect.stringMatching(/heic/i));
       await user.upload(input, file('contract.pdf'));
       expect(box.getByText('contract.pdf')).toBeInTheDocument();
       await user.type(box.getByLabelText('What is it?'), '  Lease 2026 ');
-      await user.click(box.getByRole('button', { name: 'Upload' }));
+      await user.click(box.getByRole('button', { name: 'Save' }));
       await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
       expect(sent.cabinet.uploads).toEqual([{ name: 'contract.pdf', meta: { kind: 'misc', folderId: FOLDER_ID, label: 'Lease 2026' } }]);
       // The list names it by what it is, not by the file name.
@@ -229,12 +229,12 @@ describe('Folder page', () => {
 
     it('shows the server message when a file is refused, and leaves the dialog open', async () => {
       const { sent, user } = await openFolder('filer');
-      await user.click(screen.getByRole('button', { name: 'Upload document' }));
+      await user.click(screen.getByRole('button', { name: 'Add document' }));
       const box = within(await screen.findByRole('dialog'));
       // The accept hint only guides the picker; the server decides, so a person can still send anything.
       fireEvent.change(box.getByLabelText('Choose a file'), { target: { files: [new File(['hello'], 'notes.docx')] } });
       await user.type(box.getByLabelText('What is it?'), 'Notes');
-      await user.click(box.getByRole('button', { name: 'Upload' }));
+      await user.click(box.getByRole('button', { name: 'Save' }));
       expect(await box.findByRole('alert')).toHaveTextContent('Only PDF, JPG, PNG and HEIC files can be stored.');
       expect(sent.cabinet.uploads).toHaveLength(1);
       expect(screen.getByRole('dialog')).toBeInTheDocument();
@@ -243,14 +243,14 @@ describe('Folder page', () => {
 
     it('does not upload until a file is chosen', async () => {
       const { sent, user } = await openFolder('filer');
-      await user.click(screen.getByRole('button', { name: 'Upload document' }));
-      expect(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Upload' })).toBeDisabled();
+      await user.click(screen.getByRole('button', { name: 'Add document' }));
+      expect(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Save' })).toBeDisabled();
       expect(sent.cabinet.uploads).toEqual([]);
     });
 
     it('asks "What is it?", with suggestions, and will not upload without an answer', async () => {
       const { sent, user } = await openFolder('filer');
-      await user.click(screen.getByRole('button', { name: 'Upload document' }));
+      await user.click(screen.getByRole('button', { name: 'Add document' }));
       const box = within(await screen.findByRole('dialog'));
       const what = box.getByLabelText('What is it?');
       expect(what).toBeRequired();
@@ -259,33 +259,33 @@ describe('Folder page', () => {
       expect(options).toEqual(['W-9', 'Contract', 'Statement', 'Misc']);
       expect(what).toHaveAttribute('list', document.querySelector('datalist')!.id);
       await user.upload(box.getByLabelText('Choose a file'), file('w9.pdf'));
-      expect(box.getByRole('button', { name: 'Upload' })).toBeDisabled();
+      expect(box.getByRole('button', { name: 'Save' })).toBeDisabled();
       await user.type(what, '   ');
-      expect(box.getByRole('button', { name: 'Upload' })).toBeDisabled();
+      expect(box.getByRole('button', { name: 'Save' })).toBeDisabled();
       await user.type(what, 'W-9');
-      expect(box.getByRole('button', { name: 'Upload' })).toBeEnabled();
+      expect(box.getByRole('button', { name: 'Save' })).toBeEnabled();
       expect(sent.cabinet.uploads).toEqual([]);
     });
 
     it('shows the server message when the year is closed', async () => {
       const years: TestYear[] = [{ year: 2026, status: 'closed', folderCount: 1 }];
       const { user } = await openFolder('filer', permobil(), { years });
-      await user.click(screen.getByRole('button', { name: 'Upload document' }));
+      await user.click(screen.getByRole('button', { name: 'Add document' }));
       const box = within(await screen.findByRole('dialog'));
       await user.upload(box.getByLabelText('Choose a file'), file());
       await user.type(box.getByLabelText('What is it?'), 'Lease');
-      await user.click(box.getByRole('button', { name: 'Upload' }));
+      await user.click(box.getByRole('button', { name: 'Save' }));
       expect(await box.findByRole('alert')).toHaveTextContent('2026 is closed.');
     });
 
     it('opens the dialog with the file already chosen when one is dropped on the page', async () => {
       const { sent, user } = await openFolder('admin');
       fireEvent.drop(screen.getByRole('heading', { level: 1 }), { dataTransfer: { files: [file('dropped.pdf')] } });
-      const box = within(await screen.findByRole('dialog', { name: 'Upload document' }));
+      const box = within(await screen.findByRole('dialog', { name: 'Add document' }));
       expect(box.getByText('dropped.pdf')).toBeInTheDocument();
-      expect(sent.cabinet.uploads).toEqual([]); // nothing is sent until the person says Upload
+      expect(sent.cabinet.uploads).toEqual([]); // nothing is sent until the person says Save
       await user.type(box.getByLabelText('What is it?'), 'Dropped');
-      await user.click(box.getByRole('button', { name: 'Upload' }));
+      await user.click(box.getByRole('button', { name: 'Save' }));
       await waitFor(() => expect(sent.cabinet.uploads).toHaveLength(1));
     });
 
@@ -295,23 +295,23 @@ describe('Folder page', () => {
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     });
 
-    it('does not open a second upload dialog for a drop inside the one that is open', async () => {
+    it('does not open a second dialog for a drop inside the one that is open; the open one takes the file', async () => {
       const { user } = await openFolder('filer');
-      await user.click(screen.getByRole('button', { name: 'Upload document' }));
+      await user.click(screen.getByRole('button', { name: 'Add document' }));
       const box = await screen.findByRole('dialog');
-      fireEvent.drop(within(box).getByRole('heading', { name: 'Upload document' }), { dataTransfer: { files: [file('stray.pdf')] } });
+      fireEvent.drop(within(box).getByRole('heading', { name: 'Add document' }), { dataTransfer: { files: [file('stray.pdf')] } });
       expect(screen.getAllByRole('dialog')).toHaveLength(1);
-      expect(within(box).queryByText('stray.pdf')).not.toBeInTheDocument();
+      expect(within(box).getByText('stray.pdf')).toBeInTheDocument();
     });
 
     it('takes a file dropped on the dialog\'s drop area', async () => {
       const { user } = await openFolder('filer');
-      await user.click(screen.getByRole('button', { name: 'Upload document' }));
+      await user.click(screen.getByRole('button', { name: 'Add document' }));
       const box = within(await screen.findByRole('dialog'));
-      fireEvent.drop(box.getByText(/drag a file here/i), { dataTransfer: { files: [file('from-drop.pdf')] } });
+      fireEvent.drop(box.getByText(/Drop a file here/), { dataTransfer: { files: [file('from-drop.pdf')] } });
       expect(box.getByText('from-drop.pdf')).toBeInTheDocument();
       await user.type(box.getByLabelText('What is it?'), 'Dropped');
-      expect(box.getByRole('button', { name: 'Upload' })).toBeEnabled();
+      expect(box.getByRole('button', { name: 'Save' })).toBeEnabled();
     });
   });
 

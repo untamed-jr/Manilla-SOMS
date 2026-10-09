@@ -17,7 +17,7 @@ export function folderAuditView(f: Folder) {
 }
 
 /** One filing at a time per vendor and year, so two answers to the folder question cannot make two folders. */
-async function lockVendorFolder(tx: Tx, ctx: Ctx, vendorId: string, year: number): Promise<void> {
+export async function lockVendorFolder(tx: Tx, ctx: Ctx, vendorId: string, year: number): Promise<void> {
   await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`vendor-folder:${ctx.orgId}:${vendorId}:${year}`}))`);
 }
 

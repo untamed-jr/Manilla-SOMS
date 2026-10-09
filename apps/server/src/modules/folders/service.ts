@@ -16,7 +16,7 @@ export { findVendor, listVendors, resolveVendor, type Vendor } from './vendors.t
 import { addVendorAlias, findVendor, lockVendorKey } from './vendors.ts';
 export { ensureYear, listYears, requireYearOpen, type YearSummary } from './years.ts';
 export { bringBackIfArchived, lockFolderRow, resolveVendorFolder, type Folder, type FolderChoice } from './vendor-folder.ts';
-import { bringBackIfArchived, folderAuditView as auditView, lockFolderRow, lockFolderTitle, type Folder } from './vendor-folder.ts';
+import { bringBackIfArchived, folderAuditView as auditView, lockFolderRow, lockFolderTitle, lockVendorFolder, type Folder } from './vendor-folder.ts';
 
 const yearSchema = z.number().int().min(1900).max(2200);
 const titleSchema = z.string().trim().min(1, 'A folder needs a title.').max(200);
@@ -170,6 +170,16 @@ function titleTaken(title: string, year: number): AppError {
   return new AppError('VALIDATION', `A folder called "${title}" already exists in ${year}.`);
 }
 
+/**
+ * Takes the vendor-and-year lock of the vendor this title spells, if any, before the folder-name lock (lock order, Plan 1b).
+ * Without it, "+ New folder" named "Medline, Inc." and "Create the folder" for Medline (a different title, so a different
+ * name lock) could run together, and the hand-made folder would miss the vendor's folder made at that moment.
+ */
+async function lockSpelledVendorFolder(tx: Tx, ctx: Ctx, year: number, title: string): Promise<void> {
+  const vendor = await findVendor(tx, ctx, title);
+  if (vendor) await lockVendorFolder(tx, ctx, vendor.id, year);
+}
+
 /** The vendor this title is a spelling of, and its folder that year, if it has one. */
 async function vendorFolderFor(tx: Tx, ctx: Ctx, year: number, title: string) {
   const vendor = await findVendor(tx, ctx, title);
@@ -194,6 +204,7 @@ export async function createFolder(db: Db, ctx: Ctx, input: CreateFolderInput): 
   return db.transaction(async (tx) => {
     await ensureYear(tx, ctx, input.year);
     await requireYearOpen(tx, ctx, input.year);
+    await lockSpelledVendorFolder(tx, ctx, input.year, input.title);
     await lockFolderTitle(tx, ctx, input.year, input.title);
     const taken = await sameTitle(tx, ctx, input.year, input.title);
     if (taken.some((f) => f.archivedAt === null)) throw titleTaken(input.title, input.year);
@@ -238,7 +249,10 @@ export async function updateFolder(db: Db, ctx: Ctx, id: string, input: UpdateFo
     if (input.title !== undefined) {
       await lockVendorKey(tx, ctx, normalizeVendorName(input.title));
       const [unlocked] = await tx.select({ year: folders.year }).from(folders).where(and(eq(folders.id, id), eq(folders.organizationId, ctx.orgId)));
-      if (unlocked) await lockFolderTitle(tx, ctx, unlocked.year, input.title);
+      if (unlocked) {
+        await lockSpelledVendorFolder(tx, ctx, unlocked.year, input.title);
+        await lockFolderTitle(tx, ctx, unlocked.year, input.title);
+      }
     }
     // Closed-year exception (spec 4.3, 4.4): a request that changes only `archived` works in a closed year, because
     // archiving or restoring changes nothing inside the folder. Any `title`, even one sent with `archived`, needs an open year.

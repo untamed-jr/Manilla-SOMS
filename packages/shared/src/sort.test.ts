@@ -9,6 +9,11 @@ describe('naturalCompare', () => {
     expect(['INV-100', 'INV-99', 'INV-7'].sort(naturalCompare)).toEqual(['INV-7', 'INV-99', 'INV-100']);
     expect(['a10b2', 'a10b10', 'a9b99'].sort(naturalCompare)).toEqual(['a9b99', 'a10b2', 'a10b10']);
   });
+  it('sorts accented letters with their base letter, not after Z', () => {
+    expect(['Zeta Parts', 'Össur', 'Émile Medical', 'Medline', 'Apex'].sort(naturalCompare)).toEqual(['Apex', 'Émile Medical', 'Medline', 'Össur', 'Zeta Parts']);
+    expect(naturalCompare('e', 'é')).not.toBe(0);
+    expect(naturalCompare('é', 'e')).toBe(-naturalCompare('e', 'é'));
+  });
   it('ignores letter case but is still a total order', () => {
     expect(naturalCompare('abc', 'ABD')).toBeLessThan(0);
     expect(naturalCompare('a', 'A')).not.toBe(0);

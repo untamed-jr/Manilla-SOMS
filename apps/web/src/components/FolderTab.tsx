@@ -7,7 +7,9 @@ export const itemCountText = (n: number) => (n === 0 ? 'Empty' : `${n} ${n === 1
 
 type Props = {
   folder: FolderListItem;
+  /** Archive or Restore. */
   canEdit: boolean;
+  canRename: boolean;
   canDelete: boolean;
   onRename: () => void;
   onToggleArchive: () => void;
@@ -15,7 +17,7 @@ type Props = {
 };
 
 /** One manila folder in a drawer: the tab carries the name, the body says what is inside. It lifts when hovered. */
-export function FolderTab({ folder, canEdit, canDelete, onRename, onToggleArchive, onDelete }: Props) {
+export function FolderTab({ folder, canEdit, canRename, canDelete, onRename, onToggleArchive, onDelete }: Props) {
   return (
     <li className="folder">
       <Link to={`/folders/${folder.id}`} className="folder__link">
@@ -30,6 +32,7 @@ export function FolderTab({ folder, canEdit, canDelete, onRename, onToggleArchiv
         folderTitle={folder.title}
         archived={folder.archived}
         canEdit={canEdit}
+        canRename={canRename}
         canDelete={canDelete && folder.itemCount === 0}
         onRename={onRename}
         onToggleArchive={onToggleArchive}

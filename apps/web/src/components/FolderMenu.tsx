@@ -3,8 +3,10 @@ import { useEffect, useId, useRef, useState } from 'react';
 type Props = {
   folderTitle: string;
   archived: boolean;
-  /** Rename and Archive or Restore. */
+  /** Archive or Restore. Allowed in a closed year too. */
   canEdit: boolean;
+  /** Rename. Needs an open year. */
+  canRename: boolean;
   /** Delete. */
   canDelete: boolean;
   onRename: () => void;
@@ -13,7 +15,7 @@ type Props = {
 };
 
 /** The button on a folder that opens its list of things to do. Shows only what the person may do; the server still decides. */
-export function FolderMenu({ folderTitle, archived, canEdit, canDelete, onRename, onToggleArchive, onDelete }: Props) {
+export function FolderMenu({ folderTitle, archived, canEdit, canRename, canDelete, onRename, onToggleArchive, onDelete }: Props) {
   const [open, setOpen] = useState(false);
   const wrapper = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -65,7 +67,7 @@ export function FolderMenu({ folderTitle, archived, canEdit, canDelete, onRename
       </button>
       {open && (
         <div id={listId} className="folder-menu__list">
-          {canEdit && <button type="button" className="folder-menu__item" onClick={choose(onRename)}>Rename</button>}
+          {canEdit && canRename && <button type="button" className="folder-menu__item" onClick={choose(onRename)}>Rename</button>}
           {canEdit && (
             <button type="button" className="folder-menu__item" onClick={choose(onToggleArchive)}>
               {archived ? 'Restore' : 'Archive'}

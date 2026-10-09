@@ -1,5 +1,5 @@
 import { http, HttpResponse } from 'msw';
-import { FOLDER_ARCHIVED_MESSAGE, type BundleDto, DocumentDto, FolderDetail, FolderItem, FolderListItem, Role, SessionUser, YearSummary } from '@manila/shared';
+import { FOLDER_ARCHIVED_MESSAGE, naturalCompare, type BundleDto, DocumentDto, FolderDetail, FolderItem, FolderListItem, Role, SessionUser, YearSummary } from '@manila/shared';
 import type { billsModel } from './bills.ts';
 import { errorBody } from './errors.ts';
 
@@ -91,7 +91,6 @@ export const bundleItem = (
   return { kind: 'bundle', sortDate: bundle.receiptDate, bundle };
 };
 
-const collator = new Intl.Collator('en', { sensitivity: 'base' });
 const FORBIDDEN = () => errorBody('FORBIDDEN', 'You do not have permission to do that.', 403);
 const NOT_FOUND = () => errorBody('NOT_FOUND', 'That folder does not exist.', 404);
 
@@ -144,7 +143,7 @@ export function cabinetHandlers(opts: {
         .filter((f) => !q || f.title.toLowerCase().includes(q))
         .filter((f) => !letter || f.title.slice(0, 1).toLowerCase() === letter)
         .map(summary)
-        .sort((a, b) => collator.compare(a.title, b.title) || a.id.localeCompare(b.id));
+        .sort((a, b) => naturalCompare(a.title, b.title) || a.id.localeCompare(b.id));
       return HttpResponse.json(rows);
     }),
 
@@ -188,7 +187,8 @@ export function cabinetHandlers(opts: {
       if (!f) return NOT_FOUND();
       const body = (await request.json()) as { title?: string; archived?: boolean };
       sent.patched.push({ id: f.id, body });
-      if (isClosed(f.year)) return closed(f.year);
+      // Like the server: only a change to `archived` alone works in a closed year (spec 4.3, 4.4).
+      if (isClosed(f.year) && body.title !== undefined) return closed(f.year);
       if (body.title !== undefined) {
         const title = body.title.trim();
         if (!title) return errorBody('VALIDATION', 'A folder needs a title.', 400);

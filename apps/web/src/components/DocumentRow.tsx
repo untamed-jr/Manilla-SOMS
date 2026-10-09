@@ -49,6 +49,11 @@ export function DocumentRow({ document: d, canFile, inBundle = false, actions, c
     mutationFn: (body: { permanent: boolean; confirmRemovePermanent?: true }) => api.post(`/api/documents/${d.id}/permanent`, body),
     onSuccess: refresh,
   });
+  // Closing a question forgets its refusal, so it does not reappear under the row.
+  const closeRemoval = () => {
+    setRemoving(null);
+    permanent.reset();
+  };
   const mayAct = canFile && !inBundle;
   const edit = canEdit && onSaved ? <EditDetailsButton document={d} name={displayName(d)} onSaved={onSaved} /> : null;
   return (
@@ -87,9 +92,10 @@ export function DocumentRow({ document: d, canFile, inBundle = false, actions, c
           {actions}
         </div>
       )}
-      {permanent.error && <p role="alert" className="message message--error">{permanent.error.message}</p>}
+      {/* While the removal question is open it shows the refusal itself, so the row stays quiet. */}
+      {permanent.error && removing === null && <p role="alert" className="message message--error">{permanent.error.message}</p>}
       {removing === 'first' && (
-        <Dialog title="Remove the Permanent tag?" onClose={() => setRemoving(null)} initialFocus={firstNo}>
+        <Dialog title="Remove the Permanent tag?" onClose={closeRemoval} initialFocus={firstNo}>
           <p>This document will stop appearing in later years.</p>
           <div className="dialog__actions">
             <button ref={firstNo} type="button" className="button button--light" onClick={() => setRemoving(null)}>Cancel</button>
@@ -105,7 +111,7 @@ export function DocumentRow({ document: d, canFile, inBundle = false, actions, c
           onConfirm={async () => {
             await permanent.mutateAsync({ permanent: false, confirmRemovePermanent: true });
           }}
-          onClose={() => setRemoving(null)}
+          onClose={closeRemoval}
         />
       )}
       {asking && (

@@ -1,6 +1,9 @@
 // Digit runs and non-digit runs, so "INV-99" becomes ["INV-", "99"].
 const CHUNKS = /(\d+|\D+)/g;
 
+// Letters compare the way a person sorts them: accents and capitals do not matter, so Émile sits among the E's.
+const letters = new Intl.Collator('en', { sensitivity: 'base' });
+
 function plain(a: string, b: string): number {
   return a < b ? -1 : a > b ? 1 : 0;
 }
@@ -24,7 +27,7 @@ export function naturalCompare(a: string, b: string): number {
     const p = x[i]!;
     const q = y[i]!;
     const bothDigits = /^\d/.test(p) && /^\d/.test(q);
-    const c = bothDigits ? compareDigits(p, q) : plain(p.toLowerCase(), q.toLowerCase());
+    const c = bothDigits ? compareDigits(p, q) : letters.compare(p, q);
     if (c !== 0) return c;
   }
   return x.length - y.length || plain(a, b);

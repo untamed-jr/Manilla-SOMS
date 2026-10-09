@@ -1,7 +1,7 @@
 import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import { z } from 'zod';
-import { normalizeVendorName } from '@manila/shared';
+import { naturalCompare, normalizeVendorName } from '@manila/shared';
 import type { FolderDetail, FolderListItem } from '@manila/shared';
 import type { Db, Tx } from '../../db/client.ts';
 import { bundles, documents, folders } from '../../db/schema.ts';
@@ -35,9 +35,6 @@ export type CreateFolderInput = z.infer<typeof createFolderInput>;
 export type UpdateFolderInput = z.infer<typeof updateFolderInput>;
 
 export type { FolderDetail, FolderListItem };
-
-const collator = new Intl.Collator('en', { sensitivity: 'base' });
-
 
 /**
  * False if any document or bundle references the folder, including Trash items that came from it, or if a Permanent
@@ -147,7 +144,7 @@ export async function listFolders(
 
   return rows
     .map((r) => toItem(r, stats.get(r.id)?.itemCount ?? 0, stats.get(r.id)?.lastFiledOn ?? null))
-    .sort((a, b) => collator.compare(a.title, b.title) || a.id.localeCompare(b.id));
+    .sort((a, b) => naturalCompare(a.title, b.title) || a.id.localeCompare(b.id));
 }
 
 /** Folders of that year with this title, ignoring case, archived ones included. Read only: nothing is locked here. */
@@ -223,10 +220,14 @@ export async function createFolder(db: Db, ctx: Ctx, input: CreateFolderInput): 
   });
 }
 
-async function lockFolder(tx: Tx, ctx: Ctx, id: string): Promise<Folder> {
+/**
+ * Locks the folder row. The year must be open unless `allowClosedYear` is set, which only archiving or restoring a
+ * folder does (see updateFolder).
+ */
+async function lockFolder(tx: Tx, ctx: Ctx, id: string, allowClosedYear = false): Promise<Folder> {
   const row = await lockFolderRow(tx, ctx, id);
   if (!row) throw new AppError('NOT_FOUND', 'That folder does not exist.');
-  await requireYearOpen(tx, ctx, row.year);
+  if (!allowClosedYear) await requireYearOpen(tx, ctx, row.year);
   return row;
 }
 
@@ -239,7 +240,9 @@ export async function updateFolder(db: Db, ctx: Ctx, id: string, input: UpdateFo
       const [unlocked] = await tx.select({ year: folders.year }).from(folders).where(and(eq(folders.id, id), eq(folders.organizationId, ctx.orgId)));
       if (unlocked) await lockFolderTitle(tx, ctx, unlocked.year, input.title);
     }
-    const before = await lockFolder(tx, ctx, id);
+    // Closed-year exception (spec 4.3, 4.4): a request that changes only `archived` works in a closed year, because
+    // archiving or restoring changes nothing inside the folder. Any `title`, even one sent with `archived`, needs an open year.
+    const before = await lockFolder(tx, ctx, id, input.title === undefined);
     let current = before;
     if (input.title !== undefined && input.title !== before.title) {
       const taken = await sameTitle(tx, ctx, before.year, input.title, id);

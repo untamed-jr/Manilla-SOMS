@@ -187,6 +187,7 @@ test('the vendor, archived-folder and dollar-amount questions', async ({ page })
   await page.getByRole('link', { name: /^2027/ }).click();
   await page.getByRole('button', { name: 'Options for Permobil' }).click();
   await page.getByRole('button', { name: 'Archive' }).click();
+  await page.getByRole('dialog', { name: 'Are you sure?' }).getByRole('button', { name: 'Archive' }).click();
   await expect(page.getByRole('link', { name: /^Permobil/ })).toHaveCount(0);
 
   // A misspelt vendor: Manila suggests the real one.

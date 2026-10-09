@@ -521,6 +521,23 @@ describe('Folder page', () => {
       await user.click(second.getByRole('button', { name: 'Remove the tag' }));
       expect(await second.findByRole('alert')).toHaveTextContent('You do not have permission to do that.');
       expect(row('w9.pdf').getByRole('checkbox', { name: 'Permanent' })).toBeChecked();
+      // The refusal is told once, inside the question, not again under the row.
+      expect(document.querySelectorAll('[role="alert"]')).toHaveLength(1);
+      expect(row('w9.pdf').queryByRole('alert', { hidden: true })).not.toBeInTheDocument();
+    });
+
+    it('shows a refused removal nowhere once the question is cancelled', async () => {
+      const { user } = await openFolder('admin');
+      server.use(http.post('/api/documents/:id/permanent', () => errorBody('FORBIDDEN', 'You do not have permission to do that.', 403)));
+      await user.click(row('w9.pdf').getByRole('checkbox', { name: 'Permanent' }));
+      await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Continue' }));
+      const second = within(await screen.findByRole('dialog', { name: 'Are you sure?' }));
+      await user.click(second.getByRole('button', { name: 'Remove the tag' }));
+      await second.findByRole('alert');
+      await user.click(second.getByRole('button', { name: 'Cancel' }));
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      expect(document.querySelectorAll('[role="alert"]')).toHaveLength(0);
+      expect(row('w9.pdf').getByRole('checkbox', { name: 'Permanent' })).toBeChecked();
     });
 
     it('shows the server message when tagging is refused, and the tag stays off', async () => {

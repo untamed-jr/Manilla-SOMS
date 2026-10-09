@@ -16,7 +16,7 @@ import { usePageTitle } from '../usePageTitle.ts';
 /** How long typing must pause before the server is asked. */
 const TYPING_PAUSE_MS = 150;
 
-type DialogState = { kind: 'new' } | { kind: 'rename'; folder: FolderListItem } | { kind: 'delete'; folder: FolderListItem } | null;
+type DialogState = { kind: 'new' } | { kind: 'archive'; folder: FolderListItem } | { kind: 'rename'; folder: FolderListItem } | { kind: 'delete'; folder: FolderListItem } | null;
 
 function listPath(year: number, p: { archived: boolean; q: string; letter: string | null }): string {
   const query = new URLSearchParams();
@@ -78,8 +78,10 @@ export function Drawer() {
     if (letter && all.data && !available.has(letter)) setLetter(null);
   }, [letter, all.data, available]);
 
-  const archive = useMutation({
-    mutationFn: (f: FolderListItem) => api.patch(`/api/folders/${f.id}`, { archived: !f.archived }),
+  // Restoring asks nothing. Archiving asks first (the dialog below) and then does the same request.
+  const patchArchived = (f: FolderListItem, value: boolean) => api.patch(`/api/folders/${f.id}`, { archived: value });
+  const restore = useMutation({
+    mutationFn: (f: FolderListItem) => patchArchived(f, false),
     onMutate: () => setNotice(null),
     onSuccess: refresh,
     onError: (e) => setNotice(e.message),
@@ -96,6 +98,8 @@ export function Drawer() {
     );
   }
 
+  // A closed year still allows Archive and Restore, but not New folder, Rename or Delete (spec 4.4).
+  const open = yearInfo !== undefined && yearInfo.status !== 'closed';
   const total = all.data?.length ?? 0;
   return (
     <>
@@ -103,7 +107,7 @@ export function Drawer() {
       <div className="page-head">
         <h1>{year}</h1>
         {yearInfo?.status === 'closed' && <span className="tag">Closed</span>}
-        {canEdit && (
+        {canEdit && open && (
           <button type="button" className="button page-head__action" onClick={() => setDialog({ kind: 'new' })}>+ New folder</button>
         )}
       </div>
@@ -150,9 +154,14 @@ export function Drawer() {
                   key={f.id}
                   folder={f}
                   canEdit={canEdit}
-                  canDelete={isAdmin}
+                  canRename={open}
+                  canDelete={isAdmin && open}
                   onRename={() => setDialog({ kind: 'rename', folder: f })}
-                  onToggleArchive={() => archive.mutate(f)}
+                  onToggleArchive={() => {
+                    setNotice(null);
+                    if (f.archived) restore.mutate(f);
+                    else setDialog({ kind: 'archive', folder: f });
+                  }}
                   onDelete={() => setDialog({ kind: 'delete', folder: f })}
                 />
               ))}
@@ -163,6 +172,18 @@ export function Drawer() {
       {!yearInfo && years.isPending && <p role="status">Loading the folders…</p>}
 
       {dialog?.kind === 'new' && <NewFolderDialog year={year} onClose={() => setDialog(null)} />}
+      {dialog?.kind === 'archive' && (
+        <ConfirmDialog
+          title="Are you sure?"
+          message={`Archive the folder "${dialog.folder.title}"? It will be hidden from the drawer. You can bring it back from Show archived folders.`}
+          confirmLabel="Archive"
+          onConfirm={async () => {
+            await patchArchived(dialog.folder, true);
+            await refresh();
+          }}
+          onClose={() => setDialog(null)}
+        />
+      )}
       {dialog?.kind === 'rename' && (
         <FolderNameDialog
           title="Rename folder"

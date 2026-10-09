@@ -280,16 +280,6 @@ describe('Drawer page', () => {
     expect(screen.getByRole('dialog')).toBeInTheDocument();
   });
 
-  it('shows the server refusal when the year is closed', async () => {
-    const years: TestYear[] = [{ year: 2026, status: 'closed', folderCount: 4 }];
-    const { user } = await openDrawer('filer', VENDORS(), { years });
-    await user.click(await screen.findByRole('button', { name: '+ New folder' }));
-    const box = within(await dialog());
-    await user.type(box.getByRole('textbox', { name: 'Folder name' }), 'Contracts');
-    await user.click(box.getByRole('button', { name: 'Create folder' }));
-    expect(await box.findByRole('alert')).toHaveTextContent('2026 is closed. An admin has to reopen it before it can be changed.');
-  });
-
   it('renames a folder, starting from its current name', async () => {
     const { sent, user } = await openDrawer('filer', VENDORS());
     await user.click(await screen.findByRole('button', { name: 'Options for Zeta Parts' }));
@@ -309,10 +299,14 @@ describe('Drawer page', () => {
     expect(sent.cabinet.patched.at(-1)?.body).toEqual({ title: 'Omega Parts' });
   });
 
-  it('archives a folder out of the list, shows it under "Show archived folders", and restores it', async () => {
+  it('asks before archiving, archives only on yes, shows it under "Show archived folders", and restores without asking', async () => {
     const { sent, user } = await openDrawer('filer', VENDORS());
     await user.click(await screen.findByRole('button', { name: 'Options for Beta Medical' }));
     await user.click(screen.getByRole('button', { name: 'Archive' }));
+    const box = within(await screen.findByRole('dialog', { name: 'Are you sure?' }));
+    expect(box.getByText('Archive the folder "Beta Medical"? It will be hidden from the drawer. You can bring it back from Show archived folders.')).toBeInTheDocument();
+    expect(sent.cabinet.patched).toEqual([]);
+    await user.click(box.getByRole('button', { name: 'Archive' }));
     await waitFor(() => expect(screen.queryByRole('link', { name: /Beta Medical/ })).not.toBeInTheDocument());
     expect(sent.cabinet.patched).toEqual([{ id: expect.any(String), body: { archived: true } }]);
     expect(screen.getByText('Showing 3 of 3 folders')).toBeInTheDocument();
@@ -327,19 +321,95 @@ describe('Drawer page', () => {
     expect(screen.queryByRole('button', { name: 'Archive' })).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Restore' }));
     expect(await screen.findByText('There are no archived folders.')).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(sent.cabinet.patched.at(-1)?.body).toEqual({ archived: false });
+    expect(sent.cabinet.patched).toHaveLength(2);
 
     await user.click(screen.getByRole('checkbox', { name: 'Show archived folders' }));
     expect(await screen.findByRole('link', { name: /Beta Medical/ })).toBeInTheDocument();
   });
 
-  it('shows the server message when archiving is refused', async () => {
-    const years: TestYear[] = [{ year: 2026, status: 'closed', folderCount: 4 }];
-    const { user } = await openDrawer('filer', VENDORS(), { years });
+  it('sends nothing when the archive question is cancelled', async () => {
+    const { sent, user } = await openDrawer('filer', VENDORS());
     await user.click(await screen.findByRole('button', { name: 'Options for Beta Medical' }));
     await user.click(screen.getByRole('button', { name: 'Archive' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('2026 is closed. An admin has to reopen it before it can be changed.');
+    await user.click(within(await screen.findByRole('dialog', { name: 'Are you sure?' })).getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(sent.cabinet.patched).toEqual([]);
     expect(screen.getByRole('link', { name: /Beta Medical/ })).toBeInTheDocument();
+  });
+
+  it('shows the server message inside the question when archiving is refused', async () => {
+    const { sent, user } = await openDrawer('filer', VENDORS());
+    await user.click(await screen.findByRole('button', { name: 'Options for Beta Medical' }));
+    await user.click(screen.getByRole('button', { name: 'Archive' }));
+    sent.cabinet.patched.length = 0;
+    server.use(http.patch('/api/folders/:id', () => errorBody('FORBIDDEN', 'You do not have permission to do that.', 403)));
+    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Archive' }));
+    expect(await within(screen.getByRole('dialog')).findByRole('alert')).toHaveTextContent('You do not have permission to do that.');
+  });
+
+  it('lists folders in natural order, ignoring capitals', async () => {
+    await openDrawer('filer', [folder('vendor 10'), folder('Vendor 2'), folder('Apex')]);
+    expect(titles().map((t) => t.replace(/Empty$/, ''))).toEqual(['Apex', 'Vendor 2', 'vendor 10']);
+  });
+
+  it('offers no New folder, Rename or Delete until the year is known to be open', async () => {
+    server.use(http.get('/api/years', () => new Promise(() => {})));
+    useFakeApi({ user: makeUser('admin'), folders: VENDORS(), openBills: 0 });
+    server.use(http.get('/api/years', () => new Promise(() => {})));
+    renderApp('/years/2026');
+    await screen.findByRole('heading', { name: '2026' });
+    expect(screen.queryByRole('button', { name: '+ New folder' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Options for/ })).not.toBeInTheDocument();
+  });
+
+  it('clears an earlier red message when the archive question opens', async () => {
+    const { user } = await openDrawer('filer', [folder('Old Vendor', { archived: true }), folder('Beta Medical')]);
+    server.use(http.patch('/api/folders/:id', () => errorBody('FORBIDDEN', 'You do not have permission to do that.', 403)));
+    await user.click(screen.getByRole('checkbox', { name: 'Show archived folders' }));
+    await user.click(await screen.findByRole('button', { name: 'Options for Old Vendor' }));
+    await user.click(screen.getByRole('button', { name: 'Restore' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('You do not have permission');
+    await user.click(screen.getByRole('checkbox', { name: 'Show archived folders' }));
+    await user.click(await screen.findByRole('button', { name: 'Options for Beta Medical' }));
+    await user.click(screen.getByRole('button', { name: 'Archive' }));
+    await screen.findByRole('dialog', { name: 'Are you sure?' });
+    expect(screen.queryByText('You do not have permission to do that.')).not.toBeInTheDocument();
+  });
+
+  describe('in a closed year', () => {
+    const years: TestYear[] = [{ year: 2026, status: 'closed', folderCount: 4 }];
+
+    it('offers only Archive or Restore, and no New folder', async () => {
+      const { user } = await openDrawer('admin', [...VENDORS(), folder('Old Vendor', { archived: true })], { years });
+      expect(screen.queryByRole('button', { name: '+ New folder' })).not.toBeInTheDocument();
+      await user.click(await screen.findByRole('button', { name: 'Options for Zeta Parts' }));
+      expect(screen.getByRole('button', { name: 'Archive' })).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Rename' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Delete' })).not.toBeInTheDocument();
+      await user.keyboard('{Escape}');
+      await user.click(screen.getByRole('checkbox', { name: 'Show archived folders' }));
+      await user.click(await screen.findByRole('button', { name: 'Options for Old Vendor' }));
+      expect(screen.getByRole('button', { name: 'Restore' })).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Rename' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Delete' })).not.toBeInTheDocument();
+    });
+
+    it('archives after the question and restores without one', async () => {
+      const { sent, user } = await openDrawer('filer', VENDORS(), { years });
+      await user.click(await screen.findByRole('button', { name: 'Options for Beta Medical' }));
+      await user.click(screen.getByRole('button', { name: 'Archive' }));
+      await user.click(within(await screen.findByRole('dialog', { name: 'Are you sure?' })).getByRole('button', { name: 'Archive' }));
+      await waitFor(() => expect(screen.queryByRole('link', { name: /Beta Medical/ })).not.toBeInTheDocument());
+      expect(sent.cabinet.patched).toEqual([{ id: expect.any(String), body: { archived: true } }]);
+      await user.click(screen.getByRole('checkbox', { name: 'Show archived folders' }));
+      await user.click(await screen.findByRole('button', { name: 'Options for Beta Medical' }));
+      await user.click(screen.getByRole('button', { name: 'Restore' }));
+      await waitFor(() => expect(sent.cabinet.patched).toHaveLength(2));
+      expect(sent.cabinet.patched[1]!.body).toEqual({ archived: false });
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
   });
 
   describe('dialogs', () => {

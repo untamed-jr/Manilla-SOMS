@@ -168,6 +168,13 @@ describe('vendors, years and folders', () => {
     expect(await get('?letter=Z')).toEqual(['zeta']);
   });
 
+  it('lists folders in natural order, ignoring capitals', async () => {
+    const a = await t.as('viewer');
+    for (const title of ['vendor 10', 'Vendor 2', 'Apex', 'Vendor 1', 'VENDOR 100', 'Össur', 'Émile Medical', 'Zeta Parts', '~Misc']) await makeFolder(2026, title);
+    const res = await a.inject({ method: 'GET', url: '/api/years/2026/folders' });
+    expect(res.json().map((f: { title: string }) => f.title)).toEqual(['~Misc', 'Apex', 'Émile Medical', 'Össur', 'Vendor 1', 'Vendor 2', 'vendor 10', 'VENDOR 100', 'Zeta Parts']);
+  });
+
   it('reports item counts, last filed date and archived flag', async () => {
     const a = await t.as('admin');
     const f = await makeFolder(2026, 'Counted');
@@ -286,10 +293,44 @@ describe('vendors, years and folders', () => {
     };
     expectClosed(await a.inject({ method: 'POST', url: '/api/folders', payload: { year: 2025, title: 'New' } }));
     expectClosed(await a.inject({ method: 'PATCH', url: `/api/folders/${f.id}`, payload: { title: 'Renamed' } }));
-    expectClosed(await a.inject({ method: 'PATCH', url: `/api/folders/${f.id}`, payload: { archived: true } }));
+    // A rename is refused even when it is sent together with archived.
+    expectClosed(await a.inject({ method: 'PATCH', url: `/api/folders/${f.id}`, payload: { title: 'Renamed', archived: true } }));
+    expectClosed(await a.inject({ method: 'PATCH', url: `/api/folders/${f.id}`, payload: { title: 'Locked', archived: true } }));
     expectClosed(await a.inject({ method: 'DELETE', url: `/api/folders/${f.id}` }));
+    // Nothing changed.
+    const [still] = await t.db.select().from(folders).where(eq(folders.id, f.id));
+    expect(still).toMatchObject({ title: 'Locked', archivedAt: null });
     // Browsing still works.
     expect((await a.inject({ method: 'GET', url: '/api/years/2025/folders' })).statusCode).toBe(200);
+  });
+
+  it('archives and restores a folder in a closed year, audited, for an admin and a filer but not a viewer', async () => {
+    const f = await makeFolder(2025, 'Locked');
+    await t.db.update(years).set({ status: 'closed' }).where(eq(years.year, 2025));
+    const a = await t.as('admin');
+    const patch = (who: typeof a, archived: boolean) => who.inject({ method: 'PATCH', url: `/api/folders/${f.id}`, payload: { archived } });
+    const archived = await patch(a, true);
+    expect(archived.statusCode).toBe(200);
+    expect(archived.json().folder.archived).toBe(true);
+    expect((await patch(await t.as('viewer'), false)).statusCode).toBe(403);
+    const restored = await patch(await t.as('filer'), false);
+    expect(restored.statusCode).toBe(200);
+    expect(restored.json().folder.archived).toBe(false);
+    const rows = await t.db.select().from(auditEntries).where(eq(auditEntries.entityId, f.id)).orderBy(auditEntries.createdAt);
+    expect(rows.map((r) => r.action)).toEqual(['folder.archive', 'folder.restore']);
+    expect(rows[0]).toMatchObject({ before: { archived: false }, after: { archived: true } });
+    // The year stays closed.
+    const [y] = await t.db.select().from(years).where(eq(years.year, 2025));
+    expect(y!.status).toBe('closed');
+  });
+
+  it('keeps a closed-year archive of another organization\'s folder out of reach', async () => {
+    const a = await t.as('admin');
+    const [other] = await t.db.insert(organizations).values({ name: 'Other Co' }).returning();
+    await t.db.insert(years).values({ organizationId: other!.id, year: 2025, status: 'closed' });
+    const [theirs] = await t.db.insert(folders).values({ organizationId: other!.id, year: 2025, title: 'Theirs' }).returning();
+    const res = await a.inject({ method: 'PATCH', url: `/api/folders/${theirs!.id}`, payload: { archived: true } });
+    expect(res.statusCode).toBe(404);
   });
 
   it('deletes an empty folder', async () => {

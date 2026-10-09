@@ -5,17 +5,20 @@ import { useRefreshCabinet } from '../folders.ts';
 import { formatDate } from '../format.ts';
 import { Amount } from './Amount.tsx';
 import { ConfirmDialog } from './ConfirmDialog.tsx';
+import { EditDetailsButton } from './EditDetailsDialog.tsx';
 
 type Props = {
   receipts: DocumentDto[];
   /** Opens the attach window for this receipt. */
   onAttach: (receipt: DocumentDto) => void;
+  /** Told in plain words what an edit did (Edit details). */
+  onSaved: (message: string) => void;
 };
 
 const nameOf = (r: DocumentDto) => `receipt from ${r.vendorName ?? 'this vendor'}${r.docDate ? ` paid on ${formatDate(r.docDate)}` : ''}`;
 
 /** The section at the top of Open Bills for receipts that were saved but not attached (spec 4.1). Shown to admins and filers only. */
-export function ReceiptsWaiting({ receipts, onAttach }: Props) {
+export function ReceiptsWaiting({ receipts, onAttach, onSaved }: Props) {
   const refresh = useRefreshCabinet();
   const heading = useId();
   const [trashing, setTrashing] = useState<DocumentDto | null>(null);
@@ -39,6 +42,7 @@ export function ReceiptsWaiting({ receipts, onAttach }: Props) {
               <button type="button" className="button" onClick={() => onAttach(r)}>
                 Attach to bills<span className="sr-only"> {nameOf(r)}</span>
               </button>
+              <EditDetailsButton document={r} name={nameOf(r)} onSaved={onSaved} />
               <button type="button" className="button button--light" onClick={() => setTrashing(r)}>
                 Move to Trash<span className="sr-only"> {nameOf(r)}</span>
               </button>

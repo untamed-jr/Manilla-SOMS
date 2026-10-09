@@ -7,6 +7,7 @@ import { formatDate } from '../format.ts';
 import { Amount } from './Amount.tsx';
 import { useConfirmFlow, type ConfirmFlags } from './ConfirmFlow.tsx';
 import { ConfirmDialog } from './ConfirmDialog.tsx';
+import { EditDetailsButton } from './EditDetailsDialog.tsx';
 
 type Props = {
   bill: DocumentDto;
@@ -16,10 +17,12 @@ type Props = {
   onTick: (ticked: boolean) => void;
   /** Told in plain words where the bill was filed. The row is gone from the list by then, so the page shows it. */
   onFiled: (message: string) => void;
+  /** Told in plain words what an edit did (Edit details). */
+  onSaved: (message: string) => void;
 };
 
 /** One open bill or credit memo: its details, a tick box for bundling, the original, and (for a filer) Move to Trash. */
-export function BillRow({ bill, canFile, ticked, onTick, onFiled }: Props) {
+export function BillRow({ bill, canFile, ticked, onTick, onFiled, onSaved }: Props) {
   const refresh = useRefreshCabinet();
   const [asking, setAsking] = useState<'trash' | 'direct' | null>(null);
   // One click files the bill straight into its folder; the server asks every question that applies, in its own order.
@@ -72,6 +75,7 @@ export function BillRow({ bill, canFile, ticked, onTick, onFiled }: Props) {
             >
               File directly<span className="sr-only"> {name}</span>
             </button>
+            <EditDetailsButton document={bill} name={name} onSaved={onSaved} />
             <button type="button" className="button button--light" onClick={() => setAsking('trash')}>
               Move to Trash<span className="sr-only"> {name}</span>
             </button>

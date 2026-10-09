@@ -12,13 +12,16 @@ type Props = {
   bundle: BundleDto;
   /** Admins and filers. Decides whether Unfile shows; the server still decides what is allowed. */
   canFile: boolean;
+  /** Admins and filers, in a year that is open: members get Edit details. */
+  canEdit: boolean;
+  onSaved: (message: string) => void;
 };
 
 /**
  * A bundle: receipts clipped to the invoices they paid and any credit memos used against them. Closed it is one line;
  * opened it lists the files in the bundle's order: receipts, then credit memos, then invoices (spec 5.2).
  */
-export function BundleRow({ bundle, canFile }: Props) {
+export function BundleRow({ bundle, canFile, canEdit, onSaved }: Props) {
   const panel = useId();
   const refresh = useRefreshCabinet();
   const [open, setOpen] = useState(false);
@@ -56,6 +59,8 @@ export function BundleRow({ bundle, canFile }: Props) {
               document={d}
               canFile={canFile}
               inBundle
+              canEdit={canEdit}
+              onSaved={onSaved}
               actions={
                 canFile && d.type === 'receipt' ? (
                   <button type="button" className="button button--light" onClick={() => setReplacing(d)}>

@@ -119,7 +119,7 @@ export function OpenBills() {
           <p className="message message--note" role="status">
             {waiting.length === 1 ? 'There is 1 receipt waiting to be attached.' : `There are ${plural(waiting.length, 'receipt')} waiting to be attached.`}
           </p>
-          <ReceiptsWaiting receipts={waiting} onAttach={(receipt) => open({ kind: 'attachWaiting', receipt })} />
+          <ReceiptsWaiting receipts={waiting} onAttach={(receipt) => open({ kind: 'attachWaiting', receipt })} onSaved={setNotice} />
         </>
       )}
 
@@ -150,7 +150,7 @@ export function OpenBills() {
               <h2 id={`${headings}-${g.vendorId}`}>{g.vendorName}</h2>
               <ul className="bills">
                 {g.bills.map((b) => (
-                  <BillRow key={b.id} bill={b} canFile={canFile} ticked={ticked.has(b.id)} onTick={(on) => toggle(b.id, on)} onFiled={setNotice} />
+                  <BillRow key={b.id} bill={b} canFile={canFile} ticked={ticked.has(b.id)} onTick={(on) => toggle(b.id, on)} onFiled={setNotice} onSaved={setNotice} />
                 ))}
               </ul>
             </section>

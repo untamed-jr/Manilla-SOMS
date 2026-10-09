@@ -258,14 +258,9 @@ export function cabinetHandlers(opts: {
 
     http.patch('/api/documents/:id', async ({ request, params }) => {
       if (!mayFile()) return FORBIDDEN();
-      const body = (await request.json()) as { permanent?: boolean };
+      const body = (await request.json()) as Record<string, unknown>;
       sent.documentsPatched.push({ id: String(params.id), body });
-      const f = folderOfDocument(String(params.id));
-      if (!f) return errorBody('NOT_FOUND', 'That document does not exist.', 404);
-      if (isClosed(f.year)) return closed(f.year);
-      const doc = f.items!.flatMap(docsOf).find((d) => d.id === params.id)!;
-      if (body.permanent !== undefined) doc.permanent = body.permanent;
-      return HttpResponse.json({ document: doc });
+      return opts.bills.edit(String(params.id), body);
     }),
 
     http.delete('/api/documents/:id', ({ params }) => {

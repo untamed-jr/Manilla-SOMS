@@ -507,6 +507,59 @@ export function billsModel(opts: BillsOptions) {
     return { document: bill, folder: { id: folder.id, title: folder.title, year: folder.year } };
   }
 
+  /**
+   * Edit details (spec 5.6), in the server's order: what no answer lifts (closed year, a bundle's one vendor, the sign of
+   * a total), then the vendor question, the dollar-amount question, the folder question. Nothing changes until all are answered.
+   */
+  function edit(id: string, body: Record<string, unknown>): { document: DocumentDto; moved: { folderId: string; title: string; year: number } | null; bundleAmountsChanged: boolean } {
+    requireFiler();
+    const d = everyDocument().find((o) => o.id === id);
+    if (!d) throw new Refusal('NOT_FOUND', 'That document could not be found.', 404);
+    const home = opts.folders.find((f) => (f.items ?? []).some((i) => docsOf(i).includes(d)));
+    if (home) requireYearOpen(home.year);
+    const newVendorName = typeof body.vendorName === 'string' ? body.vendorName : undefined;
+    if (d.bundleId !== null && newVendorName !== undefined && normalizeVendorName(newVendorName) !== normalizeVendorName(d.vendorName ?? '')) {
+      throw new Refusal('VALIDATION', 'This document is part of a bundle, and a bundle has one vendor. Unfile the bundle first, then change the vendor.', 400);
+    }
+    const total = typeof body.totalCents === 'number' ? body.totalCents : undefined;
+    if (total !== undefined && !totalSignAllowed(d.type, total)) {
+      throw new Refusal('VALIDATION', d.type === 'credit_memo' ? 'A credit memo total must be below zero.' : 'A total cannot be below zero.', 400);
+    }
+    const vendor = newVendorName !== undefined && d.bundleId === null ? resolveVendor(newVendorName, body.confirmNewVendor) : undefined;
+    let reason = typeof body.noPaymentReason === 'object' ? (body.noPaymentReason as DocumentDto['noPaymentReason']) : undefined;
+    const filedDirectly = d.location === 'folder' && d.type !== 'misc';
+    if (filedDirectly && d.noPayment && (d.type === 'invoice' || d.type === 'credit_memo') && (d.totalCents ?? 0) === 0 && total !== undefined && total !== 0) {
+      reason = askFileWithAmount(d.type, total, body);
+    }
+    const date = typeof body.docDate === 'string' ? body.docDate : undefined;
+    let target: FakeFolder | undefined;
+    if (filedDirectly && home) {
+      const year = date !== undefined ? Number(date.slice(0, 4)) : home.year;
+      const owner = vendor ?? vendorById(d.vendorId!);
+      const vendorChanged = vendor !== undefined && vendor.id !== d.vendorId;
+      if (vendorChanged || year !== home.year) {
+        target = resolveFolder(owner, year, body as FolderChoice);
+        if (target === home) target = undefined;
+      }
+    }
+    if (vendor) Object.assign(d, { vendorId: vendor.id, vendorName: vendor.name });
+    if (typeof body.invoiceNumber === 'string') d.invoiceNumber = body.invoiceNumber;
+    if (date !== undefined) d.docDate = date;
+    if ('poNumber' in body) d.poNumber = (body.poNumber as string | null) ?? null;
+    if (total !== undefined) d.totalCents = total;
+    if (typeof body.label === 'string') d.label = body.label;
+    if (reason !== undefined) d.noPaymentReason = reason;
+    if (typeof body.permanent === 'boolean') d.permanent = body.permanent;
+    let moved: { folderId: string; title: string; year: number } | null = null;
+    if (target && home) {
+      for (const f of opts.folders) f.items = (f.items ?? []).filter((i) => !(i.kind === 'document' && i.document === d));
+      d.folderId = target.id;
+      target.items!.unshift({ kind: 'document', sortDate: d.docDate ?? '2026-01-01', document: d });
+      moved = { folderId: target.id, title: target.title, year: target.year };
+    }
+    return { document: d, moved, bundleAmountsChanged: d.bundleId !== null && total !== undefined };
+  }
+
   const handlers = [
     // The vendors Manila knows, for the suggestions in Add document. Like the server: admins and filers only.
     http.get('/api/vendors', () =>
@@ -617,6 +670,8 @@ export function billsModel(opts: BillsOptions) {
     },
     openBills,
     unattached,
+    /** Edit details (PATCH a document). The cabinet fake sends every document patch here. */
+    edit: (id: string, body: Record<string, unknown>): Response => guard(() => edit(id, body)),
     /** Every document the fake knows, wherever it is, for tests that need an id. */
     everyDocument,
   };

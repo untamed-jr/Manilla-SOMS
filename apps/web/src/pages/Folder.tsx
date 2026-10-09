@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { useState, type DragEvent } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import type { FolderDetail, FolderItem } from '@manila/shared';
+import type { FolderDetail, FolderItem, YearSummary } from '@manila/shared';
 import { api } from '../api.ts';
 import { useSession } from '../auth.tsx';
 import { BundleRow } from '../components/BundleRow.tsx';
@@ -22,6 +22,7 @@ export function Folder() {
 
   const folder = useQuery({ queryKey: folderKeys.one(id), queryFn: async () => (await api.get<{ folder: FolderDetail }>(`/api/folders/${id}`)).folder });
   const items = useQuery({ queryKey: folderKeys.items(id), queryFn: async () => (await api.get<{ items: FolderItem[] }>(`/api/folders/${id}/items`)).items });
+  const years = useQuery({ queryKey: ['years'], queryFn: () => api.get<YearSummary[]>('/api/years') });
   usePageTitle(folder.data?.title ?? 'Folder');
 
   // Without this the browser would open a dropped file in place of Manila.
@@ -56,6 +57,8 @@ export function Folder() {
     );
   }
   const f = folder.data;
+  // Edit details is not offered in a closed year; the server refuses it there anyway.
+  const canEdit = canFile && years.data?.find((y) => y.year === f.year)?.status !== 'closed';
   return (
     <div className="folder-page" onDragOver={onDragOver} onDrop={onDrop}>
       <p className="crumb"><Link to={`/years/${f.year}`}>Back to the {f.year} drawer</Link></p>
@@ -73,9 +76,9 @@ export function Folder() {
         <ul className="items" aria-label="Items in this folder">
           {items.data.map((item) =>
             item.kind === 'bundle' ? (
-              <BundleRow key={item.bundle.id} bundle={item.bundle} canFile={canFile} />
+              <BundleRow key={item.bundle.id} bundle={item.bundle} canFile={canFile} canEdit={canEdit} onSaved={setNotice} />
             ) : (
-              <DocumentRow key={item.document.id} document={item.document} canFile={canFile} />
+              <DocumentRow key={item.document.id} document={item.document} canFile={canFile} canEdit={canEdit} onSaved={setNotice} />
             ),
           )}
         </ul>

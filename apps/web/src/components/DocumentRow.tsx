@@ -7,6 +7,7 @@ import { formatDate } from '../format.ts';
 import { Amount } from './Amount.tsx';
 import { useRefreshCabinet } from '../folders.ts';
 import { ConfirmDialog } from './ConfirmDialog.tsx';
+import { EditDetailsButton } from './EditDetailsDialog.tsx';
 
 type Fact = { label: string; value: ReactNode; mono?: boolean };
 
@@ -29,10 +30,14 @@ type Props = {
   inBundle?: boolean;
   /** Extra buttons from the bundle that holds this document (Replace receipt). */
   actions?: ReactNode;
+  /** Admins and filers, in a year that is open: shows Edit details. Bundle members have it too. */
+  canEdit?: boolean;
+  /** Told in plain words what an edit did, for the page to show. */
+  onSaved?: (message: string) => void;
 };
 
 /** One document: its name opens the original in a new tab, with its details, tags and (for a filer) its actions. */
-export function DocumentRow({ document: d, canFile, inBundle = false, actions }: Props) {
+export function DocumentRow({ document: d, canFile, inBundle = false, actions, canEdit = false, onSaved }: Props) {
   const refresh = useRefreshCabinet();
   const [asking, setAsking] = useState(false);
   const permanent = useMutation({
@@ -40,6 +45,7 @@ export function DocumentRow({ document: d, canFile, inBundle = false, actions }:
     onSuccess: refresh,
   });
   const mayAct = canFile && !inBundle;
+  const edit = canEdit && onSaved ? <EditDetailsButton document={d} name={displayName(d)} onSaved={onSaved} /> : null;
   return (
     <li className="doc">
       <div className="doc__head">
@@ -66,10 +72,16 @@ export function DocumentRow({ document: d, canFile, inBundle = false, actions }:
               <span>Permanent</span>
             </label>
           )}
+          {edit}
           <button type="button" className="button button--light" onClick={() => setAsking(true)}>Move to Trash</button>
         </div>
       )}
-      {actions && <div className="doc__actions">{actions}</div>}
+      {(actions || (inBundle && edit)) && (
+        <div className="doc__actions">
+          {inBundle && edit}
+          {actions}
+        </div>
+      )}
       {permanent.error && <p role="alert" className="message message--error">{permanent.error.message}</p>}
       {asking && (
         <ConfirmDialog

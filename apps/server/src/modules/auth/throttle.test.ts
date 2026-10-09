@@ -4,7 +4,7 @@ import { and, eq } from 'drizzle-orm';
 import { auditEntries, organizations, sessions, signInThrottles, users } from '../../db/schema.ts';
 import { createTestApp, TEST_ORG_ID } from '../../test/helpers.ts';
 import { hashPassword } from './service.ts';
-import { assertNotWaiting, clearUsername, recordWrongPassword, resetUsername } from './throttle.ts';
+import { assertNotWaiting, clearUsername, recordWrongPassword, resetEverything, resetUsername, withSignInLock } from './throttle.ts';
 import { resetSignInAttempts, resetAllSignInWaits, listUsers } from '../users/service.ts';
 import { SIGN_IN_ACTOR } from '../audit/service.ts';
 import { waitingUsernames } from './throttle.ts';
@@ -562,5 +562,36 @@ describe('Reset all sign-in waits (admin)', () => {
   it('listUsers reports no address wait when none is on', async () => {
     const admin = await t.as('admin');
     expect((await listUsers(t.db, admin.ctx)).addressesPaused).toBe(false);
+  });
+});
+
+describe('the sign-in lock', () => {
+  it('lets a queued try give up with a plain message when the try ahead of it never finishes, and frees the address afterwards', async () => {
+    let finish!: () => void;
+    const stuck = withSignInLock('10.9.9.9', 'stuck', () => new Promise<string>((resolve) => (finish = () => resolve('done'))), 50);
+    const queued = withSignInLock('10.9.9.9', 'other', async () => 'never runs', 50);
+    await expect(queued).rejects.toMatchObject({ code: 'INTERNAL', message: expect.stringContaining('busy') });
+    // Tries for other addresses and usernames were never held up.
+    await expect(withSignInLock('10.9.9.8', 'free', async () => 'ok', 50)).resolves.toBe('ok');
+    finish();
+    await expect(stuck).resolves.toBe('done');
+    await expect(withSignInLock('10.9.9.9', 'other', async () => 'ok again', 50)).resolves.toBe('ok again');
+  });
+
+  it('does not give up on a try that is merely queued behind quick work', async () => {
+    const order: number[] = [];
+    await Promise.all([1, 2, 3].map((n) => withSignInLock('10.9.9.7', 'same', async () => { await new Promise((r) => setTimeout(r, 20)); order.push(n); }, 1000)));
+    expect(order).toEqual([1, 2, 3]);
+  });
+});
+
+describe('clearing every wait', () => {
+  it('removes every row of the organization and no other, usernames and addresses alike', async () => {
+    const [other] = await t.db.insert(organizations).values({ name: 'Other Co' }).returning();
+    await recordWrongPassword(t.db, TEST_ORG_ID, 'a', '10.1.1.1', new Date());
+    await recordWrongPassword(t.db, TEST_ORG_ID, 'b', '10.1.1.2', new Date());
+    await recordWrongPassword(t.db, other!.id, 'a', '10.1.1.1', new Date());
+    expect(await t.db.transaction((tx) => resetEverything(tx, TEST_ORG_ID))).toBe(4);
+    expect(await t.db.select().from(signInThrottles)).toHaveLength(2);
   });
 });

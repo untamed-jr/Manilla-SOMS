@@ -1,4 +1,4 @@
-import { and, eq, gt, inArray, lt, or, sql } from 'drizzle-orm';
+import { and, desc, eq, gt, inArray, lt, or, sql } from 'drizzle-orm';
 import type { Db } from '../../db/client.ts';
 import { signInThrottles } from '../../db/schema.ts';
 import { AppError } from '../../lib/errors.ts';
@@ -113,6 +113,9 @@ export async function forgetStale(db: Db, orgId: string, now: Date): Promise<voi
   }
 }
 
+/** How long a try waits in line for an earlier try for the same address or username. Real tries take well under a second. */
+export const LOCK_WAIT_MS = 10_000;
+
 /**
  * Runs `work` as the only sign-in try for this network address and this username at that moment, so the wait check,
  * the password check and the counting are one step. Without it, a burst of tries sent together would all pass the wait
@@ -120,12 +123,15 @@ export async function forgetStale(db: Db, orgId: string, now: Date): Promise<voi
  *
  * This is a lock inside one server process. Manila runs as one process (Plan 7 must not start a second one against the
  * same database without replacing this with a database lock). Always address first, then username, so tries cannot
- * wait on each other in a circle. Other addresses and usernames are not held up.
+ * wait on each other in a circle. Tries share a line when they come from the same address or use the same username
+ * (so one try can wait behind another username's try from the same address); tries that share neither are not held up.
+ * A try that has waited `maxWaitMs` behind one that never finishes (a hung database call) gives up with a plain
+ * "busy" message instead of blocking that address or username forever; the one ahead of it is left alone.
  */
-export async function withSignInLock<T>(address: string, username: string, work: () => Promise<T>): Promise<T> {
-  const releaseAddress = await acquire(`address:${address}`);
+export async function withSignInLock<T>(address: string, username: string, work: () => Promise<T>, maxWaitMs = LOCK_WAIT_MS): Promise<T> {
+  const releaseAddress = await acquire(`address:${address}`, maxWaitMs);
   try {
-    const releaseUsername = await acquire(`username:${username}`);
+    const releaseUsername = await acquire(`username:${username}`, maxWaitMs);
     try {
       return await work();
     } finally {
@@ -137,17 +143,28 @@ export async function withSignInLock<T>(address: string, username: string, work:
 }
 
 const tails = new Map<string, Promise<void>>();
-async function acquire(key: string): Promise<() => void> {
+async function acquire(key: string, maxWaitMs: number): Promise<() => void> {
   const previous = tails.get(key) ?? Promise.resolve();
   let release!: () => void;
   const mine = new Promise<void>((resolve) => (release = resolve));
   const tail = previous.then(() => mine);
   tails.set(key, tail);
-  await previous;
-  return () => {
+  const done = () => {
     release();
     if (tails.get(key) === tail) tails.delete(key);
   };
+  let timer: NodeJS.Timeout | undefined;
+  const timedOut = new Promise<'timeout'>((resolve) => (timer = setTimeout(() => resolve('timeout'), maxWaitMs)));
+  try {
+    if ((await Promise.race([previous.then(() => 'turn' as const), timedOut])) === 'timeout') {
+      // Leave the line without breaking it: those behind us still wait for the one ahead.
+      done();
+      throw new AppError('INTERNAL', 'Sign-in is busy right now. Please try again in a moment.');
+    }
+  } finally {
+    clearTimeout(timer);
+  }
+  return done;
 }
 
 /** Whether any network address of this organization is waiting right now. */
@@ -181,9 +198,21 @@ export async function resetUsername(db: Db, orgId: string, username: string): Pr
   return gone.length;
 }
 
-/** Emergency command: every username and address of the organization. */
+/**
+ * Admin reset or emergency command: every username and address of the organization. The rows are locked first, always
+ * usernames before addresses (the order a wrong-password transaction takes them), then deleted. Deleting in table order
+ * could take an address row before a username row and deadlock with a wrong-password transaction on real PostgreSQL.
+ * Call it inside a transaction.
+ */
 export async function resetEverything(db: Db, orgId: string): Promise<number> {
-  const gone = await db.delete(t).where(eq(t.organizationId, orgId)).returning({ id: t.id });
+  const rows = await db
+    .select({ id: t.id })
+    .from(t)
+    .where(eq(t.organizationId, orgId))
+    .orderBy(desc(t.kind), t.key)
+    .for('update');
+  if (rows.length === 0) return 0;
+  const gone = await db.delete(t).where(and(eq(t.organizationId, orgId), inArray(t.id, rows.map((r) => r.id)))).returning({ id: t.id });
   return gone.length;
 }
 

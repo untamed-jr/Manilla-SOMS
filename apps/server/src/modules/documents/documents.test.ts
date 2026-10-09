@@ -628,22 +628,15 @@ describe('editing documents', () => {
     expect(res.json().error.code).toBe('DUPLICATE_INVOICE');
   });
 
-  it('lets a filer tag a misc document permanent and refuses it on an invoice', async () => {
+  it('no longer accepts the Permanent tag in an edit (it has its own route)', async () => {
     const f = await makeFolder(2026);
     const m = (await upload({ kind: 'misc', folderId: f.id, label: 'W-9' })).json().document;
-    const on = await filer.inject({ method: 'PATCH', url: `/api/documents/${m.id}`, payload: { permanent: true } });
-    expect(on.statusCode).toBe(200);
-    expect(on.json().document.permanent).toBe(true);
-    const off = await filer.inject({ method: 'PATCH', url: `/api/documents/${m.id}`, payload: { permanent: false } });
-    expect(off.json().document.permanent).toBe(false);
-
-    const i = (await upload(inv())).json().document;
-    const bad = await filer.inject({ method: 'PATCH', url: `/api/documents/${i.id}`, payload: { permanent: true } });
-    expect(bad.statusCode).toBe(400);
-    expect(bad.json().error.code).toBe('VALIDATION');
-    expect((await t.db.select().from(documents).where(eq(documents.id, i.id)))[0]!.permanent).toBe(false);
+    for (const payload of [{ permanent: true }, { permanent: false }, { label: 'W-9 form', permanent: true }]) {
+      const res = await filer.inject({ method: 'PATCH', url: `/api/documents/${m.id}`, payload });
+      expect(res.statusCode).toBe(400);
+    }
+    expect((await t.db.select().from(documents).where(eq(documents.id, m.id)))[0]!.permanent).toBe(false);
   });
-
 
   it('keeps a credit memo below zero and every total a whole number of cents when it is corrected', async () => {
     const c = (await upload(cm())).json().document;

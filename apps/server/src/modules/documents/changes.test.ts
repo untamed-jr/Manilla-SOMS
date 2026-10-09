@@ -49,11 +49,10 @@ describe('diffDocument', () => {
     ]);
   });
 
-  it('shows the label, the no-payment reason and the Permanent tag in words', () => {
+  it('shows the label and the no-payment reason in words', () => {
     const misc = doc({ type: 'misc', label: 'W-9', vendorName: null, invoiceNumber: null, totalCents: null });
-    expect(diffDocument(misc, { ...misc, label: 'Contract', permanent: true })).toEqual([
+    expect(diffDocument(misc, { ...misc, label: 'Contract' })).toEqual([
       { field: 'label', name: '"What is it?"', before: 'W-9', after: 'Contract' },
-      { field: 'permanent', name: 'Permanent tag', before: 'off', after: 'on' },
     ]);
     const filed = doc({ noPaymentReason: { code: 'card_refund' } });
     expect(diffDocument(filed, { ...filed, noPaymentReason: { code: 'other', text: 'Sample, not billed' } })).toEqual([

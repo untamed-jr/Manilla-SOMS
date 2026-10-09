@@ -57,8 +57,9 @@ export function Folder() {
     );
   }
   const f = folder.data;
-  // Edit details is not offered in a closed year; the server refuses it there anyway.
-  const canEdit = canFile && years.data?.find((y) => y.year === f.year)?.status !== 'closed';
+  // Edit details is offered only once the list of years has loaded and says this year is open (not while it loads, fails
+  // or lacks the year); the server refuses an edit in a closed year anyway.
+  const canEdit = canFile && years.data?.find((y) => y.year === f.year)?.status === 'open';
   return (
     <div className="folder-page" onDragOver={onDragOver} onDrop={onDrop}>
       <p className="crumb"><Link to={`/years/${f.year}`}>Back to the {f.year} drawer</Link></p>

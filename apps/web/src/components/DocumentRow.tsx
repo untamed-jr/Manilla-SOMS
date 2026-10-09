@@ -1,5 +1,5 @@
 import { useMutation } from '@tanstack/react-query';
-import { useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import type { DocumentDto } from '@manila/shared';
 import { api } from '../api.ts';
 import { displayName, noPaymentText, TYPE_NAMES } from '../documentNames.ts';
@@ -7,6 +7,7 @@ import { formatDate } from '../format.ts';
 import { Amount } from './Amount.tsx';
 import { useRefreshCabinet } from '../folders.ts';
 import { ConfirmDialog } from './ConfirmDialog.tsx';
+import { Dialog } from './Dialog.tsx';
 import { EditDetailsButton } from './EditDetailsDialog.tsx';
 
 type Fact = { label: string; value: ReactNode; mono?: boolean };
@@ -40,8 +41,12 @@ type Props = {
 export function DocumentRow({ document: d, canFile, inBundle = false, actions, canEdit = false, onSaved }: Props) {
   const refresh = useRefreshCabinet();
   const [asking, setAsking] = useState(false);
+  // Removing the Permanent tag asks twice (spec 5.1a): nothing is sent until the second yes.
+  const [removing, setRemoving] = useState<'first' | 'sure' | null>(null);
+  const firstNo = useRef<HTMLButtonElement>(null);
   const permanent = useMutation({
-    mutationFn: (value: boolean) => api.patch(`/api/documents/${d.id}`, { permanent: value }),
+    // Tagging asks nothing. The removal's flag is added only by the second question, never here.
+    mutationFn: (body: { permanent: boolean; confirmRemovePermanent?: true }) => api.post(`/api/documents/${d.id}/permanent`, body),
     onSuccess: refresh,
   });
   const mayAct = canFile && !inBundle;
@@ -68,7 +73,7 @@ export function DocumentRow({ document: d, canFile, inBundle = false, actions, c
         <div className="doc__actions">
           {d.type === 'misc' && (
             <label className="check">
-              <input type="checkbox" checked={d.permanent} disabled={permanent.isPending} onChange={(e) => permanent.mutate(e.target.checked)} />
+              <input type="checkbox" checked={d.permanent} disabled={permanent.isPending} onChange={(e) => (e.target.checked ? permanent.mutate({ permanent: true }) : setRemoving('first'))} />
               <span>Permanent</span>
             </label>
           )}
@@ -83,6 +88,26 @@ export function DocumentRow({ document: d, canFile, inBundle = false, actions, c
         </div>
       )}
       {permanent.error && <p role="alert" className="message message--error">{permanent.error.message}</p>}
+      {removing === 'first' && (
+        <Dialog title="Remove the Permanent tag?" onClose={() => setRemoving(null)} initialFocus={firstNo}>
+          <p>This document will stop appearing in later years.</p>
+          <div className="dialog__actions">
+            <button ref={firstNo} type="button" className="button button--light" onClick={() => setRemoving(null)}>Cancel</button>
+            <button type="button" className="button" onClick={() => setRemoving('sure')}>Continue</button>
+          </div>
+        </Dialog>
+      )}
+      {removing === 'sure' && (
+        <ConfirmDialog
+          title="Are you sure?"
+          message={`Remove the Permanent tag from "${displayName(d)}"?`}
+          confirmLabel="Remove the tag"
+          onConfirm={async () => {
+            await permanent.mutateAsync({ permanent: false, confirmRemovePermanent: true });
+          }}
+          onClose={() => setRemoving(null)}
+        />
+      )}
       {asking && (
         <ConfirmDialog
           title="Move to Trash"

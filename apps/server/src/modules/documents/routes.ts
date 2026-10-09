@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import multipart from '@fastify/multipart';
 import { z } from 'zod';
-import { fileDirectlyInput, patchDocumentInput, uploadMeta } from '@manila/shared';
+import { fileDirectlyInput, patchDocumentInput, setPermanentInput, uploadMeta } from '@manila/shared';
 import type { Db } from '../../db/client.ts';
 import { AppError } from '../../lib/errors.ts';
 import { MAX_UPLOAD_BYTES, openFile, putFile } from '../files/store.ts';
@@ -9,6 +9,7 @@ import { storeOriginal } from '../files/store-original.ts';
 import { moveToTrash } from '../trash/service.ts';
 import { fileDirectly } from './file-directly.ts';
 import { updateDocument } from './edit.ts';
+import { setPermanent } from './permanent.ts';
 import { createDocument, getDocumentFile } from './service.ts';
 
 const idParams = z.object({ id: z.uuid() });
@@ -67,6 +68,14 @@ export async function registerDocuments(app: FastifyInstance, db: Db, dataDir: s
     const input = patchDocumentInput.parse(req.body);
     // { document, moved, bundleAmountsChanged }: where it moved, and whether a bundle's amounts changed unchecked.
     return db.transaction((tx) => updateDocument(tx, ctx, id, input));
+  });
+
+  // The Permanent tag has its own route: it is allowed in a closed year, and removing it needs both confirmations (spec 5.1a).
+  app.post('/api/documents/:id/permanent', async (req) => {
+    const ctx = app.requireRole(req, 'admin', 'filer');
+    const { id } = idParams.parse(req.params);
+    const input = setPermanentInput.parse(req.body);
+    return db.transaction((tx) => setPermanent(tx, ctx, id, input));
   });
 
   // One-click File directly from Open Bills. The body carries only the answers to the questions, so it may be empty.

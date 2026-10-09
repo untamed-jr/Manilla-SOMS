@@ -1,10 +1,11 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { http, HttpResponse } from 'msw';
 import { describe, expect, it } from 'vitest';
 import type { Role } from '@manila/shared';
 import { bundleItem, documentItem, type FakeFolder } from '../test/cabinet.ts';
 import { renderApp } from '../test/render.tsx';
-import { makeUser, useFakeApi, type TestYear } from '../test/server.ts';
+import { errorBody, makeUser, server, useFakeApi, type TestYear } from '../test/server.ts';
 
 const FOLDER_ID = '00000000-0000-4000-8000-0000000a0001';
 const BUNDLE_ID = '00000000-0000-4000-8000-0000000b0001';
@@ -451,26 +452,123 @@ describe('Folder page', () => {
       expect(within(items()[1]!).queryByRole('checkbox', { name: 'Permanent' })).not.toBeInTheDocument();
     });
 
-    it('tags a document Permanent and shows the tag', async () => {
+    it('tags a document Permanent at once, with no question and no flag', async () => {
       const { sent, user } = await openFolder('filer');
       await user.click(row('meeting-notes.pdf').getByRole('checkbox', { name: 'Permanent' }));
       await waitFor(() => expect(row('meeting-notes.pdf').getByText('Permanent', { selector: '.tag' })).toBeInTheDocument());
-      expect(sent.cabinet.documentsPatched).toEqual([{ id: 'note', body: { permanent: true } }]);
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      expect(sent.cabinet.permanentPosted).toEqual([{ id: 'note', body: { permanent: true } }]);
+      expect(sent.cabinet.documentsPatched).toEqual([]);
     });
 
-    it('removes the tag', async () => {
+    it('asks twice before removing the tag and sends only after the second yes', async () => {
       const { sent, user } = await openFolder('admin');
       await user.click(row('w9.pdf').getByRole('checkbox', { name: 'Permanent' }));
+      const first = within(await screen.findByRole('dialog', { name: 'Remove the Permanent tag?' }));
+      expect(first.getByText('This document will stop appearing in later years.')).toBeInTheDocument();
+      expect(sent.cabinet.permanentPosted).toEqual([]);
+      await user.click(first.getByRole('button', { name: 'Continue' }));
+      const second = within(await screen.findByRole('dialog', { name: 'Are you sure?' }));
+      expect(second.getByText('Remove the Permanent tag from "w9.pdf"?')).toBeInTheDocument();
+      expect(sent.cabinet.permanentPosted).toEqual([]);
+      expect(row('w9.pdf').getByRole('checkbox', { name: 'Permanent' })).toBeChecked();
+      await user.click(second.getByRole('button', { name: 'Remove the tag' }));
       await waitFor(() => expect(row('w9.pdf').queryByText('Permanent', { selector: '.tag' })).not.toBeInTheDocument());
-      expect(sent.cabinet.documentsPatched).toEqual([{ id: 'w9', body: { permanent: false } }]);
+      expect(sent.cabinet.permanentPosted).toEqual([{ id: 'w9', body: { permanent: false, confirmRemovePermanent: true } }]);
+      expect(sent.cabinet.documentsPatched).toEqual([]);
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     });
 
-    it('shows the server message when it refuses, and the tag stays as it was', async () => {
+    it('Cancel at the first question sends nothing and the tag stays', async () => {
+      const { sent, user } = await openFolder('admin');
+      await user.click(row('w9.pdf').getByRole('checkbox', { name: 'Permanent' }));
+      await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Cancel' }));
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      expect(sent.cabinet.permanentPosted).toEqual([]);
+      expect(row('w9.pdf').getByRole('checkbox', { name: 'Permanent' })).toBeChecked();
+    });
+
+    it('Cancel at the second question sends nothing, the tag stays, and asking again starts from the first question', async () => {
+      const { sent, user } = await openFolder('admin');
+      await user.click(row('w9.pdf').getByRole('checkbox', { name: 'Permanent' }));
+      await user.click(within(await screen.findByRole('dialog', { name: 'Remove the Permanent tag?' })).getByRole('button', { name: 'Continue' }));
+      await user.click(within(await screen.findByRole('dialog', { name: 'Are you sure?' })).getByRole('button', { name: 'Cancel' }));
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      expect(sent.cabinet.permanentPosted).toEqual([]);
+      expect(row('w9.pdf').getByRole('checkbox', { name: 'Permanent' })).toBeChecked();
+      await user.click(row('w9.pdf').getByRole('checkbox', { name: 'Permanent' }));
+      expect(await screen.findByRole('dialog', { name: 'Remove the Permanent tag?' })).toBeInTheDocument();
+    });
+
+    it('is offered in a closed year, where it adds and removes the tag', async () => {
       const years: TestYear[] = [{ year: 2026, status: 'closed', folderCount: 1 }];
-      const { user } = await openFolder('filer', permobil(), { years });
+      const { sent, user } = await openFolder('filer', permobil(), { years });
       await user.click(row('meeting-notes.pdf').getByRole('checkbox', { name: 'Permanent' }));
-      expect(await row('meeting-notes.pdf').findByRole('alert')).toHaveTextContent('2026 is closed.');
+      await waitFor(() => expect(row('meeting-notes.pdf').getByText('Permanent', { selector: '.tag' })).toBeInTheDocument());
+      await user.click(row('w9.pdf').getByRole('checkbox', { name: 'Permanent' }));
+      await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Continue' }));
+      await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Remove the tag' }));
+      await waitFor(() => expect(row('w9.pdf').queryByText('Permanent', { selector: '.tag' })).not.toBeInTheDocument());
+      expect(sent.cabinet.permanentPosted.map((p) => p.body)).toEqual([{ permanent: true }, { permanent: false, confirmRemovePermanent: true }]);
+    });
+
+    it('shows the server message when it refuses and keeps the second question open', async () => {
+      const { user } = await openFolder('admin');
+      server.use(http.post('/api/documents/:id/permanent', () => errorBody('FORBIDDEN', 'You do not have permission to do that.', 403)));
+      await user.click(row('w9.pdf').getByRole('checkbox', { name: 'Permanent' }));
+      await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Continue' }));
+      const second = within(await screen.findByRole('dialog', { name: 'Are you sure?' }));
+      await user.click(second.getByRole('button', { name: 'Remove the tag' }));
+      expect(await second.findByRole('alert')).toHaveTextContent('You do not have permission to do that.');
+      expect(row('w9.pdf').getByRole('checkbox', { name: 'Permanent' })).toBeChecked();
+    });
+
+    it('shows the server message when tagging is refused, and the tag stays off', async () => {
+      const { user } = await openFolder('filer');
+      server.use(http.post('/api/documents/:id/permanent', () => errorBody('FORBIDDEN', 'You do not have permission to do that.', 403)));
+      await user.click(row('meeting-notes.pdf').getByRole('checkbox', { name: 'Permanent' }));
+      expect(await row('meeting-notes.pdf').findByRole('alert')).toHaveTextContent('You do not have permission to do that.');
       expect(row('meeting-notes.pdf').getByRole('checkbox', { name: 'Permanent' })).not.toBeChecked();
+    });
+  });
+
+  describe('Edit details and the list of years', () => {
+    const editButtons = () => screen.queryAllByRole('button', { name: /Edit details/ });
+
+    it('is offered when the year is open', async () => {
+      await openFolder('filer');
+      expect(editButtons().length).toBeGreaterThan(0);
+    });
+
+    it('is not offered while the list of years is still loading, and appears once it says the year is open', async () => {
+      let release!: () => void;
+      const held = new Promise<void>((resolve) => (release = resolve));
+      const f = permobil();
+      useFakeApi({ user: makeUser('filer'), folders: [f], openBills: 0 });
+      server.use(
+        http.get('/api/years', async () => {
+          await held;
+          return HttpResponse.json([{ year: 2026, status: 'open', folderCount: 1 }]);
+        }),
+      );
+      renderApp(`/folders/${f.id}`);
+      await screen.findByRole('heading', { name: /Permobil/ });
+      await waitFor(() => expect(screen.queryByText('Loading the folder…')).not.toBeInTheDocument());
+      expect(editButtons()).toHaveLength(0);
+      release();
+      await waitFor(() => expect(editButtons().length).toBeGreaterThan(0));
+    });
+
+    it('is not offered when the list of years could not be loaded, though the folder still shows', async () => {
+      await openFolder('admin', permobil(), { years: 'error' });
+      expect(screen.getByRole('list', { name: 'Items in this folder' })).toBeInTheDocument();
+      await waitFor(() => expect(editButtons()).toHaveLength(0));
+      expect(editButtons()).toHaveLength(0);
+    });
+
+    it('is not offered when the year is not in the list at all', async () => {
+      await openFolder('filer', permobil(), { years: [{ year: 2025, status: 'open', folderCount: 1 }] });
+      expect(editButtons()).toHaveLength(0);
     });
   });
 });

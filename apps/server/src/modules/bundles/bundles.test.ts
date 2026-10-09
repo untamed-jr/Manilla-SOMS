@@ -753,7 +753,11 @@ describe('folder items', () => {
     const tagAt = async (instant: string, permanent: boolean) => {
       vi.setSystemTime(new Date(instant));
       const who = await t.as('filer');
-      const res = await who.inject({ method: 'PATCH', url: `/api/documents/${w9}`, payload: { permanent } });
+      const res = await who.inject({
+        method: 'POST',
+        url: `/api/documents/${w9}/permanent`,
+        payload: permanent ? { permanent } : { permanent, confirmRemovePermanent: true },
+      });
       expect(res.statusCode).toBe(200);
       expect(res.json().document).not.toHaveProperty('permanentUntilYear');
     };
@@ -777,8 +781,9 @@ describe('folder items', () => {
     }
 
     const updates = (await t.db.select().from(auditEntries))
-      .filter((e) => e.action === 'document.update' && e.entityId === w9)
+      .filter((e) => e.action.startsWith('document.permanent_') && e.entityId === w9)
       .sort((a, b) => a.at.getTime() - b.at.getTime());
+    expect(updates.map((e) => e.action)).toEqual(['document.permanent_on', 'document.permanent_off', 'document.permanent_on']);
     expect(updates.map((e) => [e.before, e.after])).toEqual([
       [
         expect.objectContaining({ permanent: false, permanentUntilYear: null }),

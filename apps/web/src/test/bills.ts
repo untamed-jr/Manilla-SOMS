@@ -549,7 +549,6 @@ export function billsModel(opts: BillsOptions) {
     if (total !== undefined) d.totalCents = total;
     if (typeof body.label === 'string') d.label = body.label;
     if (reason !== undefined) d.noPaymentReason = reason;
-    if (typeof body.permanent === 'boolean') d.permanent = body.permanent;
     let moved: { folderId: string; title: string; year: number } | null = null;
     if (target && home) {
       for (const f of opts.folders) f.items = (f.items ?? []).filter((i) => !(i.kind === 'document' && i.document === d));

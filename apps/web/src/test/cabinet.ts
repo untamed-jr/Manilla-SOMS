@@ -24,6 +24,8 @@ export type CabinetSent = {
   deleted: string[];
   uploads: { name: string; meta: Record<string, unknown> }[];
   documentsPatched: { id: string; body: Record<string, unknown> }[];
+  /** Every request to the Permanent tag route, with its body exactly as sent. */
+  permanentPosted: { id: string; body: Record<string, unknown> }[];
   trashed: string[];
   unfiled: string[];
   /** The query string of every drawer list request, e.g. '?q=al&archived=false'. */
@@ -106,7 +108,7 @@ export function cabinetHandlers(opts: {
   /** Open bills, receipts and bundles: invoice and receipt uploads and the Trash for an open bill go here. */
   bills: ReturnType<typeof billsModel>;
 }) {
-  const sent: CabinetSent = { created: [], patched: [], deleted: [], uploads: [], documentsPatched: [], trashed: [], unfiled: [], listRequests: [] };
+  const sent: CabinetSent = { created: [], patched: [], deleted: [], uploads: [], documentsPatched: [], permanentPosted: [], trashed: [], unfiled: [], listRequests: [] };
   // The caller's own objects, so a test can change the cabinet behind the screen's back (as another person would).
   const folders = opts.folders;
   for (const f of folders) f.items ??= [];
@@ -261,6 +263,22 @@ export function cabinetHandlers(opts: {
       const body = (await request.json()) as Record<string, unknown>;
       sent.documentsPatched.push({ id: String(params.id), body });
       return opts.bills.edit(String(params.id), body);
+    }),
+
+    // The Permanent tag, like the server: admins and filers, an other document, also in a closed year (spec 5.1a), and a
+    // removal without confirmRemovePermanent is refused with nothing changed.
+    http.post('/api/documents/:id/permanent', async ({ request, params }) => {
+      if (!mayFile()) return FORBIDDEN();
+      const body = (await request.json()) as { permanent: boolean; confirmRemovePermanent?: boolean };
+      sent.permanentPosted.push({ id: String(params.id), body });
+      if (!body.permanent && body.confirmRemovePermanent !== true) {
+        return errorBody('VALIDATION', 'Removing the Permanent tag needs both confirmations.', 400);
+      }
+      const doc = folderOfDocument(String(params.id))?.items!.flatMap(docsOf).find((d) => d.id === params.id);
+      if (!doc) return errorBody('NOT_FOUND', 'That document could not be found.', 404);
+      if (doc.type !== 'misc') return errorBody('VALIDATION', 'Only an other document can be marked Permanent.', 400);
+      doc.permanent = body.permanent;
+      return HttpResponse.json({ document: doc });
     }),
 
     http.delete('/api/documents/:id', ({ params }) => {

@@ -82,7 +82,6 @@ function checkFields(row: DocRow, input: PatchDocumentInput): void {
     }
   } else {
     if (given(['label'])) throw new AppError('VALIDATION', 'Only an other document has a "What is it?" label.');
-    if (given(['permanent'])) throw new AppError('VALIDATION', 'Only an other document can be marked Permanent.');
     if (row.type === 'receipt' && given(['invoiceNumber', 'poNumber'])) {
       throw new AppError('VALIDATION', 'Only an invoice or a credit memo has a number or a PO number.');
     }
@@ -168,11 +167,6 @@ export async function updateDocument(tx: Tx, ctx: Ctx, id: string, input: PatchD
   if (input.totalCents !== undefined && input.totalCents !== row.totalCents) set.totalCents = input.totalCents;
   const label = input.label === undefined ? undefined : checkLabel(input.label);
   if (label !== undefined && label !== row.label) set.label = label;
-  if (input.permanent !== undefined && input.permanent !== row.permanent) {
-    set.permanent = input.permanent;
-    // Spec 5.1a: once untagged, it still shows in later years up to this one (an instant, so reading its year is safe).
-    set.permanentUntilYear = input.permanent ? null : new Date().getFullYear();
-  }
 
   // The duplicate question, when the number or the vendor changes.
   const keyChanged = set.invoiceNumberKey !== undefined && set.invoiceNumberKey !== row.invoiceNumberKey;
@@ -232,10 +226,9 @@ export async function updateDocument(tx: Tx, ctx: Ctx, id: string, input: PatchD
     entityType: 'document',
     entityId: id,
     summary: changeSummary(ctx.user.name, before, changes, moved, note),
-    before: { ...auditView(before), permanentUntilYear: row.permanentUntilYear },
+    before: auditView(before),
     after: {
       ...auditView(after),
-      permanentUntilYear: 'permanentUntilYear' in set ? set.permanentUntilYear : row.permanentUntilYear,
       changes,
       moved,
       bundleAmountsChanged,

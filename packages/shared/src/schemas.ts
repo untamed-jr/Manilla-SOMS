@@ -115,7 +115,7 @@ export const uploadMeta = z.discriminatedUnion('kind', [
 export type UploadMeta = z.infer<typeof uploadMeta>;
 
 /** The details Edit details can change (spec 5.6). Everything else in the request is an answer to a question. */
-const PATCH_FIELDS = ['vendorName', 'invoiceNumber', 'docDate', 'poNumber', 'totalCents', 'label', 'noPaymentReason', 'permanent'] as const;
+const PATCH_FIELDS = ['vendorName', 'invoiceNumber', 'docDate', 'poNumber', 'totalCents', 'label', 'noPaymentReason'] as const;
 
 export const patchDocumentInput = z
   .strictObject({
@@ -129,7 +129,6 @@ export const patchDocumentInput = z
     label: documentLabel.optional(),
     // Only for a document filed directly with a dollar amount. Can be changed, never removed.
     noPaymentReason: noPaymentReason.optional(),
-    permanent: z.boolean().optional(),
     // The answers to the questions (spec 5.7, 5.5): each answers its own question only.
     confirmNewVendor: z.boolean().optional(),
     confirmDuplicate: z.boolean().optional(),
@@ -140,6 +139,16 @@ export const patchDocumentInput = z
     message: 'Nothing to change.',
   });
 export type PatchDocumentInput = z.infer<typeof patchDocumentInput>;
+
+/**
+ * The Permanent tag (spec 5.1a). Removing it needs `confirmRemovePermanent: true`, which the screen sends only after
+ * both questions are answered; the server refuses a removal without it.
+ */
+export const setPermanentInput = z.strictObject({
+  permanent: z.boolean(),
+  confirmRemovePermanent: z.boolean().optional(),
+});
+export type SetPermanentInput = z.infer<typeof setPermanentInput>;
 
 /** What Edit details answers: the document as it now is, where it moved to (if it moved), and whether a bundle's amounts changed. */
 export type PatchDocumentResult = {

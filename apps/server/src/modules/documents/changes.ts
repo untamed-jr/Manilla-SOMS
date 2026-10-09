@@ -24,7 +24,6 @@ const FIELDS: Field[] = [
   { field: 'poNumber', name: () => 'PO number', show: (d) => d.poNumber },
   { field: 'label', name: () => '"What is it?"', show: (d) => d.label },
   { field: 'noPaymentReason', name: () => 'no-payment reason', show: reasonInWords },
-  { field: 'permanent', name: () => 'Permanent tag', show: (d) => (d.permanent ? 'on' : 'off') },
 ];
 
 /** The fields that differ between two versions of a document, in plain English. Its place (folder, bundle) is not a field. */

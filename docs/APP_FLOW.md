@@ -24,7 +24,7 @@ Every screen and the paths between them. Behaviour is defined by the spec; scree
 | Settings, Close the year, Archives | `/settings` | 5 | yes | no | no |
 | Card wallet | `/wallet` | 6 | yes | yes | no, and no hint it exists |
 
-Every page has the top bar (with the search box from Plan 5, the user's name and Sign out) and the version in the footer, for example "Beta 0.1.0". Roles are enforced by the server; a screen only hides what the server would refuse.
+Every page has the top bar (the Manila name and a Home link back to the filing cabinet for every role, then the other links, with the search box from Plan 5, the user's name and Sign out) and the version in the footer, for example "Beta 0.1.0". Roles are enforced by the server; a screen only hides what the server would refuse.
 
 ## Paths for every role
 

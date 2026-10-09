@@ -70,7 +70,7 @@ describe('top bar', () => {
   it('shows every link to an admin', async () => {
     useFakeApi({ user: makeUser('admin', 'Ada Admin'), years: [], openBills: 0 });
     renderApp('/');
-    expect(await links()).toEqual(['Open Bills', 'Trash', 'Users', 'Audit']);
+    expect(await links()).toEqual(['Home', 'Open Bills', 'Trash', 'Users', 'Audit']);
     expect(screen.getByRole('banner')).toHaveTextContent('Manila');
     expect(screen.getByText('Ada Admin')).toBeInTheDocument();
   });
@@ -78,7 +78,7 @@ describe('top bar', () => {
   it('shows Open Bills and Trash to a filer', async () => {
     useFakeApi({ user: makeUser('filer'), years: [], openBills: 0 });
     renderApp('/');
-    expect(await links()).toEqual(['Open Bills', 'Trash']);
+    expect(await links()).toEqual(['Home', 'Open Bills', 'Trash']);
   });
 
   it('hides Open Bills from a viewer the server refuses, in the top bar and on Home', async () => {
@@ -87,14 +87,29 @@ describe('top bar', () => {
     await screen.findByRole('heading', { name: 'Your filing cabinet' });
     await waitFor(() => expect(screen.queryByText('Counting open bills…')).not.toBeInTheDocument());
     expect(screen.queryByRole('link', { name: /Open Bills/ })).not.toBeInTheDocument();
-    expect(screen.queryByRole('navigation', { name: 'Main' })).toBeEmptyDOMElement();
+    expect(await links()).toEqual(['Home']);
   });
 
   it('shows Open Bills to a viewer once the server allows it', async () => {
     useFakeApi({ user: makeUser('viewer'), years: [], openBills: 3 });
     renderApp('/');
-    await waitFor(async () => expect(await links()).toEqual(['Open Bills']));
+    await waitFor(async () => expect(await links()).toEqual(['Home', 'Open Bills']));
     expect(await screen.findByRole('link', { name: /Open Bills.*3/ })).toBeInTheDocument();
+  });
+
+  it.each(['admin', 'filer', 'viewer'] as const)('gives a %s a Home link to the cabinet, marked as the current page on Home', async (role) => {
+    useFakeApi({ user: makeUser(role), years: [], openBills: 0 });
+    renderApp('/');
+    const home = await within(await screen.findByRole('navigation', { name: 'Main' })).findByRole('link', { name: 'Home' });
+    expect(home).toHaveAttribute('href', '/');
+    expect(home).toHaveAttribute('aria-current', 'page');
+  });
+
+  it('does not mark Home as current on another page', async () => {
+    useFakeApi({ user: makeUser('filer'), years: [], openBills: 0 });
+    renderApp('/trash');
+    const home = await within(await screen.findByRole('navigation', { name: 'Main' })).findByRole('link', { name: 'Home' });
+    expect(home).not.toHaveAttribute('aria-current');
   });
 
   it('signs out and returns to the sign-in page', async () => {

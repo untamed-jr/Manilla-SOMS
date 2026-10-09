@@ -4,10 +4,11 @@ import { useSession } from '../auth.tsx';
 import { PRODUCT_NAME } from '../config.ts';
 import { useOpenBillsCount } from '../openBills.ts';
 
-type NavItem = { to: string; label: string; roles?: Role[] };
+type NavItem = { to: string; label: string; roles?: Role[]; end?: boolean };
 
 // Links only decide what to show. The server refuses anything a role may not do.
 const NAV: NavItem[] = [
+  { to: '/', label: 'Home', end: true },
   { to: '/open-bills', label: 'Open Bills' },
   { to: '/trash', label: 'Trash', roles: ['admin', 'filer'] },
   { to: '/users', label: 'Users', roles: ['admin'] },
@@ -26,7 +27,7 @@ export function AppBar() {
         <>
           <nav aria-label="Main" className="app-bar__nav">
             {NAV.filter((item) => (item.to === '/open-bills' ? showOpenBills : !item.roles || item.roles.includes(user.role))).map((item) => (
-              <NavLink key={item.to} to={item.to} className="app-bar__link">{item.label}</NavLink>
+              <NavLink key={item.to} to={item.to} end={item.end} className="app-bar__link">{item.label}</NavLink>
             ))}
           </nav>
           <div className="app-bar__user">

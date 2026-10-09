@@ -100,6 +100,21 @@ describe('patchDocumentInput', () => {
     expect(patchDocumentInput.safeParse({ confirmDuplicate: true }).success).toBe(false);
     expect(patchDocumentInput.safeParse({ poNumber: null }).success).toBe(true);
   });
+
+  it('counts only answers as no change at all', () => {
+    const answers = { confirmNewVendor: true, confirmDuplicate: true, confirmFileWithAmount: true, confirmCreateFolder: true, confirmUnarchive: true, useFolderId: '00000000-0000-4000-8000-000000000001' };
+    expect(patchDocumentInput.safeParse(answers).success).toBe(false);
+    expect(patchDocumentInput.safeParse({ ...answers, docDate: '2027-01-01' }).success).toBe(true);
+  });
+
+  it('takes a label and a no-payment reason, but never removes a total or a reason', () => {
+    expect(patchDocumentInput.safeParse({ label: ' W-9 ' }).data).toEqual({ label: 'W-9' });
+    expect(patchDocumentInput.safeParse({ label: '  ' }).success).toBe(false);
+    expect(patchDocumentInput.safeParse({ noPaymentReason: { code: 'other', text: 'Sample' } }).success).toBe(true);
+    expect(patchDocumentInput.safeParse({ noPaymentReason: { code: 'other', text: ' ' } }).success).toBe(false);
+    expect(patchDocumentInput.safeParse({ noPaymentReason: null }).success).toBe(false);
+    expect(patchDocumentInput.safeParse({ totalCents: null }).success).toBe(false);
+  });
 });
 
 describe('receipt amount', () => {

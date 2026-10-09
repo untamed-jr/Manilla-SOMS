@@ -114,6 +114,9 @@ export const uploadMeta = z.discriminatedUnion('kind', [
 ]);
 export type UploadMeta = z.infer<typeof uploadMeta>;
 
+/** The details Edit details can change (spec 5.6). Everything else in the request is an answer to a question. */
+const PATCH_FIELDS = ['vendorName', 'invoiceNumber', 'docDate', 'poNumber', 'totalCents', 'label', 'noPaymentReason', 'permanent'] as const;
+
 export const patchDocumentInput = z
   .strictObject({
     vendorName: vendorName.optional(),
@@ -121,14 +124,31 @@ export const patchDocumentInput = z
     docDate: calendarDate.optional(),
     poNumber: optionalText.nullable().optional(),
     // The sign depends on the document's type (a credit memo is below zero), so the server checks it against the stored type.
+    // A total can be corrected but never removed, so null is refused.
     totalCents: z.number().int().min(MIN_CENTS).max(MAX_CENTS).optional(),
+    label: documentLabel.optional(),
+    // Only for a document filed directly with a dollar amount. Can be changed, never removed.
+    noPaymentReason: noPaymentReason.optional(),
     permanent: z.boolean().optional(),
+    // The answers to the questions (spec 5.7, 5.5): each answers its own question only.
+    confirmNewVendor: z.boolean().optional(),
     confirmDuplicate: z.boolean().optional(),
+    confirmFileWithAmount: z.boolean().optional(),
+    ...folderChoice.shape,
   })
-  .refine((v) => Object.entries(v).some(([k, x]) => k !== 'confirmDuplicate' && x !== undefined), {
+  .refine((v) => PATCH_FIELDS.some((k) => v[k] !== undefined), {
     message: 'Nothing to change.',
   });
 export type PatchDocumentInput = z.infer<typeof patchDocumentInput>;
+
+/** What Edit details answers: the document as it now is, where it moved to (if it moved), and whether a bundle's amounts changed. */
+export type PatchDocumentResult = {
+  document: DocumentDto;
+  /** The folder the document (or its whole bundle) moved to, or null when it stayed where it was. */
+  moved: { folderId: string; title: string; year: number } | null;
+  /** True when a total in a bundle changed; the receipt amount check is not run again (spec 5.6). */
+  bundleAmountsChanged: boolean;
+};
 
 /** One-click File directly of a bill or credit memo waiting in Open Bills. Every answer is optional. */
 export const fileDirectlyInput = z.strictObject({ ...fileWithAmountAnswers, ...folderChoice.shape });

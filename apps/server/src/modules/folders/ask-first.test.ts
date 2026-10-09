@@ -104,6 +104,9 @@ it('no request without its flag inserts a vendor or a folder, brings one back, o
   const trashedFromGone = await doc('invoice', p, '2037-03-01', { location: 'trash', trashedFrom: { location: 'folder', folderId: '00000000-0000-4000-8000-0000000000aa', folderYear: 2037 } });
   const trashedFromArchived = await doc('invoice', p, '2030-03-01', { location: 'trash', trashedFrom: { location: 'folder', folderId: archivedVendorFolder, folderYear: 2030 } });
   const openZero = await doc('invoice', p, '2038-03-01');
+  const filedIn2045 = await doc('invoice', p, '2045-01-15', { location: 'folder', folderId: await folder(2045, 'Permobil', { vendorId: p }), noPayment: true });
+  const editedBundle = await filedBundle(p, 2043, '2043-01-10');
+  const patch = (id: string, payload: Record<string, unknown>) => filer.inject({ method: 'PATCH', url: `/api/documents/${id}`, payload });
 
   const everyFilingRequest: [string, () => Promise<Res>, string][] = [
     ['upload an invoice from an unknown vendor', () => upload({ kind: 'invoice', vendorName: 'Brand New Co', invoiceNumber: '1', invoiceDate: '2031-01-01', totalCents: 0, destination: 'open_bills' }), 'VENDOR_NOT_FOUND'],
@@ -125,6 +128,11 @@ it('no request without its flag inserts a vendor or a folder, brings one back, o
     ['make a new folder with an archived folder\'s name', () => send('POST', '/api/folders', { year: 2030, title: 'CONTRACTS' }), 'FOLDER_ARCHIVED'],
     ['make a new folder named like a vendor whose folder is archived', () => send('POST', '/api/folders', { year: 2030, title: 'Permobil, Inc.' }), 'FOLDER_ARCHIVED'],
     ['file a bill directly from Open Bills', () => send('POST', `/api/documents/${openZero}/file-directly`), 'FOLDER_NOT_FOUND'],
+    ['edit an open bill\'s vendor to an unknown one', () => patch(openZero, { vendorName: 'Brand New Co' }), 'VENDOR_NOT_FOUND'],
+    ['edit a filed document\'s date into a year with no folder', () => patch(filedIn2045, { docDate: '2039-01-01' }), 'FOLDER_NOT_FOUND'],
+    ['edit a filed document\'s vendor to a new one without the folder answer', () => patch(filedIn2045, { vendorName: 'Brand New Co', confirmNewVendor: true }), 'FOLDER_NOT_FOUND'],
+    ['edit a filed document\'s date into an archived folder', () => patch(filedIn2045, { docDate: '2030-06-01' }), 'FOLDER_ARCHIVED'],
+    ['edit a receipt\'s date so its bundle moves', () => patch(editedBundle.receiptId, { docDate: '2044-01-01' }), 'FOLDER_NOT_FOUND'],
   ];
 
   for (const [what, attempt, code] of everyFilingRequest) {
@@ -166,6 +174,14 @@ describe('flags never skip a check', () => {
     expect((await send('POST', '/api/folders', { year: 2025, title: 'New', confirmUnarchive: true })).json().error.code).toBe('YEAR_CLOSED');
     const trashed = await doc('invoice', p, '2025-03-01', { location: 'trash', trashedFrom: { location: 'folder', folderId: '00000000-0000-4000-8000-0000000000aa', folderYear: 2025 } });
     expect((await send('POST', `/api/trash/${trashed}/restore`, { confirmCreateFolder: true, confirmUnarchive: true })).json().error.code).toBe('YEAR_CLOSED');
+    const edited = await doc('invoice', p, '2027-03-01', { location: 'folder', folderId: (await t.db.select().from(folders).where(isNotNull(folders.vendorId)))[0]!.id, noPayment: true });
+    const editAll = { confirmCreateFolder: true, confirmUnarchive: true, confirmNewVendor: true, confirmDuplicate: true, ...REFUND };
+    const editClosed = await filer.inject({ method: 'PATCH', url: `/api/documents/${edited}`, payload: { docDate: '2025-03-01', ...editAll } });
+    expect(editClosed.json().error.code).toBe('YEAR_CLOSED');
+    // Every answer, but no reason (a field this receipt does not have), so the bundle's one-vendor rule is what refuses it.
+    const { noPaymentReason: _reason, ...answersOnly } = editAll;
+    const member = await filer.inject({ method: 'PATCH', url: `/api/documents/${used.receiptId}`, payload: { vendorName: 'Invacare', ...answersOnly } });
+    expect(member.json().error).toMatchObject({ code: 'VALIDATION', message: 'This document is part of a bundle, and a bundle has one vendor. Unfile the bundle first, then change the vendor.' });
     expect((await t.db.select().from(folders).where(isNotNull(folders.vendorId))).map((f) => f.year)).toEqual([2027]);
   });
 
@@ -181,6 +197,8 @@ describe('flags never skip a check', () => {
       expect(direct.statusCode).toBe(400);
       const trashed = await doc('invoice', p, '2027-03-01', { location: 'trash', trashedFrom: { location: 'folder', folderId: '00000000-0000-4000-8000-0000000000aa', folderYear: 2027 } });
       expect((await send('POST', `/api/trash/${trashed}/restore`, { useFolderId })).statusCode).toBe(400);
+      const edited = await doc('invoice', p, '2026-03-01', { location: 'folder', folderId: lastYear, noPayment: true });
+      expect((await filer.inject({ method: 'PATCH', url: `/api/documents/${edited}`, payload: { docDate: '2027-03-01', useFolderId } })).statusCode).toBe(400);
     }
     expect((await t.db.select().from(folders)).map((f) => [f.title, f.vendorId])).toEqual([
       ['Invacare', other],

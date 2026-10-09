@@ -9,6 +9,7 @@ const ACTION_LABELS: Record<string, string> = {
   'bundle.add_receipt': 'Added a receipt to a bundle',
   'bundle.replace_receipt': 'Replaced a receipt in a bundle',
   'bundle.unfile': 'Unfiled a bundle',
+  'bundle.move': 'Moved a bundle to another year',
   'vendor.create': 'Added a vendor',
   'folder.create': 'Created a folder',
   'folder.rename': 'Renamed a folder',

@@ -18,7 +18,7 @@ import type { Ctx } from '../../lib/context.ts';
 import { AppError } from '../../lib/errors.ts';
 import { recordAudit } from '../audit/service.ts';
 import { requireFiler } from '../documents/service.ts';
-import { bringBackIfArchived, lockFolderRow, requireYearOpen, resolveVendorFolder } from '../folders/service.ts';
+import { bringBackIfArchived, lockFolderRow, requireYearOpen, resolveVendorFolder, type Folder } from '../folders/service.ts';
 import { loadBundle } from './dto.ts';
 
 /*
@@ -40,7 +40,7 @@ const unique = (ids: string[]) => [...new Set(ids)];
 const yearOf = (date: string) => Number(date.slice(0, 4));
 
 /** Locks these documents (plus every document of `bundleId`) in id order. Any id not in this organization is NOT_FOUND. */
-async function lockDocuments(tx: Tx, ctx: Ctx, ids: string[], bundleId?: string): Promise<Map<string, DocRow>> {
+export async function lockDocuments(tx: Tx, ctx: Ctx, ids: string[], bundleId?: string): Promise<Map<string, DocRow>> {
   const chosen = inArray(documents.id, ids);
   const rows = await tx
     .select()
@@ -56,7 +56,7 @@ async function lockDocuments(tx: Tx, ctx: Ctx, ids: string[], bundleId?: string)
 }
 
 /** Locks the bundle row and refuses if its year is closed. */
-async function lockBundle(tx: Tx, ctx: Ctx, id: string): Promise<BundleRow & { year: number }> {
+export async function lockBundle(tx: Tx, ctx: Ctx, id: string): Promise<BundleRow & { year: number }> {
   const [row] = await tx
     .select()
     .from(bundles)
@@ -165,7 +165,7 @@ function checkAmounts(m: Members, where: 'ticked' | 'bundle', confirmed: boolean
 }
 
 /** The earliest payment date among the receipts, which decides the bundle's year. YYYY-MM-DD text sorts as dates. */
-function earliestDate(receipts: DocRow[]): string {
+export function earliestDate(receipts: Pick<DocRow, 'docDate'>[]): string {
   const dates = receipts.map((r) => r.docDate);
   if (dates.some((d) => d === null)) {
     throw new AppError('VALIDATION', 'A receipt needs its payment date before it can be bundled.');
@@ -177,20 +177,21 @@ function earliestDate(receipts: DocRow[]): string {
  * Puts the bundle where its receipts now say. A bundle that stays in its year stays in its folder, but a receipt added
  * to it lands in that folder, so an archived folder is asked about first (spec 4.3). A bundle whose earliest receipt now
  * falls in another year moves to the vendor's folder for that year, asking first if it is missing or archived (spec 5.7).
+ * Returns the folder the bundle is now in. Also used by Edit details when a receipt's date moves the bundle (spec 5.6).
  * Lock order: called after the bundle and document rows are locked.
  */
-async function refile(tx: Tx, ctx: Ctx, bundle: BundleRow & { year: number }, year: number, choice: FolderChoice): Promise<void> {
+export async function refile(tx: Tx, ctx: Ctx, bundle: BundleRow & { year: number }, year: number, choice: FolderChoice): Promise<Folder> {
   if (year === bundle.year) {
     const current = await lockFolderRow(tx, ctx, bundle.folderId);
     if (!current) throw new AppError('NOT_FOUND', 'That bundle could not be found.');
-    await bringBackIfArchived(tx, ctx, current, choice.confirmUnarchive);
-    return;
+    return bringBackIfArchived(tx, ctx, current, choice.confirmUnarchive);
   }
   const folder = await resolveVendorFolder(tx, ctx, bundle.vendorId, year, choice);
   await tx
     .update(bundles)
     .set({ folderId: folder.id })
     .where(and(eq(bundles.id, bundle.id), eq(bundles.organizationId, ctx.orgId)));
+  return folder;
 }
 
 // Documents in a bundle sit in the bundle's folder through bundle_id; their own folder_id stays empty.

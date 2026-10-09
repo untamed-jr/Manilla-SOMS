@@ -713,25 +713,28 @@ describe('editing documents', () => {
     expect((await t.db.select().from(documents).where(eq(documents.id, d.id)))[0]!.poNumber).toBeNull();
   });
 
-  it('refuses to change the vendor of a filed document and leaves it unchanged', async () => {
+  it('asks before a vendor change moves a filed document, and leaves it unchanged until answered', async () => {
     const d = (await upload(inv({ ...DIRECT }))).json().document;
     const res = await filer.inject({ method: 'PATCH', url: `/api/documents/${d.id}`, payload: { vendorName: 'Invacare' } });
-    expect(res.statusCode).toBe(400);
-    expect(res.json().error.code).toBe('VALIDATION');
+    expect(res.statusCode).toBe(409);
+    expect(res.json().error.code).toBe('VENDOR_NOT_FOUND');
+    const folderAsked = await filer.inject({ method: 'PATCH', url: `/api/documents/${d.id}`, payload: { vendorName: 'Invacare', confirmNewVendor: true } });
+    expect(folderAsked.json().error.code).toBe('FOLDER_NOT_FOUND');
     const [row] = await t.db.select().from(documents).where(eq(documents.id, d.id));
     expect(row!.vendorId).toBe(d.vendorId);
     expect(await t.db.select().from(vendors)).toHaveLength(1);
   });
 
-  it('refuses a date change that would move a filed document to another year, but allows one within the year', async () => {
+  it('asks before a date change moves a filed document to another year, and allows one within the year', async () => {
     const d = (await upload(inv({ ...DIRECT, invoiceDate: '2026-06-01' }))).json().document;
-    const bad = await filer.inject({ method: 'PATCH', url: `/api/documents/${d.id}`, payload: { docDate: '2027-01-02' } });
-    expect(bad.statusCode).toBe(400);
-    expect(bad.json().error.code).toBe('VALIDATION');
+    const asked = await filer.inject({ method: 'PATCH', url: `/api/documents/${d.id}`, payload: { docDate: '2027-01-02' } });
+    expect(asked.statusCode).toBe(409);
+    expect(asked.json().error.code).toBe('FOLDER_NOT_FOUND');
     expect((await t.db.select().from(documents).where(eq(documents.id, d.id)))[0]!.docDate).toBe('2026-06-01');
     const ok = await filer.inject({ method: 'PATCH', url: `/api/documents/${d.id}`, payload: { docDate: '2026-12-31' } });
     expect(ok.statusCode).toBe(200);
     expect(ok.json().document.docDate).toBe('2026-12-31');
+    expect(ok.json().moved).toBeNull();
   });
 
   it('allows vendor and date edits on an open bill that is not filed yet, asking about a vendor it does not know', async () => {

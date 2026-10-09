@@ -8,7 +8,8 @@ import { MAX_UPLOAD_BYTES, openFile, putFile } from '../files/store.ts';
 import { storeOriginal } from '../files/store-original.ts';
 import { moveToTrash } from '../trash/service.ts';
 import { fileDirectly } from './file-directly.ts';
-import { createDocument, getDocumentFile, updateDocument } from './service.ts';
+import { updateDocument } from './edit.ts';
+import { createDocument, getDocumentFile } from './service.ts';
 
 const idParams = z.object({ id: z.uuid() });
 
@@ -64,7 +65,8 @@ export async function registerDocuments(app: FastifyInstance, db: Db, dataDir: s
     const ctx = app.requireRole(req, 'admin', 'filer');
     const { id } = idParams.parse(req.params);
     const input = patchDocumentInput.parse(req.body);
-    return { document: await db.transaction((tx) => updateDocument(tx, ctx, id, input)) };
+    // { document, moved, bundleAmountsChanged }: where it moved, and whether a bundle's amounts changed unchecked.
+    return db.transaction((tx) => updateDocument(tx, ctx, id, input));
   });
 
   // One-click File directly from Open Bills. The body carries only the answers to the questions, so it may be empty.

@@ -5,11 +5,10 @@ import {
   totalSignAllowed,
   type DocumentDto,
   type DocumentType,
-  type PatchDocumentInput,
   type UploadMeta,
 } from '@manila/shared';
 import type { Db, Tx } from '../../db/client.ts';
-import { bundles, documents, folders, vendors } from '../../db/schema.ts';
+import { documents, vendors } from '../../db/schema.ts';
 import type { Ctx } from '../../lib/context.ts';
 import { AppError } from '../../lib/errors.ts';
 import { recordAudit } from '../audit/service.ts';
@@ -40,29 +39,6 @@ export function cleanFileName(name: string): string {
   // Cut by whole characters (code points), never through the middle of an emoji.
   const cut = Array.from(cleaned).slice(0, 255).join('').trim();
   return cut === '' ? 'document' : cut;
-}
-
-/** This year on the server's clock. An instant, not a calendar-date string, so reading its year is safe. */
-function currentYear(): number {
-  return new Date().getFullYear();
-}
-
-/** The year a document is filed in, or null while it is in Open Bills or unattached (no year yet). */
-async function filedYear(tx: Tx, ctx: Ctx, row: DocRow): Promise<number | null> {
-  const folderId =
-    row.folderId ??
-    (row.bundleId
-      ? (await tx
-          .select({ folderId: bundles.folderId })
-          .from(bundles)
-          .where(and(eq(bundles.id, row.bundleId), eq(bundles.organizationId, ctx.orgId))))[0]?.folderId
-      : null);
-  if (!folderId) return null;
-  const [folder] = await tx
-    .select({ year: folders.year })
-    .from(folders)
-    .where(and(eq(folders.id, folderId), eq(folders.organizationId, ctx.orgId)));
-  return folder?.year ?? null;
 }
 
 export async function loadDto(db: Db | Tx, ctx: Ctx, id: string): Promise<DocumentDto> {
@@ -125,7 +101,7 @@ export function describe(d: DocumentDto): string {
 }
 
 /** A credit memo's total is below zero; every other total is never below zero. Zod checks it too, and so does the database. */
-function checkTotalSign(type: DocumentType, totalCents: number): void {
+export function checkTotalSign(type: DocumentType, totalCents: number): void {
   if (!Number.isSafeInteger(totalCents)) throw new AppError('VALIDATION', 'A total must be a whole number of cents.');
   if (!totalSignAllowed(type, totalCents)) {
     throw new AppError('VALIDATION', type === 'credit_memo' ? 'A credit memo is an amount below zero.' : 'Only a credit memo can be below zero.');
@@ -133,7 +109,7 @@ function checkTotalSign(type: DocumentType, totalCents: number): void {
 }
 
 /** The "What is it?" label: trimmed, 1 to 80 characters, counted in UTF-16 units like Zod and the input box do. */
-function checkLabel(label: string): string {
+export function checkLabel(label: string): string {
   const trimmed = label.trim();
   if (trimmed.length < 1) throw new AppError('VALIDATION', 'Say what the document is, for example W-9.');
   if (trimmed.length > 80) throw new AppError('VALIDATION', 'Keep it to 80 characters or fewer.');
@@ -146,7 +122,7 @@ function checkLabel(label: string): string {
  * The lock lasts until the transaction ends. The in-memory test database handles one query at a time, so
  * this is only provable on real PostgreSQL (see the Plan 1 carry-over about running concurrency tests there).
  */
-async function lockInvoiceKey(tx: Tx, ctx: Ctx, vendorId: string, type: DocumentType, key: string): Promise<void> {
+export async function lockInvoiceKey(tx: Tx, ctx: Ctx, vendorId: string, type: DocumentType, key: string): Promise<void> {
   await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`invoice-key:${ctx.orgId}:${vendorId}:${type}:${key}`}))`);
 }
 
@@ -154,7 +130,7 @@ async function lockInvoiceKey(tx: Tx, ctx: Ctx, vendorId: string, type: Document
  * Throws DUPLICATE_INVOICE if this vendor already has a document of the same type (an invoice, or a credit memo) with the
  * same number, ignoring the Trash and `exceptId`. Invoice 100 and credit memo 100 are not duplicates of each other.
  */
-async function checkDuplicate(tx: Tx, ctx: Ctx, vendorId: string, type: 'invoice' | 'credit_memo', key: string, exceptId?: string): Promise<void> {
+export async function checkDuplicate(tx: Tx, ctx: Ctx, vendorId: string, type: 'invoice' | 'credit_memo', key: string, exceptId?: string): Promise<void> {
   const conditions = [
     eq(documents.organizationId, ctx.orgId),
     eq(documents.vendorId, vendorId),
@@ -265,91 +241,6 @@ export async function createDocument(
     after: auditView(dto),
   });
   return dto;
-}
-
-const NUMBERED_ONLY = ['invoiceNumber', 'poNumber'] as const;
-
-/** Corrects a document's details. Only while its year is open; an invoice number change re-checks for duplicates. */
-export async function updateDocument(tx: Tx, ctx: Ctx, id: string, input: PatchDocumentInput): Promise<DocumentDto> {
-  requireFiler(ctx);
-  const [row] = await tx
-    .select()
-    .from(documents)
-    .where(and(eq(documents.id, id), eq(documents.organizationId, ctx.orgId)))
-    .for('update');
-  if (!row) throw new AppError('NOT_FOUND', 'That document could not be found.');
-  if (row.location === 'trash') throw new AppError('VALIDATION', 'Restore this document from the Trash before changing it.');
-
-  const year = await filedYear(tx, ctx, row);
-  if (year !== null) await requireYearOpen(tx, ctx, year);
-
-  if (input.permanent !== undefined && row.type !== 'misc') {
-    throw new AppError('VALIDATION', 'Only an other document can be marked Permanent.');
-  }
-  const numbered = row.type === 'invoice' || row.type === 'credit_memo';
-  if (!numbered && NUMBERED_ONLY.some((k) => input[k] !== undefined)) {
-    throw new AppError('VALIDATION', 'Only an invoice or a credit memo has a number or a PO number.');
-  }
-  if (row.type === 'misc' && input.vendorName !== undefined) {
-    throw new AppError('VALIDATION', 'An other document does not have a vendor.');
-  }
-  if (input.totalCents === null) throw new AppError('VALIDATION', 'A total cannot be removed. Enter the right amount instead.');
-  if (input.totalCents !== undefined) checkTotalSign(row.type, input.totalCents);
-  // Documents already in a folder or bundle sit under their vendor and year, so those two cannot be edited away from it.
-  const filed = row.location === 'folder' || row.location === 'bundle';
-  if (filed && input.vendorName !== undefined) {
-    throw new AppError('VALIDATION', 'The vendor of a filed document cannot be changed. Move it back to Open Bills first.');
-  }
-  if (filed && input.docDate !== undefined && row.docDate !== null && input.docDate.slice(0, 4) !== row.docDate.slice(0, 4)) {
-    throw new AppError('VALIDATION', 'A filed document cannot be moved to a different year by changing its date.');
-  }
-
-  const before = await loadDto(tx, ctx, id);
-  const set: Partial<typeof documents.$inferInsert> = {};
-  let vendorId = row.vendorId;
-  if (input.vendorName !== undefined) {
-    // Task 7 adds the answer to the vendor question here; until then an edit never creates a vendor.
-    const vendor = await resolveVendor(tx, ctx, input.vendorName, {});
-    vendorId = vendor.id;
-    if (vendor.id !== row.vendorId) set.vendorId = vendor.id;
-  }
-  if (input.invoiceNumber !== undefined && input.invoiceNumber !== row.invoiceNumber) {
-    set.invoiceNumber = input.invoiceNumber;
-    set.invoiceNumberKey = normalizeInvoiceNumber(input.invoiceNumber);
-  }
-  if (input.docDate !== undefined && input.docDate !== row.docDate) set.docDate = input.docDate;
-  if (input.poNumber !== undefined && input.poNumber !== row.poNumber) set.poNumber = input.poNumber;
-  if (input.totalCents !== undefined && input.totalCents !== row.totalCents) set.totalCents = input.totalCents;
-  if (input.permanent !== undefined && input.permanent !== row.permanent) {
-    set.permanent = input.permanent;
-    // Spec 5.1a: once untagged, it still shows in later years up to this one; tagging it again clears that.
-    set.permanentUntilYear = input.permanent ? null : currentYear();
-  }
-
-  if (Object.keys(set).length === 0) return before;
-
-  if ((row.type === 'invoice' || row.type === 'credit_memo') && vendorId && (set.vendorId !== undefined || set.invoiceNumberKey !== undefined)) {
-    const keyChanged = set.invoiceNumberKey !== undefined && set.invoiceNumberKey !== row.invoiceNumberKey;
-    if (set.vendorId !== undefined || keyChanged) {
-      await lockInvoiceKey(tx, ctx, vendorId, row.type, set.invoiceNumberKey ?? row.invoiceNumberKey ?? '');
-    }
-    if ((set.vendorId !== undefined || keyChanged) && !input.confirmDuplicate) {
-      await checkDuplicate(tx, ctx, vendorId, row.type, set.invoiceNumberKey ?? row.invoiceNumberKey ?? '', id);
-    }
-  }
-
-  await tx.update(documents).set(set).where(and(eq(documents.id, id), eq(documents.organizationId, ctx.orgId)));
-  const after = await loadDto(tx, ctx, id);
-  await recordAudit(tx, ctx, {
-    action: 'document.update',
-    vendorId: after.vendorId,
-    entityType: 'document',
-    entityId: id,
-    summary: `${ctx.user.name} changed ${describe(after)}`,
-    before: { ...auditView(before), permanentUntilYear: row.permanentUntilYear },
-    after: { ...auditView(after), permanentUntilYear: 'permanentUntilYear' in set ? set.permanentUntilYear : row.permanentUntilYear },
-  });
-  return after;
 }
 
 /**

@@ -40,6 +40,7 @@ Needs Node.js 22 and pnpm 10. Install once with `pnpm install`.
 - Build the screens: `pnpm build`
 - Start the server: `pnpm --filter @manila/server start` (needs `DATABASE_URL`; brings the database up to date, then listens on port 3000 and serves the built screens; `/api/health` shows the version)
 - Work on the screens: `pnpm --filter @manila/web dev` (with the server running)
+- Clear a sign-in wait in an emergency (for example when the only Admin is waiting): `pnpm --filter @manila/server reset-sign-in <username>`, or `pnpm --filter @manila/server reset-sign-in --all` for every username and network address. Run it on the server with the same `DATABASE_URL`. It prints one sentence and records "Server command" in the audit trail. An Admin can reset one person from the Users screen instead.
 
 ### First run (for a technical helper)
 
@@ -61,6 +62,8 @@ Set in the server's environment, never in the repository.
 | `MANILA_WEB_DIR` | Folder holding the built screens. Default `apps/web/dist`. |
 | `LOG_LEVEL` | How much the server writes to its log: `error`, `warn`, `info` (default) or `debug`. Cookies and request bodies are never logged. |
 | `ORGANIZATION_NAME` | Company name used by `create-admin` the first time it runs. Default "My Company". |
+
+Sign-in slowdown (not a setting; fixed): 5 wrong passwords for one username, or 20 from one network address, make sign-in wait 30 seconds; each further wrong password doubles the wait, up to 15 minutes. There is never a permanent lock-out. Counts are forgotten after an hour without a wrong password. Manila counts by the network address it sees. Behind a proxy (Tailscale Serve and the like) the real client address must be passed through (Fastify's `trustProxy` set to match the proxy), or everyone shares one address count and 20 wrong passwords from anyone pause sign-in for the whole office. The Admin sees "Sign-ins from an address are paused" on the Users screen and can press **Reset all sign-in waits**. Manila must run as a single server process, because the check-then-count step is locked inside the process.
 
 ## Versions
 

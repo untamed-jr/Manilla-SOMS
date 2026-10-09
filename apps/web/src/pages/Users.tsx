@@ -7,7 +7,7 @@ import { Dialog } from '../components/Dialog.tsx';
 import { refusalText } from '../refusal.ts';
 import { usePageTitle } from '../usePageTitle.ts';
 
-type UserRow = { id: string; username: string; displayName: string; role: Role; active: boolean };
+type UserRow = { id: string; username: string; displayName: string; role: Role; active: boolean; signInPausedUntil: string | null };
 
 const ROLES: { role: Role; name: string; description: string }[] = [
   { role: 'admin', name: 'Admin', description: 'Can do everything, including managing users and seeing the audit trail.' },
@@ -102,8 +102,31 @@ function UserDialog({ person, onClose }: { person: UserRow | null; onClose: () =
 /** Everyone who can sign in, for the admin to add and change. The server decides what is allowed. */
 export function Users() {
   usePageTitle('Users');
+  const client = useQueryClient();
   const [dialog, setDialog] = useState<{ person: UserRow | null } | null>(null);
-  const list = useQuery({ queryKey: ['users'], queryFn: async () => (await api.get<{ users: UserRow[] }>('/api/users')).users });
+  const [resetDone, setResetDone] = useState<string | null>(null);
+  const reset = useMutation({
+    mutationFn: (person: UserRow) => api.post(`/api/users/${person.id}/reset-sign-in`, {}),
+    onSuccess: async (_data, person) => {
+      setResetDone(`Sign-in attempts reset for ${person.displayName}.`);
+      await client.invalidateQueries({ queryKey: ['users'] });
+    },
+    onError: () => setResetDone(null),
+  });
+  const resetAll = useMutation({
+    mutationFn: () => api.post('/api/users/reset-all-sign-in', {}),
+    onSuccess: async () => {
+      setResetDone('Every sign-in wait is cleared.');
+      await client.invalidateQueries({ queryKey: ['users'] });
+    },
+    onError: () => setResetDone(null),
+  });
+  const list = useQuery({
+    queryKey: ['users'],
+    queryFn: () => api.get<{ users: UserRow[]; addressesPaused: boolean }>('/api/users'),
+    // While anyone is waiting, look again now and then so the tag goes away by itself when the wait ends.
+    refetchInterval: (query) => (query.state.data?.addressesPaused || query.state.data?.users.some((u) => u.signInPausedUntil) ? 10_000 : false),
+  });
 
   return (
     <>
@@ -112,19 +135,29 @@ export function Users() {
         <button type="button" className="button page-head__action" onClick={() => setDialog({ person: null })}>Add user</button>
       </div>
       {list.isError && <p role="alert" className="message message--error">{list.error.message}</p>}
+      {list.data?.addressesPaused && (
+        <p className="message">
+          Sign-ins from an address are paused.{' '}
+          <button type="button" className="button button--light" disabled={resetAll.isPending} onClick={() => resetAll.mutate()}>Reset all sign-in waits</button>
+        </p>
+      )}
+      {(reset.error ?? resetAll.error) && <p role="alert" className="message message--error">{refusalText((reset.error ?? resetAll.error)!)}</p>}
+      {resetDone && !reset.error && !resetAll.error && <p role="status" className="message">{resetDone}</p>}
       {list.isPending && <p role="status">Loading users…</p>}
       {list.data && (
         <ul className="items" aria-label="Users">
-          {list.data.map((u) => (
+          {list.data.users.map((u) => (
             <li key={u.id} className="doc">
               <div className="doc__head">
                 <span className="doc__name">{u.displayName}</span>
                 <span className="tag">{roleName(u.role)}</span>
                 <span className="tag">{u.active ? 'Active' : 'Inactive'}</span>
+                {u.signInPausedUntil && <span className="tag">Sign-in paused</span>}
               </div>
               <p className="muted">Username: <span className="mono">{u.username}</span></p>
               <div className="doc__actions">
                 <button type="button" className="button button--light" aria-label={`Edit ${u.displayName}`} onClick={() => setDialog({ person: u })}>Edit</button>
+                <button type="button" className="button button--light" aria-label={`Reset sign-in attempts for ${u.displayName}`} disabled={reset.isPending} onClick={() => reset.mutate(u)}>Reset sign-in attempts</button>
               </div>
             </li>
           ))}

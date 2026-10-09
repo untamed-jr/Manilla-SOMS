@@ -71,6 +71,32 @@ export async function recordAudit(
   });
 }
 
+/** The name shown for changes made by the server's own commands, which have no signed-in person. */
+export const SERVER_COMMAND = 'Server command';
+/** The name shown for a sign-in wait starting: no person did it, and the person waiting must not look like the actor. */
+export const SIGN_IN_ACTOR = 'Sign-in slowdown';
+
+/** For changes with no signed-in person (the emergency command, a sign-in wait): no user id, and a fixed name ("Server command" unless told otherwise). Call inside the same transaction as the change. */
+export async function recordSystemAudit(
+  tx: Tx,
+  orgId: string,
+  e: { action: string; entityType: string; entityId: string; summary: string; before?: unknown; after?: unknown },
+  actorName: string = SERVER_COMMAND,
+): Promise<void> {
+  await tx.insert(auditEntries).values({
+    organizationId: orgId,
+    userId: null,
+    userName: actorName,
+    action: e.action,
+    entityType: e.entityType,
+    entityId: e.entityId,
+    summary: e.summary,
+    before: e.before === undefined ? null : scrub(e.before),
+    after: e.after === undefined ? null : scrub(e.after),
+    vendorId: null,
+  });
+}
+
 export type AuditRow = AuditEntry & { vendorName: string | null };
 
 /**

@@ -74,3 +74,4 @@ Added by Plan 1, Task 1.
 - Build the screens: `pnpm build` (the server serves them from `apps/web/dist` when that folder exists)
 - Screens while developing: `pnpm --filter @manila/web dev` (sends `/api` calls to the server on port 3000)
 - End-to-end: `pnpm e2e` (builds the screens, then drives a real browser against a throwaway server with test-only users; see `e2e/server.ts`)
+- Clear sign-in waits in an emergency: `pnpm --filter @manila/server reset-sign-in <username>` or `--all` (run on the server; see README "Running it")

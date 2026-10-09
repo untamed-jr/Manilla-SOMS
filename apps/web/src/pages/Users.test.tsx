@@ -17,8 +17,8 @@ const ADMIN = person({ id: 'id-admin', username: 'boss', displayName: 'Bea Boss'
 const FILER = person({ id: 'id-filer', username: 'fran', displayName: 'Fran Filer', role: 'filer' });
 const GONE = person({ id: 'id-gone', username: 'gil', displayName: 'Gil Gone', role: 'viewer', active: false });
 
-async function openUsers(users: FakeUser[] = [ADMIN, FILER, GONE]) {
-  const sent = useFakeApi({ user: makeUser('admin', 'Bea Boss'), openBills: 0, admin: { users: users.map((u) => ({ ...u })) } });
+async function openUsers(users: FakeUser[] = [ADMIN, FILER, GONE], addressesPaused = false) {
+  const sent = useFakeApi({ user: makeUser('admin', 'Bea Boss'), openBills: 0, admin: { users: users.map((u) => ({ ...u })), addressesPaused } });
   // The signed-in admin in the fake session is "id-admin".
   const user = userEvent.setup();
   renderApp('/users');
@@ -171,5 +171,45 @@ describe('Users page', () => {
     await user.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(reads).toBe(0);
+  });
+
+  it('tags a person whose sign-in is waiting and offers Reset sign-in attempts to everyone', async () => {
+    await openUsers([ADMIN, { ...FILER, signInPausedUntil: '2027-01-06T12:05:00.000Z' }, GONE]);
+    expect(within(rowOf('Fran Filer')).getByText('Sign-in paused')).toBeInTheDocument();
+    expect(within(rowOf('Bea Boss')).queryByText('Sign-in paused')).not.toBeInTheDocument();
+    for (const name of ['Bea Boss', 'Fran Filer', 'Gil Gone']) {
+      expect(within(rowOf(name)).getByRole('button', { name: `Reset sign-in attempts for ${name}` })).toHaveTextContent('Reset sign-in attempts');
+    }
+  });
+
+  it('resets a person\'s attempts, says so, and drops the tag', async () => {
+    const { sent, user } = await openUsers([ADMIN, { ...FILER, signInPausedUntil: '2027-01-06T12:05:00.000Z' }, GONE]);
+    await user.click(within(rowOf('Fran Filer')).getByRole('button', { name: /Reset sign-in attempts/ }));
+    expect(await screen.findByRole('status')).toHaveTextContent('Sign-in attempts reset for Fran Filer.');
+    expect(sent.admin.signInResets).toEqual(['id-filer']);
+    await waitFor(() => expect(within(rowOf('Fran Filer')).queryByText('Sign-in paused')).not.toBeInTheDocument());
+  });
+
+  it('shows the server\'s refusal if the reset fails', async () => {
+    const { user } = await openUsers();
+    server.use(http.post('/api/users/:id/reset-sign-in', () => HttpResponse.json({ error: { code: 'NOT_FOUND', message: 'That user does not exist.', details: null } }, { status: 404 })));
+    await user.click(within(rowOf('Fran Filer')).getByRole('button', { name: /Reset sign-in attempts/ }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('That user does not exist.');
+  });
+
+  it('says when sign-ins from an address are paused, and Reset all sign-in waits clears them', async () => {
+    const { sent, user } = await openUsers([ADMIN, { ...FILER, signInPausedUntil: '2027-01-06T12:05:00.000Z' }, GONE], true);
+    expect(screen.getByText('Sign-ins from an address are paused.')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Reset all sign-in waits' }));
+    expect(await screen.findByRole('status')).toHaveTextContent('Every sign-in wait is cleared.');
+    expect(sent.admin.allSignInResets).toBe(1);
+    await waitFor(() => expect(screen.queryByText('Sign-ins from an address are paused.')).not.toBeInTheDocument());
+    expect(within(rowOf('Fran Filer')).queryByText('Sign-in paused')).not.toBeInTheDocument();
+  });
+
+  it('shows no address notice or Reset all button when no address is waiting', async () => {
+    await openUsers();
+    expect(screen.queryByText('Sign-ins from an address are paused.')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Reset all sign-in waits' })).not.toBeInTheDocument();
   });
 });

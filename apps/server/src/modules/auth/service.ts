@@ -6,8 +6,19 @@ import type { Db } from '../../db/client.ts';
 import { organizations, sessions, users } from '../../db/schema.ts';
 import type { Ctx } from '../../lib/context.ts';
 import { AppError } from '../../lib/errors.ts';
-import { recordAudit } from '../audit/service.ts';
+import { recordAudit, recordSystemAudit, SIGN_IN_ACTOR } from '../audit/service.ts';
 import { getSetting } from '../settings/service.ts';
+import {
+  assertNotWaiting,
+  clearUsername,
+  forgetStale,
+  recordWrongPassword,
+  secondsLeft,
+  tooManyAttempts,
+  usernameKey,
+  waitWords,
+  withSignInLock,
+} from './throttle.ts';
 
 export const SESSION_IDLE_KEY = 'session_idle_minutes';
 const DEFAULT_IDLE_MINUTES = 30;
@@ -65,28 +76,50 @@ export async function loginOrgId(db: Db): Promise<string | null> {
   return org?.id ?? null;
 }
 
+/** Where the server's own log lines go (the route passes the request's logger). */
+export type SignInLog = (info: Record<string, unknown>, message: string) => void;
+
 /**
- * Returns the new session token (for the cookie) and the signed-in user. Failures are all the same 401.
+ * Returns the new session token (for the cookie) and the signed-in user. Failures are all the same 401, except that
+ * a username or address that is waiting gets the same 429 whether or not the username exists. The wait is checked
+ * before the password, so the right password is refused too while a wait is on.
  * `replaceSession` is the session the request already had, if any; it is deleted in the same transaction.
  */
 export async function login(
   db: Db,
   input: { username: string; password: string },
+  address: string,
   replaceSession?: Auth,
+  log?: SignInLog,
+): Promise<{ token: string; user: SessionUser }> {
+  const typed = usernameKey(input.username);
+  // Taken before anything else, so tries are handled in the order they arrive and a burst cannot slip past the wait.
+  return withSignInLock(address, typed, () => loginLocked(db, input.password, typed, address, replaceSession, log));
+}
+
+async function loginLocked(
+  db: Db,
+  password: string,
+  typed: string,
+  address: string,
+  replaceSession: Auth | undefined,
+  log: SignInLog | undefined,
 ): Promise<{ token: string; user: SessionUser }> {
   const orgId = await loginOrgId(db);
+  if (orgId) await assertNotWaiting(db, orgId, typed, address, new Date());
   const [user] = orgId
-    ? await db
-        .select()
-        .from(users)
-        .where(and(eq(users.organizationId, orgId), eq(users.username, input.username.trim().toLowerCase())))
+    ? await db.select().from(users).where(and(eq(users.organizationId, orgId), eq(users.username, typed)))
     : [];
-  const passwordOk = await passwordMatches(user ? user.passwordHash : await getDummyHash(), input.password);
-  if (!user || !passwordOk || !user.active) throw badLogin();
+  const passwordOk = await passwordMatches(user ? user.passwordHash : await getDummyHash(), password);
+  if (!user || !passwordOk || !user.active) {
+    if (orgId) await countWrongPassword(db, orgId, user, typed, address, log);
+    throw badLogin();
+  }
 
   const token = randomBytes(32).toString('base64url');
   const ctx: Ctx = { orgId: user.organizationId, user: { id: user.id, name: user.displayName, role: user.role } };
   await db.transaction(async (tx) => {
+    const failedTries = await clearUsername(tx, user.organizationId, typed, new Date());
     if (replaceSession) {
       await tx
         .delete(sessions)
@@ -105,10 +138,58 @@ export async function login(
       action: 'auth.login',
       entityType: 'session',
       entityId: session!.id,
-      summary: `${user.displayName} signed in`,
+      summary:
+        failedTries > 0
+          ? `${user.displayName} signed in after ${failedTries} wrong ${failedTries === 1 ? 'password' : 'passwords'}`
+          : `${user.displayName} signed in`,
+      ...(failedTries > 0 ? { after: { failedTries } } : {}),
     });
   });
   return { token, user: { id: user.id, displayName: user.displayName, role: user.role } };
+}
+
+/**
+ * Counts one wrong password (username and address) and, when it starts a wait, says so: an audit entry for a known
+ * username, the server log for an unknown username or an address. Always ends in an error: 429 if a wait started, else the plain 401.
+ */
+async function countWrongPassword(
+  db: Db,
+  orgId: string,
+  user: typeof users.$inferSelect | undefined,
+  typed: string,
+  address: string,
+  log: SignInLog | undefined,
+): Promise<void> {
+  const now = new Date();
+  const counters = await db.transaction(async (tx) => {
+    const c = await recordWrongPassword(tx, orgId, typed, address, now);
+    if (user && c.username.blockedUntil) {
+      const seconds = secondsLeft([c.username], now);
+      await recordSystemAudit(
+        tx,
+        orgId,
+        {
+          action: 'auth.sign_in_paused',
+          entityType: 'user',
+          entityId: user.id,
+          summary: `Sign-in for ${user.username} paused for ${waitWords(seconds)} after ${c.username.failures} wrong passwords`,
+          after: { username: user.username, failedTries: c.username.failures, waitSeconds: seconds },
+        },
+        SIGN_IN_ACTOR,
+      );
+    }
+    return c;
+  });
+  await forgetStale(db, orgId, now);
+  if (!user) log?.({ typedUsername: typed, address }, 'Sign-in try with a username that does not exist');
+  if (!user && counters.username.blockedUntil) {
+    log?.({ typedUsername: typed, address, waitSeconds: secondsLeft([counters.username], now) }, 'Sign-in paused for a username that does not exist');
+  }
+  if (counters.address.blockedUntil) {
+    log?.({ address, waitSeconds: secondsLeft([counters.address], now) }, 'Sign-in paused for a network address');
+  }
+  const seconds = secondsLeft([counters.username, counters.address], now);
+  if (seconds > 0) throw tooManyAttempts(seconds);
 }
 
 /**

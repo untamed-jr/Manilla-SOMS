@@ -5,7 +5,7 @@ import { errorBody } from './errors.ts';
 /** The fakes for the Trash, Users and Audit routes. They answer, and refuse, in the server's words. */
 
 export type FakeTrashItem = DocumentDto & { trashedAt: string | null; trashedBy: string | null; trashedByName: string | null };
-export type FakeUser = { id: string; username: string; displayName: string; role: Role; active: boolean; createdAt: string };
+export type FakeUser = { id: string; username: string; displayName: string; role: Role; active: boolean; createdAt: string; signInPausedUntil?: string | null };
 export type FakeAuditEntry = {
   id: string;
   at: string;
@@ -58,6 +58,8 @@ export type AdminFake = {
     restoreAsks?: Record<string, { code: string; message: string; details?: unknown; answeredBy: string[] }[]>;
   };
   users?: FakeUser[];
+  /** Whether some network address is waiting (the Users screen then offers Reset all sign-in waits). */
+  addressesPaused?: boolean;
   audit?: { entries: FakeAuditEntry[]; users?: { id: string; name: string }[]; vendors?: { id: string; name: string }[]; actions?: string[] };
 };
 
@@ -73,6 +75,10 @@ export function adminHandlers(getUser: () => Who, opts: AdminFake) {
     promptAnswered: 0,
     usersCreated: [] as Record<string, unknown>[],
     usersPatched: [] as { id: string; body: Record<string, unknown> }[],
+    /** The ids of the people whose sign-in attempts were reset. */
+    signInResets: [] as string[],
+    /** How many times Reset all sign-in waits was pressed. */
+    allSignInResets: 0,
     auditQueries: [] as string[],
   };
   const trash = opts.trash;
@@ -135,7 +141,7 @@ export function adminHandlers(getUser: () => Who, opts: AdminFake) {
   if (users) {
     const adminsLeft = () => users.filter((u) => u.role === 'admin' && u.active).length;
     handlers.push(
-      http.get('/api/users', () => (roleOf() === 'admin' ? HttpResponse.json({ users }) : errorBody('FORBIDDEN', 'Only an admin can manage users.', 403))),
+      http.get('/api/users', () => (roleOf() === 'admin' ? HttpResponse.json({ users, addressesPaused: opts.addressesPaused ?? false }) : errorBody('FORBIDDEN', 'Only an admin can manage users.', 403))),
       http.post('/api/users', async ({ request }) => {
         if (roleOf() !== 'admin') return errorBody('FORBIDDEN', 'Only an admin can manage users.', 403);
         const body = (await request.json()) as { username: string; displayName: string; role: Role; password: string };
@@ -152,6 +158,21 @@ export function adminHandlers(getUser: () => Who, opts: AdminFake) {
         const user: FakeUser = { id: `new-${users.length + 1}`, username, displayName: body.displayName.trim(), role: body.role, active: true, createdAt: '2027-01-06T12:00:00.000Z' };
         users.push(user);
         return HttpResponse.json({ user });
+      }),
+      http.post('/api/users/reset-all-sign-in', () => {
+        if (roleOf() !== 'admin') return errorBody('FORBIDDEN', 'Only an admin can manage users.', 403);
+        sent.allSignInResets += 1;
+        for (const u of users) u.signInPausedUntil = null;
+        opts.addressesPaused = false;
+        return HttpResponse.json({ ok: true });
+      }),
+      http.post('/api/users/:id/reset-sign-in', ({ params }) => {
+        if (roleOf() !== 'admin') return errorBody('FORBIDDEN', 'Only an admin can manage users.', 403);
+        const user = users.find((u) => u.id === params.id);
+        if (!user) return errorBody('NOT_FOUND', 'That user does not exist.', 404);
+        sent.signInResets.push(user.id);
+        user.signInPausedUntil = null;
+        return HttpResponse.json({ ok: true });
       }),
       http.patch('/api/users/:id', async ({ params, request }) => {
         if (roleOf() !== 'admin') return errorBody('FORBIDDEN', 'Only an admin can manage users.', 403);

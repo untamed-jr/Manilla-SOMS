@@ -50,6 +50,13 @@
       "when": 1791466791726,
       "tag": "0006_credit_memos_and_labels",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1791525794793,
+      "tag": "0007_sign_in_throttles",
+      "breakpoints": true
     }
   ]
 }

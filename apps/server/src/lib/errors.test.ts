@@ -31,6 +31,7 @@ describe('error mapping', () => {
       FOLDER_NOT_FOUND: 409,
       FOLDER_ARCHIVED: 409,
       FILE_WITH_AMOUNT: 409,
+      TOO_MANY_ATTEMPTS: 429,
       INTERNAL: 500,
     };
     expect(Object.keys(expected).sort()).toEqual([...ERROR_CODES].sort());

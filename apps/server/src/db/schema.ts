@@ -57,6 +57,26 @@ export const sessions = pgTable('sessions', {
   lastSeenAt: timestamp('last_seen_at', { withTimezone: true }).notNull().defaultNow(),
 });
 
+/** Counters for the sign-in slowdown, like sessions.last_seen_at: they are not audited; the audit entry is written when a wait starts. */
+export const signInThrottles = pgTable(
+  'sign_in_throttles',
+  {
+    id: id(),
+    organizationId: organizationId(),
+    createdAt: createdAt(),
+    /** `username` (key is the lower-cased username as typed) or `address` (key is the network address). */
+    kind: text('kind').$type<'username' | 'address'>().notNull(),
+    key: text('key').notNull(),
+    failures: integer('failures').notNull(),
+    lastFailedAt: timestamp('last_failed_at', { withTimezone: true }).notNull(),
+    blockedUntil: timestamp('blocked_until', { withTimezone: true }),
+  },
+  (t) => [
+    uniqueIndex('sign_in_throttles_org_kind_key_uq').on(t.organizationId, t.kind, t.key),
+    check('sign_in_throttles_kind_valid', sql`${t.kind} in ('username', 'address')`),
+  ],
+);
+
 export const settings = pgTable(
   'settings',
   {

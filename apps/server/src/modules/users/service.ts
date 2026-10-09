@@ -7,6 +7,7 @@ import type { Ctx } from '../../lib/context.ts';
 import { AppError } from '../../lib/errors.ts';
 import { recordAudit } from '../audit/service.ts';
 import { hashPassword } from '../auth/service.ts';
+import { anyAddressWaiting, resetEverything, resetUsername, waitingUsernames } from '../auth/throttle.ts';
 
 export const MIN_PASSWORD_LENGTH = 12;
 
@@ -37,6 +38,8 @@ export type UpdateUserInput = z.infer<typeof updateUserInput>;
 
 /** What leaves the server about a user. Never includes the password hash. */
 export type PublicUser = { id: string; username: string; displayName: string; role: Role; active: boolean; createdAt: Date };
+/** What the Users screen gets: a person, and until when their sign-in is waiting (null when it is not). */
+export type ListedUser = PublicUser & { signInPausedUntil: Date | null };
 
 type UserRow = typeof users.$inferSelect;
 
@@ -60,14 +63,55 @@ function isUniqueViolation(e: unknown): boolean {
   return err?.code === '23505' || err?.cause?.code === '23505';
 }
 
-export async function listUsers(db: Db, ctx: Ctx): Promise<PublicUser[]> {
+export async function listUsers(db: Db, ctx: Ctx): Promise<{ users: ListedUser[]; addressesPaused: boolean }> {
   requireAdmin(ctx);
   const rows = await db
     .select()
     .from(users)
     .where(eq(users.organizationId, ctx.orgId))
     .orderBy(asc(users.username));
-  return rows.map(toPublic);
+  const now = new Date();
+  const waiting = await waitingUsernames(db, ctx.orgId, rows.map((u) => u.username), now);
+  return {
+    users: rows.map((u) => ({ ...toPublic(u), signInPausedUntil: waiting.get(u.username) ?? null })),
+    addressesPaused: await anyAddressWaiting(db, ctx.orgId, now),
+  };
+}
+
+/**
+ * Clears every sign-in count and wait of the organization, usernames and network addresses (the same as the server's
+ * `reset-sign-in --all`). For when a whole office, or everyone behind one proxy address, is waiting.
+ */
+export async function resetAllSignInWaits(db: Db, ctx: Ctx): Promise<void> {
+  requireAdmin(ctx);
+  await db.transaction(async (tx) => {
+    await resetEverything(tx, ctx.orgId);
+    await recordAudit(tx, ctx, {
+      action: 'user.reset_sign_in',
+      entityType: 'organization',
+      entityId: ctx.orgId,
+      summary: `${ctx.user.name} reset every sign-in wait`,
+    });
+  });
+}
+
+/** Clears one person's count of wrong passwords and any wait. The server's own reset command does the same for everyone. */
+export async function resetSignInAttempts(db: Db, ctx: Ctx, id: string): Promise<void> {
+  requireAdmin(ctx);
+  await db.transaction(async (tx) => {
+    const [person] = await tx
+      .select({ id: users.id, username: users.username })
+      .from(users)
+      .where(and(eq(users.id, id), eq(users.organizationId, ctx.orgId)));
+    if (!person) throw new AppError('NOT_FOUND', 'That user does not exist.');
+    await resetUsername(tx, ctx.orgId, person.username);
+    await recordAudit(tx, ctx, {
+      action: 'user.reset_sign_in',
+      entityType: 'user',
+      entityId: person.id,
+      summary: `${ctx.user.name} reset the sign-in attempts for ${person.username}`,
+    });
+  });
 }
 
 /** Inserts a user and its audit entry. Shared with the create-admin command, which has no signed-in admin. */

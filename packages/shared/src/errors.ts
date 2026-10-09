@@ -17,6 +17,7 @@ export const ERROR_CODES = [
   'FOLDER_NOT_FOUND',
   'FOLDER_ARCHIVED',
   'FILE_WITH_AMOUNT',
+  'TOO_MANY_ATTEMPTS',
   'INTERNAL',
 ] as const;
 

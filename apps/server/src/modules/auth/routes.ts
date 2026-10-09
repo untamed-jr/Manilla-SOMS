@@ -44,7 +44,7 @@ export function registerAuth(app: FastifyInstance, db: Db): void {
 
   app.post('/api/auth/login', async (req, reply) => {
     const body = loginBody.parse(req.body);
-    const { token, user } = await login(db, body, req.auth ?? undefined);
+    const { token, user } = await login(db, body, req.ip, req.auth ?? undefined, (info, message) => req.log.warn(info, message));
     // No `secure` flag on purpose: Manila is served over plain HTTP on the office network and Tailscale.
     reply.setCookie(SESSION_COOKIE, token, { httpOnly: true, sameSite: 'lax', path: '/' });
     return { user };

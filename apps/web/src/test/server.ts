@@ -31,6 +31,8 @@ export type FakeOptions = {
   viewersSeeOpenBills?: boolean;
   /** The footer version, or 'fail' when the health check is down. */
   version?: string | 'fail';
+  /** Makes every sign-in answer with this refusal (the sign-in slowdown), whatever the password. */
+  loginRefusal?: { code: string; message: string; status: number };
   /** Holds the login reply until released, to look at the form while it is submitting. */
   holdLogin?: Promise<void>;
   /** Holds the 'who is signed in' reply, which still tells the story as it was when it was asked. */
@@ -80,6 +82,7 @@ export function useFakeApi(opts: FakeOptions = {}) {
       const body = (await request.json()) as { username: string; password: string };
       sent.logins.push(body);
       if (opts.holdLogin) await opts.holdLogin;
+      if (opts.loginRefusal) return errorBody(opts.loginRefusal.code, opts.loginRefusal.message, opts.loginRefusal.status);
       if (body.password !== (opts.password ?? 'right-password') || !opts.loginAs) {
         return errorBody('UNAUTHENTICATED', 'That username or password is not right.', 401);
       }

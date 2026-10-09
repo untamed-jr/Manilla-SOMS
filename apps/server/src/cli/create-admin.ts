@@ -39,7 +39,7 @@ export async function createAdmin(
 function askHidden(question: string): Promise<string> {
   return new Promise((resolve, reject) => {
     const stdin = process.stdin;
-    if (!stdin.isTTY) return reject(new Error('This command needs an interactive terminal to ask for the password.'));
+    if (!stdin.isTTY) return reject(new AppError('VALIDATION', 'This command needs a keyboard to ask for the password. Run it in a terminal window you can type in.'));
     process.stdout.write(question);
     let value = '';
     stdin.setRawMode(true);
@@ -78,7 +78,13 @@ async function main(): Promise<void> {
     console.error('DATABASE_URL is not set.');
     process.exit(1);
   }
-  const password = await askHidden('Password: ');
+  let password: string;
+  try {
+    password = await askHidden('Password: ');
+  } catch (e) {
+    console.error(e instanceof AppError ? e.message : 'Could not read the password.');
+    process.exit(1);
+  }
   if (password.length < MIN_PASSWORD_LENGTH) {
     console.error(`The password needs at least ${MIN_PASSWORD_LENGTH} characters.`);
     process.exit(1);

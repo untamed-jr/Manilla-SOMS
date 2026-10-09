@@ -1,3 +1,5 @@
+import { execFile } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { eq } from 'drizzle-orm';
 import { auditEntries, organizations, sessions, users } from '../../db/schema.ts';
@@ -218,4 +220,23 @@ describe('create-admin', () => {
       await closeTestDb(db);
     }
   });
+});
+
+describe('create-admin without a keyboard', () => {
+  it('prints a plain message and exits 1, with no stack trace', async () => {
+    const serverDir = fileURLToPath(new URL('../../..', import.meta.url));
+    const script = fileURLToPath(new URL('../../cli/create-admin.ts', import.meta.url));
+    const result = await new Promise<{ code: number | null; stdout: string; stderr: string }>((resolve) => {
+      const child = execFile(
+        process.execPath,
+        ['--import', 'tsx', script, 'boss', 'The Boss'],
+        { cwd: serverDir, env: { ...process.env, DATABASE_URL: 'postgres://nobody@127.0.0.1:1/none' }, timeout: 60_000 },
+        (_err, stdout, stderr) => resolve({ code: child.exitCode, stdout, stderr }),
+      );
+      child.stdin?.end(); // a pipe, not a keyboard
+    });
+    expect(result.code).toBe(1);
+    expect(result.stderr).toContain('This command needs a keyboard to ask for the password');
+    expect(result.stderr).not.toMatch(/\n\s+at |Error:/);
+  }, 90_000);
 });

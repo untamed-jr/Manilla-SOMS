@@ -41,6 +41,22 @@ describe('Login page', () => {
     expect(screen.getByRole('button', { name: 'Sign in' })).toBeEnabled();
   });
 
+  it('shows the wait message from the server and lets the person try again', async () => {
+    const sent = useFakeApi({
+      loginAs: makeUser('filer'),
+      loginRefusal: { code: 'TOO_MANY_ATTEMPTS', message: 'Too many wrong passwords. Please wait 30 seconds and try again.', status: 429 },
+    });
+    const user = userEvent.setup();
+    renderApp('/login');
+    await user.type(await screen.findByLabelText('Username'), 'maria');
+    await user.type(screen.getByLabelText('Password'), 'right-password');
+    await user.click(screen.getByRole('button', { name: 'Sign in' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('Too many wrong passwords. Please wait 30 seconds and try again.');
+    expect(screen.getByRole('button', { name: 'Sign in' })).toBeEnabled();
+    expect(sent.logins).toHaveLength(1);
+  });
+
   it('disables the button while signing in', async () => {
     let release!: () => void;
     const holdLogin = new Promise<void>((r) => (release = r));

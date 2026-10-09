@@ -2,6 +2,7 @@
 const ACTION_LABELS: Record<string, string> = {
   'auth.login': 'Signed in',
   'auth.logout': 'Signed out',
+  'auth.sign_in_paused': 'Sign-in paused after wrong passwords',
   'document.create': 'Added a document',
   'document.update': 'Changed a document',
   'document.file_directly': 'Filed a document directly, with no payment',
@@ -25,6 +26,7 @@ const ACTION_LABELS: Record<string, string> = {
   'trash.empty': 'Emptied the Trash',
   'user.create': 'Added a user',
   'user.update': 'Changed a user',
+  'user.reset_sign_in': 'Reset sign-in attempts',
   'setting.update': 'Changed a setting',
 };
 

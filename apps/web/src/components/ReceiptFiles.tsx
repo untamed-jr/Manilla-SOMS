@@ -160,9 +160,3 @@ export function ReceiptFiles({ uploads, busy }: Props) {
     </>
   );
 }
-
-/** The amount question (spec 5.3), the same on every screen that attaches a receipt. Its sentence is the server's. */
-export const AMOUNT_QUESTION = { title: 'Amounts do not match', confirmLabel: 'Attach anyway', cancelLabel: 'Go back' } as const;
-
-/** True when the server asks whether to attach although the receipts and the bills do not add up. */
-export const isAmountQuestion = (e: unknown): e is ApiError => e instanceof ApiError && e.code === 'AMOUNT_MISMATCH';

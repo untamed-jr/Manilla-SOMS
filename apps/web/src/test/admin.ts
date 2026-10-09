@@ -50,7 +50,13 @@ export function trashItem(o: Partial<FakeTrashItem> & { id: string }): FakeTrash
 type Who = { id: string; role: Role } | null;
 
 export type AdminFake = {
-  trash?: { items: FakeTrashItem[]; promptToClear?: boolean; restoreRefusal?: Record<string, { code: string; message: string; status: number }> };
+  trash?: { items: FakeTrashItem[]; promptToClear?: boolean; restoreRefusal?: Record<string, { code: string; message: string; status: number }>;
+    /**
+     * Questions the server asks before restoring an item, in order. Each is asked until the request carries one of the
+     * flags in `answeredBy` (and, like the server, never answered by anything else).
+     */
+    restoreAsks?: Record<string, { code: string; message: string; details?: unknown; answeredBy: string[] }[]>;
+  };
   users?: FakeUser[];
   audit?: { entries: FakeAuditEntry[]; users?: { id: string; name: string }[]; vendors?: { id: string; name: string }[]; actions?: string[] };
 };
@@ -60,6 +66,8 @@ const FORBIDDEN = 'You do not have permission to do that.';
 export function adminHandlers(getUser: () => Who, opts: AdminFake) {
   const sent = {
     restored: [] as string[],
+    /** The body of every restore request, in order. */
+    restoreBodies: [] as Record<string, unknown>[],
     deleted: [] as string[],
     emptied: 0,
     promptAnswered: 0,
@@ -89,12 +97,16 @@ export function adminHandlers(getUser: () => Who, opts: AdminFake) {
         trash.promptToClear = false;
         return new HttpResponse(null, { status: 204 });
       }),
-      http.post('/api/trash/:id/restore', ({ params }) => {
+      http.post('/api/trash/:id/restore', async ({ params, request }) => {
         const role = roleOf();
         if (role !== 'admin' && role !== 'filer') return errorBody('FORBIDDEN', FORBIDDEN, 403);
         const id = String(params.id);
         const refusal = trash.restoreRefusal?.[id];
         if (refusal) return errorBody(refusal.code, refusal.message, refusal.status);
+        const body = ((await request.json().catch(() => null)) ?? {}) as Record<string, unknown>;
+        sent.restoreBodies.push(body);
+        const ask = trash.restoreAsks?.[id]?.find((q) => !q.answeredBy.some((flag) => body[flag]));
+        if (ask) return errorBody(ask.code, ask.message, 409, ask.details ?? null);
         const at = trash.items.findIndex((i) => i.id === id);
         if (at < 0) return errorBody('NOT_FOUND', 'That item is not in the Trash.', 404);
         const [item] = trash.items.splice(at, 1);

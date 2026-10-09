@@ -1,12 +1,10 @@
-import { useMutation } from '@tanstack/react-query';
-import { useState } from 'react';
 import type { BundleDto, DocumentDto } from '@manila/shared';
 import { api } from '../api.ts';
 import { useRefreshCabinet } from '../folders.ts';
 import { formatDate } from '../format.ts';
-import { ConfirmDialog } from './ConfirmDialog.tsx';
+import { useConfirmFlow, type ConfirmFlags } from './ConfirmFlow.tsx';
 import { Dialog } from './Dialog.tsx';
-import { AMOUNT_QUESTION, isAmountQuestion, ReceiptFiles, useReceiptUploads } from './ReceiptFiles.tsx';
+import { ReceiptFiles, useReceiptUploads } from './ReceiptFiles.tsx';
 
 type Props = {
   bundle: BundleDto;
@@ -17,51 +15,28 @@ type Props = {
 
 /**
  * Swaps a wrongly attached receipt for the right one. The server records the swap and says why if it refuses. If the
- * bundle would not add up with the new receipt, the server asks; only Attach anyway sends the swap again with that answer.
+ * bundle would not add up with the new receipt, or the new date needs another folder, the server asks; each yes sends the
+ * swap again with that answer added.
  */
 export function ReplaceReceiptDialog({ bundle, receipt, onClose }: Props) {
   const refresh = useRefreshCabinet();
   const uploads = useReceiptUploads(bundle.vendorName, false);
-  const [question, setQuestion] = useState<string | null>(null);
-  async function put(amounts: boolean) {
+  /** A receipt already saved is not uploaded again, so every answer replaces with the same receipt. */
+  async function put(flags: ConfirmFlags, which: { bundleId: string; receiptId: string }) {
     const problem = uploads.check();
     if (problem) throw new Error(problem);
     const [newReceiptId] = await uploads.saveAll();
-    await api.put(`/api/bundles/${bundle.id}/receipts/${receipt.id}`, { newReceiptId, ...(amounts ? { confirmAmountMismatch: true } : {}) });
+    await api.put(`/api/bundles/${which.bundleId}/receipts/${which.receiptId}`, { newReceiptId, ...flags });
     await refresh();
   }
-  const swap = useMutation({
-    mutationFn: () => put(false),
-    onSuccess: onClose,
-    onError: (e) => {
-      if (isAmountQuestion(e)) setQuestion(e.message);
-    },
-  });
-  if (question !== null) {
-    return (
-      <ConfirmDialog
-        title={AMOUNT_QUESTION.title}
-        message={question}
-        confirmLabel={AMOUNT_QUESTION.confirmLabel}
-        cancelLabel={AMOUNT_QUESTION.cancelLabel}
-        onConfirm={async () => {
-          await put(true);
-          onClose();
-        }}
-        onClose={() => {
-          // Go back: the window as it was, with the new receipt saved, and nothing more sent.
-          swap.reset();
-          setQuestion(null);
-        }}
-      />
-    );
-  }
+  const swap = useConfirmFlow(put, onClose);
+  if (swap.dialog) return swap.dialog;
   const when = receipt.docDate ? ` paid on ${formatDate(receipt.docDate)}` : '';
-  const failure = swap.error && !isAmountQuestion(swap.error) ? swap.error : null;
+  const failure = swap.error;
   return (
-    <Dialog title="Replace receipt" onClose={onClose} locked={swap.isPending}>
+    <Dialog title="Replace receipt" onClose={onClose} locked={swap.busy}>
       <p>Choose the right receipt to take the place of {receipt.originalName}{when}. The old one is kept, but no longer attached.</p>
-      <ReceiptFiles uploads={uploads} busy={swap.isPending} />
+      <ReceiptFiles uploads={uploads} busy={swap.busy} />
       {failure && (
         <p role="alert" className="message message--error">
           {failure.message}
@@ -69,9 +44,9 @@ export function ReplaceReceiptDialog({ bundle, receipt, onClose }: Props) {
         </p>
       )}
       <div className="dialog__actions">
-        <button type="button" className="button button--light" disabled={swap.isPending} onClick={onClose}>Cancel</button>
-        <button type="button" className="button" disabled={uploads.entries.length === 0 || swap.isPending} onClick={() => !swap.isPending && swap.mutate()}>
-          {swap.isPending ? 'Working…' : 'Replace it'}
+        <button type="button" className="button button--light" disabled={swap.busy} onClick={onClose}>Cancel</button>
+        <button type="button" className="button" disabled={uploads.entries.length === 0 || swap.busy} onClick={() => !swap.busy && swap.start({ bundleId: bundle.id, receiptId: receipt.id })}>
+          {swap.busy ? 'Working…' : 'Replace it'}
         </button>
       </div>
     </Dialog>

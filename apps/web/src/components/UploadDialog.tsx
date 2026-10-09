@@ -1,9 +1,9 @@
-import { useMutation } from '@tanstack/react-query';
 import { useId, useState, type DragEvent } from 'react';
 import { OTHER_DOCUMENT_SUGGESTIONS } from '@manila/shared';
 import { api } from '../api.ts';
 import { PICKER_HINT } from '../fileTypes.ts';
 import { useRefreshCabinet } from '../folders.ts';
+import { useConfirmFlow, type ConfirmFlags } from './ConfirmFlow.tsx';
 import { Dialog } from './Dialog.tsx';
 
 type Props = {
@@ -20,23 +20,22 @@ export function UploadDialog({ folderId, initialFile = null, onClose }: Props) {
   const [what, setWhat] = useState('');
   const suggestions = useId();
   const label = what.trim();
-  const upload = useMutation({
-    mutationFn: async (chosen: File) => {
-      const form = new FormData();
-      form.append('file', chosen);
-      form.append('meta', JSON.stringify({ kind: 'misc', folderId, label }));
-      await api.postForm('/api/documents', form);
-      await refresh();
-    },
-    onSuccess: onClose,
-  });
+  // The folder may be archived: the server asks, and only a yes brings it back.
+  const upload = useConfirmFlow(async (flags: ConfirmFlags, chosen: File) => {
+    const form = new FormData();
+    form.append('file', chosen);
+    form.append('meta', JSON.stringify({ kind: 'misc', folderId, label, ...flags }));
+    await api.postForm('/api/documents', form);
+    await refresh();
+  }, onClose);
+  if (upload.dialog) return upload.dialog;
   const drop = (e: DragEvent) => {
     e.preventDefault();
     e.stopPropagation();
     setFile(e.dataTransfer.files[0] ?? file);
   };
   return (
-    <Dialog title="Upload document" onClose={onClose} locked={upload.isPending}>
+    <Dialog title="Upload document" onClose={onClose} locked={upload.busy}>
       <label className="field">
         <span>Choose a file</span>
         <input type="file" accept={PICKER_HINT} onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
@@ -47,16 +46,16 @@ export function UploadDialog({ folderId, initialFile = null, onClose }: Props) {
       </div>
       <label className="field">
         <span>What is it?</span>
-        <input type="text" list={suggestions} required maxLength={80} autoComplete="off" value={what} disabled={upload.isPending} onChange={(e) => setWhat(e.target.value)} />
+        <input type="text" list={suggestions} required maxLength={80} autoComplete="off" value={what} disabled={upload.busy} onChange={(e) => setWhat(e.target.value)} />
         <datalist id={suggestions}>
           {OTHER_DOCUMENT_SUGGESTIONS.map((name) => <option key={name} value={name} />)}
         </datalist>
       </label>
       {upload.error && <p role="alert" className="message message--error">{upload.error.message}</p>}
       <div className="dialog__actions">
-        <button type="button" className="button button--light" disabled={upload.isPending} onClick={onClose}>Cancel</button>
-        <button type="button" className="button" disabled={!file || label === '' || upload.isPending} onClick={() => file && label !== '' && !upload.isPending && upload.mutate(file)}>
-          {upload.isPending ? 'Uploading…' : 'Upload'}
+        <button type="button" className="button button--light" disabled={upload.busy} onClick={onClose}>Cancel</button>
+        <button type="button" className="button" disabled={!file || label === '' || upload.busy} onClick={() => file && label !== '' && !upload.busy && upload.start(file)}>
+          {upload.busy ? 'Uploading…' : 'Upload'}
         </button>
       </div>
     </Dialog>

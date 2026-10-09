@@ -14,7 +14,7 @@ import { auditView, describe, loadDto, requireFiler } from './service.ts';
  * year of its date, marked No payment. Asks, in order, about filing away a dollar amount, then about the folder.
  * Lock order: the document row, then the vendor-folder lock and folder rows (inside resolveVendorFolder).
  */
-export async function fileDirectly(tx: Tx, ctx: Ctx, id: string, input: FileDirectlyInput): Promise<DocumentDto> {
+export async function fileDirectly(tx: Tx, ctx: Ctx, id: string, input: FileDirectlyInput): Promise<{ document: DocumentDto; folder: { id: string; title: string; year: number } }> {
   requireFiler(ctx);
   const [row] = await tx
     .select()
@@ -53,5 +53,5 @@ export async function fileDirectly(tx: Tx, ctx: Ctx, id: string, input: FileDire
     before: auditView(before),
     after: auditView(after),
   });
-  return after;
+  return { document: after, folder: { id: folder.id, title: folder.title, year } };
 }

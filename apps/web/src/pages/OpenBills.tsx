@@ -137,7 +137,7 @@ export function OpenBills() {
               <h2 id={`${headings}-${g.vendorId}`}>{g.vendorName}</h2>
               <ul className="bills">
                 {g.bills.map((b) => (
-                  <BillRow key={b.id} bill={b} canFile={canFile} ticked={ticked.has(b.id)} onTick={(on) => toggle(b.id, on)} />
+                  <BillRow key={b.id} bill={b} canFile={canFile} ticked={ticked.has(b.id)} onTick={(on) => toggle(b.id, on)} onFiled={setNotice} />
                 ))}
               </ul>
             </section>

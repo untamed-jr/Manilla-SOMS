@@ -7,6 +7,7 @@ import { api } from '../api.ts';
 import { renderApp } from '../test/render.tsx';
 import { errorBody, makeUser, server, useFakeApi, type FakeOptions } from '../test/server.ts';
 import type { FakeBill } from '../test/bills.ts';
+import type { FakeFolder } from '../test/cabinet.ts';
 
 const bills = (): FakeBill[] => [
   { vendorName: 'Permobil', invoiceNumber: 'INV-100', docDate: '2026-12-18', poNumber: 'PO-1', totalCents: 421000 },
@@ -16,8 +17,15 @@ const bills = (): FakeBill[] => [
 
 const pdf = (name = 'receipt.pdf') => new File(['%PDF-1.4 test'], name, { type: 'application/pdf' });
 
+/** Both vendors have their folders for both years, so filing asks no folder question; those are tested in Questions.test.tsx. */
+const folders = (): FakeFolder[] =>
+  [2026, 2027].flatMap((year) => [
+    { id: `permobil-${year}`, year, title: 'Permobil', vendorId: 'vendor-permobil' },
+    { id: `invacare-${year}`, year, title: 'Invacare', vendorId: 'vendor-invacare' },
+  ]);
+
 async function openPage(role: 'admin' | 'filer' | 'viewer' = 'filer', extra: FakeOptions = {}) {
-  const sent = useFakeApi({ user: makeUser(role), openBills: bills(), ...extra });
+  const sent = useFakeApi({ user: makeUser(role), openBills: bills(), folders: folders(), ...extra });
   const user = userEvent.setup();
   renderApp('/open-bills');
   await screen.findByRole('heading', { level: 1, name: 'Open Bills' });
@@ -101,7 +109,7 @@ describe('Open Bills page', () => {
     expect(screen.getByRole('button', { name: 'Invacare 1' })).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByRole('button', { name: 'All vendors' })).toHaveAttribute('aria-pressed', 'false');
     expect(billsShown()).toEqual(['Select invoice INV-300 from Invacare']);
-    expect(sent.bills.listRequests.at(-1)).toMatch(/^\?vendorId=00000000-/);
+    expect(sent.bills.listRequests.at(-1)).toBe('?vendorId=vendor-invacare');
 
     await user.click(screen.getByRole('button', { name: 'All vendors' }));
     await screen.findByText('Showing 3 of 3 open bills');
@@ -425,7 +433,7 @@ describe('Add invoice', () => {
   });
 
   it('files directly into the year of the invoice date, so it never shows in Open Bills', async () => {
-    const { sent, user } = await open();
+    const { sent, user } = await open({ folders: [...folders(), { id: 'permobil-2025', year: 2025, title: 'Permobil', vendorId: 'vendor-permobil' }] });
     await fillInvoice(user, { vendor: 'Permobil', number: 'CM-1', date: '2025-12-31', total: '0.00' });
     await user.click(dialog().getByRole('button', { name: 'Save invoice' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
@@ -806,7 +814,7 @@ describe('Open Bills while a request is running', () => {
     await user.click(dialog().getByRole('button', { name: 'Attach and file' }));
     await screen.findByText("You've selected two receipts for this bundle. Did you mean to include both?");
     await user.dblClick(dialog().getByRole('button', { name: 'Yes, include them' }));
-    expect(dialog().getByRole('button', { name: 'Cancel' })).toBeDisabled();
+    expect(dialog().getByRole('button', { name: 'Cancel' })).toHaveAttribute('aria-disabled', 'true');
     await user.keyboard('{Escape}');
     expect(screen.getByRole('dialog')).toHaveTextContent('Did you mean to include both?');
     hold.open();

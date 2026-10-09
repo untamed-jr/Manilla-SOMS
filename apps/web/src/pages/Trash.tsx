@@ -4,6 +4,7 @@ import type { DocumentDto } from '@manila/shared';
 import { api } from '../api.ts';
 import { useSession } from '../auth.tsx';
 import { ConfirmDialog } from '../components/ConfirmDialog.tsx';
+import { useConfirmFlow, type ConfirmFlags } from '../components/ConfirmFlow.tsx';
 import { displayName, TYPE_NAMES } from '../documentNames.ts';
 import { useRefreshCabinet } from '../folders.ts';
 import { formatCentsOrNote, formatDate, formatMoment } from '../format.ts';
@@ -32,10 +33,8 @@ export function Trash() {
   const refreshTrash = () => client.invalidateQueries({ queryKey: ['trash'] });
 
   const trash = useQuery({ queryKey: ['trash'], queryFn: () => api.get<TrashAnswer>('/api/trash') });
-  const restore = useMutation({
-    mutationFn: (id: string) => api.post(`/api/trash/${id}/restore`),
-    onSuccess: refreshCabinet,
-  });
+  // A restore can need the same answers as filing: a folder to make or use, or an archived one to bring back.
+  const restore = useConfirmFlow((flags: ConfirmFlags, id: string) => api.post(`/api/trash/${id}/restore`, flags), refreshCabinet);
   const answered = useMutation({
     mutationFn: () => api.post('/api/trash/prompt-answered'),
     onSuccess: () => setNotNow(true),
@@ -65,6 +64,7 @@ export function Trash() {
         </section>
       )}
 
+      {restore.dialog}
       {restore.error && <p role="alert" className="message message--error">{restore.error.message}</p>}
       {trash.isError && <p role="alert" className="message message--error">{trash.error.message}</p>}
       {trash.isPending && <p role="status">Loading the Trash…</p>}
@@ -89,9 +89,9 @@ export function Trash() {
                 <button
                   type="button"
                   className="button button--light"
-                  disabled={restore.isPending}
+                  disabled={restore.busy}
                   aria-label={`Restore ${displayName(item)}`}
-                  onClick={() => !restore.isPending && restore.mutate(item.id)}
+                  onClick={() => !restore.busy && restore.start(item.id)}
                 >
                   Restore
                 </button>

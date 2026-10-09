@@ -200,6 +200,8 @@ describe('File directly from Open Bills', () => {
     const [folder] = await t.db.select().from(folders);
     expect(done.json().document).toMatchObject({ id: d.id, location: 'folder', folderId: folder!.id, noPayment: true, noPaymentReason: { code: 'card_refund' } });
     expect(folder).toMatchObject({ year: 2027, title: 'Permobil', vendorId });
+    // The answer names the folder the bill went into, so the screen can say where it is.
+    expect(done.json().folder).toEqual({ id: folder!.id, title: 'Permobil', year: 2027 });
     const [entry] = await t.db.select().from(auditEntries).where(eq(auditEntries.action, 'document.file_directly'));
     expect(entry).toMatchObject({ entityId: d.id, vendorId, before: { location: 'open_bills', noPaymentReason: null } });
     expect(entry!.after).toMatchObject({ location: 'folder', noPayment: true, noPaymentReason: { code: 'card_refund' } });

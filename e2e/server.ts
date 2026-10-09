@@ -45,18 +45,6 @@ await db.insert(schema.users).values(
   })),
 );
 
-// Manila asks before it creates a vendor or a folder (spec 5.7). Until the screens ask those questions (Plan 1b,
-// Task 4), the journeys file under vendors and a folder that already exist.
-const [permobil] = await db
-  .insert(schema.vendors)
-  .values([
-    { organizationId: TEST_ORG_ID, name: 'Permobil', nameKey: 'permobil' },
-    { organizationId: TEST_ORG_ID, name: 'Trash Test Co', nameKey: 'trash test' },
-  ])
-  .returning();
-await db.insert(schema.years).values({ organizationId: TEST_ORG_ID, year: 2027 });
-await db.insert(schema.folders).values({ organizationId: TEST_ORG_ID, year: 2027, title: 'Permobil', vendorId: permobil!.id });
-
 const app = await buildApp({ db, dataDir, webDir });
 let stopping = false;
 async function stop() {

@@ -6,6 +6,7 @@ import { api } from '../api.ts';
 import { useSession } from '../auth.tsx';
 import { ConfirmDialog } from '../components/ConfirmDialog.tsx';
 import { FolderNameDialog } from '../components/FolderNameDialog.tsx';
+import { NewFolderDialog } from '../components/NewFolderDialog.tsx';
 import { FolderTab } from '../components/FolderTab.tsx';
 import { LetterStrip } from '../components/LetterStrip.tsx';
 import { folderKeys, useRefreshCabinet } from '../folders.ts';
@@ -161,17 +162,7 @@ export function Drawer() {
       )}
       {!yearInfo && years.isPending && <p role="status">Loading the folders…</p>}
 
-      {dialog?.kind === 'new' && (
-        <FolderNameDialog
-          title="New folder"
-          submitLabel="Create folder"
-          onSubmit={async (title) => {
-            await api.post('/api/folders', { year, title });
-            await refresh();
-          }}
-          onClose={() => setDialog(null)}
-        />
-      )}
+      {dialog?.kind === 'new' && <NewFolderDialog year={year} onClose={() => setDialog(null)} />}
       {dialog?.kind === 'rename' && (
         <FolderNameDialog
           title="Rename folder"

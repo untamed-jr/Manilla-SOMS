@@ -8,10 +8,11 @@ import { formatDate } from '../format.ts';
 import { Amount } from './Amount.tsx';
 import { useOpenBills } from '../openBills.ts';
 import { ConfirmDialog } from './ConfirmDialog.tsx';
+import { isConfirmQuestion, useConfirmFlow, type ConfirmFlags } from './ConfirmFlow.tsx';
 import { Dialog } from './Dialog.tsx';
-import { AMOUNT_QUESTION, isAmountQuestion, ReceiptFiles, useReceiptUploads } from './ReceiptFiles.tsx';
+import { ReceiptFiles, useReceiptUploads } from './ReceiptFiles.tsx';
 
-type Step = 'receipt' | 'question' | 'invoices' | 'amounts';
+type Step = 'receipt' | 'question' | 'invoices';
 
 type Props = {
   bundle: BundleDto;
@@ -24,8 +25,8 @@ type Props = {
  * Adds a later receipt to a bundle (spec 5.3). The server always asks for confirmation here, so the first request
  * carries only the receipt and is refused before anything changes; its question is shown. After the person agrees, the
  * invoice choice opens (invoices and credit memos), and one final request carries the receipt, the extra bills and the
- * confirmation. If the whole bundle then does not add up, the server asks the amount question; only Attach anyway sends
- * the same request again with that answer added.
+ * confirmation. If the whole bundle then does not add up, or needs a folder that is not there, the server asks; each yes
+ * sends the same request again with that answer added.
  */
 export function AddReceiptDialog({ bundle, onClose: finish, onLeftSaved }: Props) {
   const refresh = useRefreshCabinet();
@@ -35,7 +36,6 @@ export function AddReceiptDialog({ bundle, onClose: finish, onLeftSaved }: Props
   const [ticked, setTicked] = useState<Set<string>>(new Set());
   // The open bills on offer, so the ticks can be sent as invoices and credit memos apart.
   const [offered, setOffered] = useState<DocumentDto[]>([]);
-  const [amountQuestion, setAmountQuestion] = useState('');
   const agreed = useRef(false);
   // Leaving by Cancel or Escape. Finishing (success) calls `finish` directly.
   const onClose = () => {
@@ -65,54 +65,29 @@ export function AddReceiptDialog({ bundle, onClose: finish, onLeftSaved }: Props
       finish();
     },
   });
-  /** The final request. `amounts` is true only after the person chose Attach anyway. */
-  async function send(amounts: boolean) {
-    const chosen = offered.filter((b) => ticked.has(b.id));
+  /**
+   * The final request, with the second-receipt answer already given. The bills are the ticks as they were when Add receipt
+   * was chosen; every later question (amounts, folder) is answered for exactly these.
+   */
+  async function send(flags: ConfirmFlags, { path: where, receiptId: id, chosen }: { path: string; receiptId: string | null; chosen: DocumentDto[] }) {
     try {
-      await api.post(path, {
-        receiptId: receiptId(),
+      await api.post(where, {
+        receiptId: id,
         invoiceIds: chosen.filter((b) => b.type === 'invoice').map((b) => b.id),
         creditMemoIds: chosen.filter((b) => b.type === 'credit_memo').map((b) => b.id),
         confirmMultipleReceipts: true,
-        ...(amounts ? { confirmAmountMismatch: true } : {}),
+        ...flags,
       });
     } catch (e) {
       // A refusal can mean the open bills on screen are out of date: read them again. A question is not one.
-      if (!isAmountQuestion(e) && !(e instanceof ApiError && e.status === 0)) await refresh().catch(() => undefined);
+      if (!isConfirmQuestion(e) && !(e instanceof ApiError && e.status === 0)) await refresh().catch(() => undefined);
       throw e;
     }
     await refresh();
   }
-  const add = useMutation({
-    mutationFn: () => send(false),
-    onSuccess: finish,
-    onError: (e) => {
-      if (isAmountQuestion(e)) {
-        setAmountQuestion(e.message);
-        setStep('amounts');
-      }
-    },
-  });
+  const add = useConfirmFlow(send, finish);
 
-  if (step === 'amounts') {
-    return (
-      <ConfirmDialog
-        title={AMOUNT_QUESTION.title}
-        message={amountQuestion}
-        confirmLabel={AMOUNT_QUESTION.confirmLabel}
-        cancelLabel={AMOUNT_QUESTION.cancelLabel}
-        onConfirm={async () => {
-          await send(true);
-          finish();
-        }}
-        onClose={() => {
-          // Go back: the invoice choice as it was, nothing more sent.
-          add.reset();
-          setStep((now) => (now === 'amounts' ? 'invoices' : now));
-        }}
-      />
-    );
-  }
+  if (add.dialog) return add.dialog;
   if (step === 'question') {
     return (
       <ConfirmDialog
@@ -131,13 +106,13 @@ export function AddReceiptDialog({ bundle, onClose: finish, onLeftSaved }: Props
   }
   if (step === 'invoices') {
     return (
-      <Dialog title="Which invoices does this receipt pay?" onClose={onClose} locked={add.isPending}>
-        <InvoiceChoice bundle={bundle} ticked={ticked} onTick={setTicked} onOffer={setOffered} disabled={add.isPending} />
-        {add.error && !isAmountQuestion(add.error) && <p role="alert" className="message message--error">{add.error.message}</p>}
+      <Dialog title="Which invoices does this receipt pay?" onClose={onClose} locked={add.busy}>
+        <InvoiceChoice bundle={bundle} ticked={ticked} onTick={setTicked} onOffer={setOffered} disabled={add.busy} />
+        {add.error && <p role="alert" className="message message--error">{add.error.message}</p>}
         <div className="dialog__actions">
-          <button type="button" className="button button--light" disabled={add.isPending} onClick={onClose}>Cancel</button>
-          <button type="button" className="button" disabled={add.isPending} onClick={() => !add.isPending && add.mutate()}>
-            {add.isPending ? 'Working…' : 'Add receipt'}
+          <button type="button" className="button button--light" disabled={add.busy} onClick={onClose}>Cancel</button>
+          <button type="button" className="button" disabled={add.busy} onClick={() => !add.busy && add.start({ path, receiptId: receiptId(), chosen: offered.filter((b) => ticked.has(b.id)) })}>
+            {add.busy ? 'Working…' : 'Add receipt'}
           </button>
         </div>
       </Dialog>

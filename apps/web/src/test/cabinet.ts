@@ -1,5 +1,5 @@
 import { http, HttpResponse } from 'msw';
-import type { BundleDto, DocumentDto, FolderDetail, FolderItem, FolderListItem, Role, SessionUser, YearSummary } from '@manila/shared';
+import { FOLDER_ARCHIVED_MESSAGE, type BundleDto, DocumentDto, FolderDetail, FolderItem, FolderListItem, Role, SessionUser, YearSummary } from '@manila/shared';
 import type { billsModel } from './bills.ts';
 import { errorBody } from './errors.ts';
 
@@ -156,10 +156,20 @@ export function cabinetHandlers(opts: {
 
     http.post('/api/folders', async ({ request }) => {
       if (!mayFile()) return FORBIDDEN();
-      const body = (await request.json()) as { year: number; title: string };
+      const body = (await request.json()) as { year: number; title: string; confirmUnarchive?: boolean };
       const title = body.title.trim();
       if (!title) return errorBody('VALIDATION', 'A folder needs a title.', 400);
       if (isClosed(body.year)) return closed(body.year);
+      // A new folder with an archived folder's name asks to bring that one back instead (spec 4.3).
+      const archivedSame = folders.find((f) => f.year === body.year && f.archived && f.title.toLowerCase() === title.toLowerCase());
+      if (archivedSame) {
+        if (body.confirmUnarchive !== true) {
+          return errorBody('FOLDER_ARCHIVED', FOLDER_ARCHIVED_MESSAGE, 409, { folderId: archivedSame.id, title: archivedSame.title, year: body.year });
+        }
+        archivedSame.archived = false;
+        sent.created.push({ year: body.year, title });
+        return HttpResponse.json({ folder: summary(archivedSame) });
+      }
       if (folders.some((f) => f.year === body.year && f.title.toLowerCase() === title.toLowerCase())) {
         return errorBody('VALIDATION', `A folder called "${title}" already exists in ${body.year}.`, 400);
       }
@@ -216,7 +226,7 @@ export function cabinetHandlers(opts: {
       if (opts.holdUpload) await opts.holdUpload;
       const form = await request.formData();
       const file = form.get('file');
-      const meta = JSON.parse(String(form.get('meta'))) as { kind: string; folderId: string; label?: unknown };
+      const meta = JSON.parse(String(form.get('meta'))) as { kind: string; folderId: string; label?: unknown; confirmUnarchive?: boolean };
       // Not `instanceof Blob`: the request's file is Node's own kind, not the jsdom one this test world calls Blob.
       if (file === null || typeof file === 'string') return errorBody('VALIDATION', 'Choose a file to upload.', 400);
       const name = file.name;
@@ -229,12 +239,18 @@ export function cabinetHandlers(opts: {
       if (meta.kind !== 'misc') return opts.bills.upload(meta, name);
       // The server requires the "What is it?" label (trimmed, 1 to 80 characters) and takes nothing but folderId and label.
       const label = typeof meta.label === 'string' ? meta.label.trim() : '';
-      if (label === '' || label.length > 80 || Object.keys(meta).some((k) => !['kind', 'folderId', 'label'].includes(k))) {
+      if (label === '' || label.length > 80 || Object.keys(meta).some((k) => !['kind', 'folderId', 'label', 'confirmUnarchive'].includes(k))) {
         return errorBody('VALIDATION', 'Some of the information is missing or not valid.', 400);
       }
       const f = find(meta.folderId);
       if (!f) return NOT_FOUND();
       if (isClosed(f.year)) return closed(f.year);
+      if (f.archived) {
+        if (meta.confirmUnarchive !== true) {
+          return errorBody('FOLDER_ARCHIVED', FOLDER_ARCHIVED_MESSAGE, 409, { folderId: f.id, title: f.title, year: f.year });
+        }
+        f.archived = false;
+      }
       const document = makeDocument({ folderId: f.id, originalName: name, label });
       f.items!.unshift({ kind: 'document', sortDate: '2026-10-07', document });
       return HttpResponse.json({ document });

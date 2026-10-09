@@ -72,7 +72,7 @@ export async function registerDocuments(app: FastifyInstance, db: Db, dataDir: s
     const ctx = app.requireRole(req, 'admin', 'filer');
     const { id } = idParams.parse(req.params);
     const input = fileDirectlyInput.parse(req.body ?? {});
-    return { document: await db.transaction((tx) => fileDirectly(tx, ctx, id, input)) };
+    return db.transaction((tx) => fileDirectly(tx, ctx, id, input));
   });
 
   app.get('/api/documents/:id/file', async (req, reply) => {

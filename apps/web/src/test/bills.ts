@@ -10,14 +10,19 @@ import {
   MAX_CENTS,
   MIN_CENTS,
   multipleReceiptsMessage,
+  fileWithAmountMessage,
+  folderNotFoundMessage,
+  FOLDER_ARCHIVED_MESSAGE,
   noTotalMessage,
   normalizeInvoiceNumber,
   normalizeVendorName,
   parseAmountCents,
   sumCents,
   totalSignAllowed,
+  vendorNotFoundMessage,
   type BundleDto,
   type DocumentDto,
+  type FolderChoice,
   type FolderItem,
   type Role,
   type SessionUser,
@@ -93,6 +98,23 @@ export function billsModel(opts: BillsOptions) {
     }
     return v;
   };
+  /** The server asks before it makes a vendor (spec 5.7). Suggestions are a shortcut: known vendors that start alike. */
+  const suggestionsFor = (typed: string) => {
+    const key = normalizeVendorName(typed);
+    return [...vendors.values()]
+      .filter((v) => normalizeVendorName(v.name).slice(0, 3) === key.slice(0, 3))
+      .sort((a, b) => compareVendorNames(a.name, b.name))
+      .slice(0, 3)
+      .map(({ id, name }) => ({ id, name }));
+  };
+  function resolveVendor(typed: string, confirmNewVendor: unknown) {
+    const known = vendors.get(normalizeVendorName(typed));
+    if (known) return known;
+    if (confirmNewVendor !== true) {
+      throw new Refusal('VENDOR_NOT_FOUND', vendorNotFoundMessage(typed), 409, { typed, suggestions: suggestionsFor(typed) });
+    }
+    return vendorFor(typed);
+  }
   // Folders given with a vendor already know that vendor, under the id the test chose.
   for (const f of opts.folders) if (f.vendorId) vendors.set(normalizeVendorName(f.title), { id: f.vendorId, name: f.title });
   const role = (): Role | undefined => opts.getUser()?.role;
@@ -134,13 +156,39 @@ export function billsModel(opts: BillsOptions) {
   const folderItemsDocs = () => opts.folders.flatMap((f) => (f.items ?? []).flatMap(docsOf));
   const everyDocument = () => [...openBills, ...unattached, ...folderItemsDocs()];
 
-  function ensureFolder(vendor: { id: string; name: string }, year: number): FakeFolder {
-    let folder = opts.folders.find((f) => f.year === year && (f.vendorId === vendor.id || f.title.toLowerCase() === vendor.name.toLowerCase()));
-    if (!folder) {
-      requireYearOpen(year);
-      folder = { id: nextId(), year, title: vendor.name, vendorId: vendor.id, items: [] };
-      opts.folders.push(folder);
+  /**
+   * The server's vendor-folder rules (spec 5.7, 4.3): the vendor's own folder, else the questions. Nothing is made, linked
+   * or brought back unless the matching answer was sent, and nothing changes when it asks.
+   */
+  function resolveFolder(vendor: { id: string; name: string }, year: number, choice: FolderChoice): FakeFolder {
+    requireYearOpen(year);
+    const asked = (folder: FakeFolder) =>
+      new Refusal('FOLDER_ARCHIVED', FOLDER_ARCHIVED_MESSAGE, 409, { folderId: folder.id, title: folder.title, year });
+    const useExisting = (folder: FakeFolder) => {
+      if (folder.archived) {
+        if (choice.confirmUnarchive !== true) throw asked(folder);
+        folder.archived = false;
+      }
+      folder.vendorId ??= vendor.id;
+      return folder;
+    };
+    const own = opts.folders.find((f) => f.year === year && f.vendorId === vendor.id);
+    if (choice.useFolderId) {
+      const chosen = opts.folders.find((f) => f.id === choice.useFolderId && f.year === year && (!f.vendorId || f.vendorId === vendor.id));
+      if (!chosen) throw new Refusal('VALIDATION', 'That folder cannot be used for this vendor.', 400);
+      if (own && own !== chosen) throw new Refusal('VALIDATION', `${vendor.name} already has a folder in ${year}. Use that folder instead.`, 400);
+      return useExisting(chosen);
     }
+    if (own) return useExisting(own);
+    if (choice.confirmCreateFolder !== true) {
+      const key = normalizeVendorName(vendor.name);
+      const handMadeCandidates = opts.folders
+        .filter((f) => f.year === year && !f.vendorId && normalizeVendorName(f.title) === key)
+        .map((f) => ({ id: f.id, title: f.title, archived: f.archived ?? false }));
+      throw new Refusal('FOLDER_NOT_FOUND', folderNotFoundMessage(vendor.name, year), 409, { vendorId: vendor.id, vendorName: vendor.name, year, handMadeCandidates });
+    }
+    const folder: FakeFolder = { id: nextId(), year, title: vendor.name, vendorId: vendor.id, items: [] };
+    opts.folders.push(folder);
     if (!opts.years.some((y) => y.year === year)) opts.years.unshift({ year, status: 'open', folderCount: 0 });
     return folder;
   }
@@ -260,6 +308,20 @@ export function billsModel(opts: BillsOptions) {
     for (const d of docs) Object.assign(d, { location: 'bundle', bundleId, folderId: null });
   };
 
+  /**
+   * Filing away a dollar amount needs both answers together (spec 5.5). Returns the reason to store, or null for $0.00.
+   * The reason is checked as the server's schema does: card refund, or other with 1 to 120 characters.
+   */
+  function askFileWithAmount(type: 'invoice' | 'credit_memo', totalCents: number, body: Record<string, unknown>): DocumentDto['noPaymentReason'] {
+    if (totalCents === 0) return null;
+    const r = body.noPaymentReason as { code?: unknown; text?: unknown } | undefined;
+    const valid = r?.code === 'card_refund' || (r?.code === 'other' && typeof r.text === 'string' && r.text.trim().length > 0 && r.text.trim().length <= 120);
+    if (body.confirmFileWithAmount !== true || !valid) {
+      throw new Refusal('FILE_WITH_AMOUNT', fileWithAmountMessage(type), 409, { type, totalCents });
+    }
+    return r!.code === 'card_refund' ? { code: 'card_refund' } : { code: 'other', text: String(r!.text).trim() };
+  }
+
   /** Builds an uploaded invoice, credit memo or receipt. An other document is the folder fake's own business. */
   function createFromUpload(meta: Record<string, unknown>, name: string): DocumentDto {
     requireFiler();
@@ -279,7 +341,7 @@ export function billsModel(opts: BillsOptions) {
       if (meta.destination !== 'open_bills' && meta.destination !== 'direct') throw bad();
       // The total is required; a credit memo's is below zero and an invoice's is not (the server's rule, in Zod, the service and the database).
       if (totalCents === null) throw bad();
-      const vendor = vendorFor(text(meta.vendorName));
+      const vendor = resolveVendor(text(meta.vendorName), meta.confirmNewVendor);
       if (!meta.confirmDuplicate) {
         const key = normalizeInvoiceNumber(number);
         const dup = everyDocument().find(
@@ -304,23 +366,23 @@ export function billsModel(opts: BillsOptions) {
         openBills.push(created);
         return created;
       }
+      const reason = askFileWithAmount(base.type, totalCents, meta);
       const year = Number(date.slice(0, 4));
-      requireYearOpen(year);
-      const folder = ensureFolder(vendor, year);
-      const created = doc({ ...base, location: 'folder', folderId: folder.id, noPayment: true });
+      const folder = resolveFolder(vendor, year, meta as FolderChoice);
+      const created = doc({ ...base, location: 'folder', folderId: folder.id, noPayment: true, noPaymentReason: reason });
       folder.items!.unshift({ kind: 'document', sortDate: date, document: created });
       return created;
     }
     const paymentDate = text(meta.paymentDate);
     // A receipt's amount is required, as on the server.
     if (meta.kind !== 'receipt' || !text(meta.vendorName) || !isCalendarDate(paymentDate) || totalCents === null) throw bad();
-    const vendor = vendorFor(text(meta.vendorName));
+    const vendor = resolveVendor(text(meta.vendorName), meta.confirmNewVendor);
     const created = doc({ type: 'receipt', vendorId: vendor.id, vendorName: vendor.name, docDate: paymentDate, totalCents, location: 'unattached', originalName: name });
     unattached.push(created);
     return created;
   }
 
-  type Flags = { confirmMultipleReceipts?: boolean; confirmAmountMismatch?: boolean };
+  type Flags = FolderChoice & { confirmMultipleReceipts?: boolean; confirmAmountMismatch?: boolean };
   const vendorById = (id: string) => [...vendors.values()].find((v) => v.id === id)!;
 
   // The same order of checks as the server: members and vendor, totals, the year, then the questions, then the folder.
@@ -341,7 +403,7 @@ export function billsModel(opts: BillsOptions) {
       throw new Refusal('MULTIPLE_RECEIPTS', multipleReceiptsMessage(m.receipts.length, 'bundling'), 409);
     }
     checkAmounts(m, 'ticked', body.confirmAmountMismatch);
-    const folder = ensureFolder(vendor, year);
+    const folder = resolveFolder(vendor, year, body);
     const id = nextId();
     attachTo(id, [...m.invoices, ...m.credits, ...m.receipts]);
     const bundle = bundleDto(id, vendorId, vendor.name, folder.id, year, m);
@@ -349,12 +411,17 @@ export function billsModel(opts: BillsOptions) {
     return bundle;
   }
 
-  /** Puts the bundle in the vendor's folder for its (possibly new) year and refreshes its figures. */
-  function rebuild(folder: FakeFolder, item: Extract<FolderItem, { kind: 'bundle' }>, m: Members): BundleDto {
-    const old = item.bundle;
+  /** The folder the bundle will be in once its receipts change: this one, or the vendor's folder for a new year. Asks before anything changes. */
+  function targetFolder(folder: FakeFolder, old: BundleDto, m: Members, choice: FolderChoice): FakeFolder {
     const year = Number(earliestDate(m.receipts).slice(0, 4));
     requireYearOpen(year);
-    const target = year === old.year ? folder : ensureFolder(vendorById(old.vendorId), year);
+    return year === old.year ? folder : resolveFolder(vendorById(old.vendorId), year, choice);
+  }
+
+  /** Puts the bundle in the target folder and refreshes its figures. */
+  function rebuild(folder: FakeFolder, target: FakeFolder, item: Extract<FolderItem, { kind: 'bundle' }>, m: Members): BundleDto {
+    const old = item.bundle;
+    const year = Number(earliestDate(m.receipts).slice(0, 4));
     const bundle = bundleDto(old.id, old.vendorId, old.vendorName, target.id, year, m);
     folder.items = folder.items!.filter((i) => i !== item);
     target.items!.unshift({ kind: 'bundle', sortDate: bundle.receiptDate, bundle });
@@ -379,8 +446,9 @@ export function billsModel(opts: BillsOptions) {
     requireYearOpen(Number(earliestDate(whole.receipts).slice(0, 4)));
     if (!body.confirmMultipleReceipts) throw new Refusal('MULTIPLE_RECEIPTS', multipleReceiptsMessage(bundle.receipts.length, 'adding'), 409);
     checkAmounts(whole, 'bundle', body.confirmAmountMismatch);
+    const target = targetFolder(folder, bundle, whole, body);
     attachTo(bundleId, [receipt!, ...fresh.invoices, ...fresh.credits]);
-    return rebuild(folder, item as Extract<FolderItem, { kind: 'bundle' }>, whole);
+    return rebuild(folder, target, item as Extract<FolderItem, { kind: 'bundle' }>, whole);
   }
 
   function replaceReceipt(bundleId: string, receiptId: string, body: { newReceiptId: string } & Flags): BundleDto {
@@ -397,10 +465,11 @@ export function billsModel(opts: BillsOptions) {
     requireTotals(bundle.vendorName, whole);
     requireYearOpen(Number(earliestDate(whole.receipts).slice(0, 4)));
     checkAmounts(whole, 'bundle', body.confirmAmountMismatch);
+    const target = targetFolder(folder, bundle, whole, body);
     Object.assign(old, { location: 'unattached', bundleId: null, folderId: null });
     unattached.push(old);
     attachTo(bundleId, [fresh!]);
-    return rebuild(folder, item as Extract<FolderItem, { kind: 'bundle' }>, whole);
+    return rebuild(folder, target, item as Extract<FolderItem, { kind: 'bundle' }>, whole);
   }
 
   const guard = (run: () => object) => {
@@ -413,7 +482,28 @@ export function billsModel(opts: BillsOptions) {
   const recordBundle = (method: string, path: string, body: unknown) =>
     sent.bundleRequests.push({ method, path, body: body as Record<string, unknown> });
 
+  /** One-click File directly: the same questions as an upload that files directly, in the same order. */
+  function fileDirectly(id: string, body: Record<string, unknown>): { document: DocumentDto; folder: { id: string; title: string; year: number } } {
+    requireFiler();
+    const [bill] = lookup([id]);
+    if (!bill || (bill.type !== 'invoice' && bill.type !== 'credit_memo') || bill.location !== 'open_bills') {
+      throw new Refusal('INVOICE_NOT_OPEN', 'This bill is no longer in Open Bills. Someone may have just filed it. Refresh and try again.', 409);
+    }
+    const reason = askFileWithAmount(bill.type, bill.totalCents ?? 0, body);
+    const vendor = vendorById(bill.vendorId!);
+    const folder = resolveFolder(vendor, Number(bill.docDate!.slice(0, 4)), body as FolderChoice);
+    removeFrom(openBills, [bill]);
+    Object.assign(bill, { location: 'folder', folderId: folder.id, noPayment: true, noPaymentReason: reason });
+    folder.items!.unshift({ kind: 'document', sortDate: bill.docDate!, document: bill });
+    return { document: bill, folder: { id: folder.id, title: folder.title, year: folder.year } };
+  }
+
   const handlers = [
+    http.post('/api/documents/:id/file-directly', async ({ request, params }) => {
+      const body = await request.json().catch(() => ({}));
+      recordBundle('POST', `/api/documents/${String(params.id)}/file-directly`, body);
+      return guard(() => fileDirectly(String(params.id), body as Record<string, unknown>));
+    }),
     http.get('/api/open-bills', ({ request }) => {
       const url = new URL(request.url);
       sent.listRequests.push(url.search);

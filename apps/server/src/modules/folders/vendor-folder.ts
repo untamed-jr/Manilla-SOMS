@@ -109,14 +109,16 @@ async function handMadeCandidates(tx: Tx, ctx: Ctx, vendor: Vendor, year: number
 
 /** The folder the person chose with "Use an existing folder", checked again in full and then brought back and linked. */
 async function useChosenFolder(tx: Tx, ctx: Ctx, vendor: Vendor, year: number, own: Folder | undefined, choice: FolderChoice): Promise<Folder> {
+  // Refused before the chosen row is locked: the vendor's own row is already held, and taking a second folder row here
+  // could wait on another request doing the same the other way round (vendor A with B's folder, vendor B with A's).
+  if (own && own.id !== choice.useFolderId) {
+    throw new AppError('VALIDATION', `${vendor.name} already has a folder in ${year}. Use that folder instead.`);
+  }
   const chosen = await lockFolderRow(tx, ctx, choice.useFolderId!);
   if (!chosen) throw new AppError('VALIDATION', 'That folder could not be found. Choose another folder.');
   if (chosen.year !== year) throw new AppError('VALIDATION', `That folder is in ${chosen.year}. Choose a folder in ${year}.`);
   if (chosen.vendorId !== null && chosen.vendorId !== vendor.id) {
     throw new AppError('VALIDATION', 'That folder belongs to another vendor. Choose another folder.');
-  }
-  if (own && own.id !== chosen.id) {
-    throw new AppError('VALIDATION', `${vendor.name} already has a folder in ${year}. Use that folder instead.`);
   }
   return adopt(tx, ctx, await bringBackIfArchived(tx, ctx, chosen, choice.confirmUnarchive), vendor);
 }

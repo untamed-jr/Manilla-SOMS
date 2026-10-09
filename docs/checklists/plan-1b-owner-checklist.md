@@ -13,7 +13,7 @@ Everything you asked for after trying Plan 1 is built.
 - **Edit details** on a bill, a credit memo, a receipt or another document. Changing the vendor or the date can move a filed document to the right folder or year, asking first.
 - **Receipts waiting to be attached** at the top of Open Bills.
 - The Permanent tag at any time, even in a closed year; taking it off asks twice.
-- Folders in natural order ("Vendor 2" before "Vendor 10"). Archiving asks "Are you sure?".
+- Folders in natural order ("Vendor 2" before "Vendor 10"). Archiving opens a box titled "Are you sure?" with the buttons **Archive** and **Cancel**.
 - Filing away a bill or credit memo that has a dollar amount asks "Are you sure?" and then "Why?".
 - Repeated wrong passwords slow sign-in down; an Admin can reset it.
 
@@ -59,7 +59,7 @@ What a computer has already checked, so you know how much weight to put on it:
 
 ### E. Bringing back an archived folder
 
-1. Move the W-9 to the Trash. Go to the drawer and archive its folder (**Options**, **Archive**, and answer "Are you sure?").
+1. Move the W-9 to the Trash. Go to the drawer and archive its folder (**Options**, **Archive**, and in the box titled "Are you sure?" ("Archive the folder "X"? It will be hidden from the drawer. You can bring it back from Show archived folders.") choose **Archive**).
 2. Open the **Trash** and choose **Restore** on the W-9. Manila says "That folder is archived. Bring it back?". Choose **Bring it back**.
 3. The folder and the W-9 are visible again.
 

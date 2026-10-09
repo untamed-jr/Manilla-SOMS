@@ -27,7 +27,7 @@ Derived from the spec (sections 10, 11, 14) and Plan 1. The spec wins if they di
 - Uploads: PDF, JPG, PNG, HEIC, detected from content, not the extension; 50 MB maximum; empty files rejected.
 - Originals are written once, read-only, in `<dataDir>/files/<2 hex>/<2 hex>/<sha256>`, through a temporary file and atomic rename. Identical content is stored once. A file is removed from disk only when permanently deleted and no other record shares its fingerprint.
 - Every state change writes an audit entry in the same transaction. A database trigger refuses updates and deletes of audit entries.
-- Open Bills order: vendor (case-insensitive), invoice date, invoice number in natural order.
+- Open Bills order: vendor (case-insensitive); within a vendor, credit memos come first, then by invoice date, then invoice number in natural order.
 - Errors are `AppError` with a code from `packages/shared/src/errors.ts`; body `{ error: { code, message, details } }`.
 
 ## Security

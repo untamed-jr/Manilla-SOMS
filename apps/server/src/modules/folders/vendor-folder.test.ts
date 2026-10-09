@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { and, eq } from 'drizzle-orm';
 import { normalizeVendorName } from '@manila/shared';
 import { auditEntries, folders, organizations, vendorAliases, vendors, years } from '../../db/schema.ts';
@@ -331,5 +331,26 @@ describe('an archived vendor folder', () => {
     const theirVendor = await addVendor('Theirs', orgId);
     await expect(fileInto(theirVendor.id, 2027, { confirmCreateFolder: true })).rejects.toMatchObject({ code: 'NOT_FOUND' });
     expect(await t.db.select().from(folders).where(and(eq(folders.organizationId, TEST_ORG_ID)))).toEqual([]);
+  });
+});
+
+describe('"Use an existing folder" when the vendor already has its own folder', () => {
+  it('refuses without locking the chosen folder row (two such requests cannot wait on each other)', async () => {
+    const a = await addVendor('Alpha Supply');
+    const b = await addVendor('Beta Supply');
+    await addFolder(2027, 'Alpha Supply', { vendorId: a.id });
+    const bFolder = await addFolder(2027, 'Beta Supply', { vendorId: b.id });
+    // Every "select ... for update" goes through this method; the vendor's own folder is the only row that may be locked.
+    const proto = Object.getPrototypeOf(t.db.select().from(folders));
+    const spy = vi.spyOn(proto, 'for');
+    try {
+      await expect(fileInto(a.id, 2027, { useFolderId: bFolder.id })).rejects.toMatchObject({
+        code: 'VALIDATION',
+        message: 'Alpha Supply already has a folder in 2027. Use that folder instead.',
+      });
+      expect(spy).toHaveBeenCalledTimes(1);
+    } finally {
+      spy.mockRestore();
+    }
   });
 });

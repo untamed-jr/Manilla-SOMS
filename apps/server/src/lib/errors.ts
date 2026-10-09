@@ -22,6 +22,7 @@ const STATUS: Partial<Record<ErrorCode, number>> = {
   UNSUPPORTED_FILE: 400,
   FILE_TOO_LARGE: 413,
   TOO_MANY_ATTEMPTS: 429,
+  SERVICE_BUSY: 503,
   INTERNAL: 500,
 };
 
@@ -39,6 +40,7 @@ export function registerErrorHandler(app: FastifyInstance): void {
     if (error instanceof AppError) {
       const retry = (error.details as { retryAfterSeconds?: unknown } | undefined)?.retryAfterSeconds;
       if (error.code === 'TOO_MANY_ATTEMPTS' && typeof retry === 'number') reply.header('Retry-After', String(retry));
+      if (error.code === 'SERVICE_BUSY') reply.header('Retry-After', '5');
       return reply
         .status(httpStatus(error.code))
         .send({ error: { code: error.code, message: error.message, details: error.details ?? null } });

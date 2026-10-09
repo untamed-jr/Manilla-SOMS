@@ -32,6 +32,7 @@ describe('error mapping', () => {
       FOLDER_ARCHIVED: 409,
       FILE_WITH_AMOUNT: 409,
       TOO_MANY_ATTEMPTS: 429,
+      SERVICE_BUSY: 503,
       INTERNAL: 500,
     };
     expect(Object.keys(expected).sort()).toEqual([...ERROR_CODES].sort());
@@ -49,6 +50,18 @@ describe('error mapping', () => {
     expect(res.json()).toEqual({
       error: { code: 'FOLDER_NOT_EMPTY', message: 'This folder still has documents.', details: { count: 3 } },
     });
+  });
+
+  it('maps SERVICE_BUSY to 503 with a Retry-After header', async () => {
+    const t = await createTestApp();
+    close = t.close;
+    t.app.get('/test/busy', async () => {
+      throw new AppError('SERVICE_BUSY', 'Sign-in is busy right now. Please try again in a moment.');
+    });
+    const res = await t.app.inject({ method: 'GET', url: '/test/busy' });
+    expect(res.statusCode).toBe(503);
+    expect(res.headers['retry-after']).toBe('5');
+    expect(res.json().error).toMatchObject({ code: 'SERVICE_BUSY', message: 'Sign-in is busy right now. Please try again in a moment.' });
   });
 
   it('words an oversized JSON body neutrally', async () => {

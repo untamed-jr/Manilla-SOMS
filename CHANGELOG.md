@@ -14,7 +14,7 @@ Everything you asked for after trying the first version is built. Not yet instal
 - Manila never makes a vendor or a folder by itself. A misspelt vendor gets "Did you mean ...?". A missing folder gets "Create the folder", "Use an existing folder" or go back, and your hand-made folder with the vendor's name is offered first.
 - **Edit details** for every kind of document. Changing the vendor or the date can move a filed document to the right folder or year, asking first. A document in a bundle keeps its vendor until the bundle is unfiled.
 - **Receipts waiting to be attached** are listed at the top of Open Bills and counted on the Home screen.
-- A folder name is used once a year. An archived folder is brought back (after asking) when something is filed into it, restored from the Trash into it, or a new folder is given its name. Archiving a folder asks "Are you sure?" and works in a closed year.
+- A folder name is used once a year. An archived folder is brought back (after asking) when something is filed into it, restored from the Trash into it, or a new folder is given its name. Archiving a folder opens a box titled "Are you sure?" saying 'Archive the folder "X"? It will be hidden from the drawer. You can bring it back from Show archived folders.' with the buttons Archive and Cancel, and works in a closed year.
 - The Permanent tag can be changed at any time, even in a closed year. Taking it off asks twice.
 - Folders are listed in natural order ("Vendor 2" before "Vendor 10").
 - Filing away an invoice or credit memo that has a dollar amount asks "Are you sure?" and "Why?". The reason shows beside the No payment tag and in the audit trail.

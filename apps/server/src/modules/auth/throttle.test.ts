@@ -570,12 +570,25 @@ describe('the sign-in lock', () => {
     let finish!: () => void;
     const stuck = withSignInLock('10.9.9.9', 'stuck', () => new Promise<string>((resolve) => (finish = () => resolve('done'))), 50);
     const queued = withSignInLock('10.9.9.9', 'other', async () => 'never runs', 50);
-    await expect(queued).rejects.toMatchObject({ code: 'INTERNAL', message: expect.stringContaining('busy') });
+    await expect(queued).rejects.toMatchObject({ code: 'SERVICE_BUSY', message: 'Sign-in is busy right now. Please try again in a moment.' });
     // Tries for other addresses and usernames were never held up.
     await expect(withSignInLock('10.9.9.8', 'free', async () => 'ok', 50)).resolves.toBe('ok');
     finish();
     await expect(stuck).resolves.toBe('done');
     await expect(withSignInLock('10.9.9.9', 'other', async () => 'ok again', 50)).resolves.toBe('ok again');
+  });
+
+  it('keeps later tries waiting for a stuck try even after the queued try behind it has given up', async () => {
+    let finish!: () => void;
+    const stuck = withSignInLock('10.9.8.1', 'stuck', () => new Promise<string>((resolve) => (finish = () => resolve('done'))), 50);
+    await expect(withSignInLock('10.9.8.1', 'second', async () => 'never runs', 50)).rejects.toMatchObject({ code: 'SERVICE_BUSY' });
+    let ran = false;
+    // The queued try has left, but the stuck one is still running: a later try must not run alongside it.
+    await expect(withSignInLock('10.9.8.1', 'third', async () => { ran = true; }, 50)).rejects.toMatchObject({ code: 'SERVICE_BUSY' });
+    expect(ran).toBe(false);
+    finish();
+    await expect(stuck).resolves.toBe('done');
+    await expect(withSignInLock('10.9.8.1', 'fourth', async () => 'ok', 50)).resolves.toBe('ok');
   });
 
   it('does not give up on a try that is merely queued behind quick work', async () => {

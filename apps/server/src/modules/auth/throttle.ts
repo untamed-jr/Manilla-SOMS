@@ -157,9 +157,10 @@ async function acquire(key: string, maxWaitMs: number): Promise<() => void> {
   const timedOut = new Promise<'timeout'>((resolve) => (timer = setTimeout(() => resolve('timeout'), maxWaitMs)));
   try {
     if ((await Promise.race([previous.then(() => 'turn' as const), timedOut])) === 'timeout') {
-      // Leave the line without breaking it: those behind us still wait for the one ahead.
-      done();
-      throw new AppError('INTERNAL', 'Sign-in is busy right now. Please try again in a moment.');
+      // Give up our turn, but keep our place in the line until the try ahead of us has finished, so a later try still
+      // waits for that one instead of running alongside it. Our place is released the moment the one ahead is done.
+      void previous.then(done);
+      throw new AppError('SERVICE_BUSY', 'Sign-in is busy right now. Please try again in a moment.');
     }
   } finally {
     clearTimeout(timer);

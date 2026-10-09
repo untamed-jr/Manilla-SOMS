@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { and, eq, sql } from 'drizzle-orm';
 import { auditEntries, documents, folders, organizations, vendors, years } from '../../db/schema.ts';
 import { createTestApp, TEST_ORG_ID } from '../../test/helpers.ts';
@@ -12,17 +12,22 @@ let admin: Who;
 let filer: Who;
 let viewer: Who;
 
+// The year is read once and the date held still, so a run that crosses midnight on New Year's Eve cannot disagree with itself.
+const NOW = new Date();
 beforeEach(async () => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(NOW);
   t = await createTestApp();
   admin = await t.as('admin');
   filer = await t.as('filer');
   viewer = await t.as('viewer');
 });
 afterEach(async () => {
+  vi.useRealTimers();
   await t.close();
 });
 
-const THIS_YEAR = new Date().getFullYear();
+const THIS_YEAR = NOW.getFullYear();
 const REMOVE = { permanent: false, confirmRemovePermanent: true };
 
 async function makeFolder(year: number, status: 'open' | 'closed' = 'open', title = 'Contracts', orgId = TEST_ORG_ID) {

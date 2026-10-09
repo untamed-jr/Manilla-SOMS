@@ -4,6 +4,26 @@ What changed in each version, in plain English. Versions use x.y.z. Releases bef
 
 ## Unreleased
 
+## 0.2.0-beta
+
+Everything you asked for after trying the first version is built. Not yet installed on the office server.
+
+- One **Add document** button for invoices, receipts, credit memos and other documents. Other documents ask "What is it?" and are listed by that name.
+- Credit memos: type 500 or -500, and Manila keeps and shows -$500.00. They wait in Open Bills above their vendor's invoices, are ticked with them, and are filed in the bundle after the receipt and before the invoices (the combined PDF has its pages in that order).
+- Every invoice, credit memo and receipt now has a total. When the receipt does not equal the invoices minus the credits, Manila asks before attaching.
+- Manila never makes a vendor or a folder by itself. A misspelt vendor gets "Did you mean ...?". A missing folder gets "Create the folder", "Use an existing folder" or go back, and your hand-made folder with the vendor's name is offered first.
+- **Edit details** for every kind of document. Changing the vendor or the date can move a filed document to the right folder or year, asking first. A document in a bundle keeps its vendor until the bundle is unfiled.
+- **Receipts waiting to be attached** are listed at the top of Open Bills and counted on the Home screen.
+- A folder name is used once a year. An archived folder is brought back (after asking) when something is filed into it, restored from the Trash into it, or a new folder is given its name. Archiving a folder asks "Are you sure?" and works in a closed year.
+- The Permanent tag can be changed at any time, even in a closed year. Taking it off asks twice.
+- Folders are listed in natural order ("Vendor 2" before "Vendor 10").
+- Filing away an invoice or credit memo that has a dollar amount asks "Are you sure?" and "Why?". The reason shows beside the No payment tag and in the audit trail.
+- Repeated wrong passwords make sign-in wait (30 seconds after 5 for one username or 20 from one network address, doubling up to 15 minutes, never permanent). An Admin can reset one person, or everyone, from the Users screen, and the server has an emergency command.
+- Found and fixed while testing: a receipt saved but not attached now shows under Receipts waiting as soon as the window is closed; a folder made by hand with a vendor's spelling can no longer slip in beside the vendor's own folder made at the same moment; resetting every sign-in wait can no longer clash with someone typing a wrong password, and a stuck sign-in attempt can no longer block an address forever.
+- Checked by more than 1,000 automated tests and twelve end-to-end journeys in a real browser. The server checks were also run against PostgreSQL 16, the database the office server will use, including simultaneous requests, and with the clock set to the end of 2026 and the start of 2027 in several time zones.
+
+Still open for the owner: whether to keep the **Reset all sign-in waits** button, and whether Manila should remember a corrected vendor spelling.
+
 ## 0.1.0-beta
 
 The core cabinet works from end to end. Not yet installed on the office server.

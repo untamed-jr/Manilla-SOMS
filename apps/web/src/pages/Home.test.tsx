@@ -88,9 +88,9 @@ describe('Home page', () => {
   });
 
   it('shows the version in the footer', async () => {
-    useFakeApi({ user: makeUser('admin'), years: [], version: 'Beta 0.1.0' });
+    useFakeApi({ user: makeUser('admin'), years: [], version: 'Beta 0.2.0' });
     renderApp('/');
-    expect(await within(await screen.findByRole('contentinfo')).findByText('Beta 0.1.0')).toBeInTheDocument();
+    expect(await within(await screen.findByRole('contentinfo')).findByText('Beta 0.2.0')).toBeInTheDocument();
   });
 
   it('shows nothing in the footer, and does not crash, when the version check fails', async () => {

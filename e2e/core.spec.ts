@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { PDFDocument } from 'pdf-lib';
+import { fillBill, pdf, signIn } from './helpers.ts';
 
 /**
  * The five journeys, in order, against ONE server and ONE in-memory database that e2e/server.ts starts for the whole run.
@@ -9,35 +10,9 @@ import { PDFDocument } from 'pdf-lib';
  */
 test.describe.configure({ mode: 'serial' });
 
-const PASSWORD = 'e2e-test-password-1';
-
-async function signIn(page: Page, who: 'admin' | 'filer' | 'viewer') {
-  await page.goto('/login');
-  await page.getByLabel('Username').fill(`e2e-${who}`);
-  await page.getByLabel('Password').fill(PASSWORD);
-  await page.getByRole('button', { name: 'Sign in' }).click();
-  await expect(page.getByRole('heading', { name: 'Your filing cabinet' })).toBeVisible();
-}
-
-let copies = 0;
-/** A tiny real one-page PDF. Each is different, so each is its own stored file. */
-async function pdf(title: string) {
-  const doc = await PDFDocument.create();
-  doc.addPage([300, 200]).drawText(`${title} #${++copies}`, { x: 20, y: 100, size: 14 });
-  return { name: `${title.toLowerCase().replace(/\W+/g, '-')}.pdf`, mimeType: 'application/pdf', buffer: Buffer.from(await doc.save()) };
-}
-
 /** Opens Add document, chooses Invoice and fills in the details. Whatever the server asks after Save is left to the caller. */
-async function fillInvoice(page: Page, vendor: string, number: string, date: string, total = '100.00') {
-  await page.getByRole('button', { name: 'Add document' }).click();
-  const dialog = page.getByRole('dialog', { name: 'Add document' });
-  await dialog.getByLabel('Choose a file').setInputFiles(await pdf(`Invoice ${number}`));
-  await dialog.getByRole('radio', { name: 'Invoice' }).check();
-  await dialog.getByLabel('Vendor').fill(vendor);
-  await dialog.getByLabel('Invoice number').fill(number);
-  await dialog.getByLabel('Invoice date').fill(date);
-  await dialog.getByLabel('Total', { exact: true }).fill(total);
-  return dialog;
+function fillInvoice(page: Page, vendor: string, number: string, date: string, total = '100.00') {
+  return fillBill(page, 'invoice', { vendor, number, date, amount: total });
 }
 
 /** Adds an invoice to Open Bills. A vendor Manila does not know yet is created when the person says so. */

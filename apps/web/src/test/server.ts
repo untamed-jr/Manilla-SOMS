@@ -71,7 +71,7 @@ export function useFakeApi(opts: FakeOptions = {}) {
   const admin = adminHandlers(() => user, opts.admin ?? {});
   server.use(
     http.get('/api/health', () =>
-      opts.version === 'fail' ? new HttpResponse(null, { status: 500 }) : HttpResponse.json({ ok: true, version: opts.version ?? 'Beta 0.1.0' }),
+      opts.version === 'fail' ? new HttpResponse(null, { status: 500 }) : HttpResponse.json({ ok: true, version: opts.version ?? 'Beta 0.2.0' }),
     ),
     http.get('/api/auth/me', async () => {
       const asked = user;

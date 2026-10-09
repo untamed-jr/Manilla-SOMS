@@ -685,7 +685,7 @@ it('the command resets one username, or everything with --all', ...);
   5. **Archived folder:** move a filed document to the Trash, archive its folder (answer "Are you sure?"), then **Restore** the document from the Trash: "That folder is archived. Bring it back?"; **Bring it back**; the folder and the document are visible again.
   6. **Sign-in slowdown:** five wrong passwords for `e2e-filer` show the wait message; the Admin presses **Reset sign-in attempts** on the Users screen; the filer signs in. (Also covers the Users screen in the real browser, a Plan 1 carry-over.)
   7. **Filing away a dollar amount:** Add document: a credit memo typed as 75 for an existing vendor, choose File directly, Save: "Are you sure you want to file away a credit memo with a dollar amount?"; yes; "Why?": **A refund was issued to our credit card**; the folder shows "No payment: refunded to our credit card". Then, in Open Bills, **File directly** on an invoice with a total, choose **Other** and type a reason; the folder shows it.
-- **Real PostgreSQL pass** on PostgreSQL 16 (re-run on the Windows server in Plan 7): run the whole server suite once against it, and specifically the Plan 1 concurrency tests plus Review Focus 6, the simultaneous wrong-password count, a burst of 40 simultaneous sign-ins (at most 5 passwords checked per username, 20 per address) and the stale-row cleanup (`forgetStale`) running beside wrong-password transactions with no deadlock (40P01). Apply migrations 0006 and 0007 to a database that already holds Plan 1 data.
+- **Real PostgreSQL pass** on PostgreSQL 16 (re-run on the Windows server in Plan 7): run the whole server suite once against it, and specifically the Plan 1 concurrency tests plus Review Focus 6, the simultaneous wrong-password count, a burst of 40 simultaneous sign-ins (at most 5 passwords checked per username, 20 per address) and the stale-row cleanup (`forgetStale`) and the Admin **Reset all sign-in waits** (`resetEverything`, which locks usernames before addresses) each running beside wrong-password transactions with no deadlock (40P01). Apply migrations 0006 and 0007 to a database that already holds Plan 1 data.
   - Also race a hand-made folder named with a vendor's spelling (**+ New folder** "Medline, Inc.") against **Create the folder** for that vendor ("Medline"). The two titles differ, so the folder-name lock does not serialize them, and the "is this a vendor that already has a folder" check in `createFolder` (`vendorFolderFor` in `folders/service.ts`) runs without the vendor-folder lock; both may succeed. If it reproduces, fix it here (for example, `createFolder` takes the vendor-folder lock for the vendor its title spells, before the folder-name lock).
 - **Clock pass:** run the whole suite with the clock set into December 2026 and January 2027 under several time zones, as at the end of Plan 1.
 - **Owner checklist:** numbered plain-English steps mirroring the seven journeys, which ones only screen tests check, and the questions in "Still open for the owner" below.
@@ -737,9 +737,10 @@ Start only after the final whole-branch review has passed and the owner has seen
 
 ## Still open for the owner
 
-Only one question is left, and the plan builds its default.
+Two questions are left, and the plan builds the default for each.
 
-1. **Remembering a corrected vendor spelling.** When someone picks "Permobil" after typing "Permoibl", the typo is not remembered as a spelling of Permobil. Not built (the default); the owner can ask for it later.
+1. **The Admin button Reset all sign-in waits.** It goes a little beyond spec section 3 and the owner has not yet agreed to it. Default: keep it. (The server command `reset-sign-in --all` stays either way.)
+2. **Remembering a corrected vendor spelling.** When someone picks "Permobil" after typing "Permoibl", the typo is not remembered as a spelling of Permobil. Not built (the default); the owner can ask for it later.
 
 Decided on October 8, 2026 (built by this plan): invoice and credit memo totals are required ($0.00 allowed for invoices); credit memo numbers are required; filing directly a document with a dollar amount asks "Are you sure?" and "Why?", at Add document and with a one-click File directly in Open Bills.
 

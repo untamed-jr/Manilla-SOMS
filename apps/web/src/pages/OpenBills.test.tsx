@@ -553,6 +553,20 @@ describe('credit memos in Open Bills', () => {
     expect(sent.cabinet.uploads).toHaveLength(1);
   });
 
+  it('lists a receipt under Receipts waiting as soon as the window is closed after an amount question was answered with Go back', async () => {
+    const { user } = await openPage('filer', { openBills: withCredit() });
+    expect(screen.queryByRole('heading', { name: 'Receipts waiting to be attached' })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('checkbox', { name: 'Select credit memo CM-7 from Permobil' }));
+    await tick(user, 'INV-100', 'Permobil');
+    await user.click(screen.getByRole('button', { name: 'Attach receipt' }));
+    await fillReceipt(user, 'receipt.pdf', '2027-01-14', '4,210.00');
+    await user.click(dialog().getByRole('button', { name: 'Attach and file' }));
+    await screen.findByRole('heading', { name: 'Amounts do not match' });
+    await user.click(dialog().getByRole('button', { name: 'Go back' }));
+    await user.click(dialog().getByRole('button', { name: 'Cancel' }));
+    expect(await screen.findByRole('heading', { name: 'Receipts waiting to be attached' })).toBeInTheDocument();
+  });
+
   it('confirms exactly the bills the question was about, even if the list changes behind it', async () => {
     const { sent, user } = await openPage('filer', { openBills: withCredit() });
     await user.click(screen.getByRole('checkbox', { name: 'Select credit memo CM-7 from Permobil' }));

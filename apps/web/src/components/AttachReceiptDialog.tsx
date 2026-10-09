@@ -38,7 +38,12 @@ export function AttachReceiptDialog({ vendorName, invoiceIds, creditMemoIds, onC
   const uploads = useReceiptUploads(vendorName, true);
   const waitingHere = (useReceiptsWaiting(true).data?.receipts ?? []).filter((r) => r.vendorName === vendorName).length;
   const onClose = () => {
-    if (uploads.savedCount > 0) onLeftSaved?.();
+    if (uploads.savedCount > 0) {
+      // The saved receipts are waiting now: show them under Receipts waiting without a reload (a question answered with
+      // Go back refuses nothing, so nothing else has refreshed the lists since the receipts were saved).
+      void refresh().catch(() => undefined);
+      onLeftSaved?.();
+    }
     close();
   };
 

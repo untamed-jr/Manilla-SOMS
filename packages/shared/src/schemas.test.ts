@@ -214,6 +214,8 @@ describe('uploadMeta: scans, parts and upload keys', () => {
       expect(uploadMeta.safeParse({ ...k, source: 'email' }).success).toBe(false);
       expect(uploadMeta.safeParse({ ...k, source: 'fax' }).success).toBe(false);
       expect(uploadMeta.safeParse({ ...k, uploadKey: 'not-a-key' }).success).toBe(false);
+      // Capitals are the same key: it is lower-cased once, before anything else uses it.
+      expect(uploadMeta.parse({ ...k, uploadKey: KEY.toUpperCase() }).uploadKey).toBe(KEY);
     }
   });
 

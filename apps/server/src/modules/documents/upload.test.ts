@@ -480,6 +480,18 @@ describe('upload keys: a retry never files twice', () => {
     expect(await allDocs()).toHaveLength(1);
   });
 
+  it('treats an upload key in capitals as the same key', async () => {
+    const bytes = await scanPdf(1);
+    const first = await upload(rcpt({ uploadKey: KEY_A.toUpperCase() }), bytes);
+    expect(first.statusCode).toBe(200);
+    expect((await allDocs())[0]!.uploadKey).toBe(KEY_A);
+    expect((await upload(rcpt({ uploadKey: KEY_A }), bytes)).json()).toEqual({ document: first.json().document, alreadySaved: true });
+    const [a, b] = await Promise.all([upload(rcpt({ uploadKey: KEY_B.toUpperCase() }), bytes), upload(rcpt({ uploadKey: KEY_B }), bytes)]);
+    expect([a.statusCode, b.statusCode]).toEqual([200, 200]);
+    expect([a.json().alreadySaved, b.json().alreadySaved].filter(Boolean)).toHaveLength(1);
+    expect(await allDocs()).toHaveLength(2);
+  });
+
   it('takes the upload-key lock before the content lock, and none without a key', async () => {
     expect((await upload(rcpt({ uploadKey: KEY_A }), await scanPdf(1))).statusCode).toBe(200);
     expect((await upload(rcpt(), await scanPdf(1))).statusCode).toBe(200);

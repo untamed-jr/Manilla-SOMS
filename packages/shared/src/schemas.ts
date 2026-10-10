@@ -76,11 +76,15 @@ export type UploadSource = z.infer<typeof uploadSource>;
 
 /**
  * Sent with every upload from the screens: `uploadKey` is a random key made when the file was chosen, so a repeated
- * request returns the document already saved instead of filing it twice.
+ * request returns the document already saved instead of filing it twice. It is lower-cased here, once, so the same key
+ * in capitals is the same key everywhere (its lock, its lookup and the database's unique index).
  */
 const uploadOrigin = {
   source: uploadSource.optional(),
-  uploadKey: z.uuid().optional(),
+  uploadKey: z
+    .uuid()
+    .transform((k) => k.toLowerCase())
+    .optional(),
 };
 
 /** Which part of a long scan this is (only an Other document, only a scan). Part 1 of 2, Part 2 of 2. */

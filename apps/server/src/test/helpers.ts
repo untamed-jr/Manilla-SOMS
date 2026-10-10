@@ -14,14 +14,16 @@ import { SESSION_COOKIE } from '../modules/auth/routes.ts';
 import { hashPassword } from '../modules/auth/service.ts';
 import type { Db } from '../db/client.ts';
 import * as schema from '../db/schema.ts';
+import { adminUrl, closeRealDb, createRealDb } from './real-postgres.ts';
 
 export const TEST_ORG_ID = '00000000-0000-4000-8000-000000000001';
 
 const TEST_PASSWORD = 'test-password-123';
 const handles = new WeakMap<Db, PGlite>();
 
-/** Closes the in-memory database made by createTestDb. Safe to call twice. */
+/** Closes (and, on real PostgreSQL, drops) the database made by createTestDb. Safe to call twice. */
 export async function closeTestDb(db: Db): Promise<void> {
+  if (adminUrl) return closeRealDb(db);
   const pg = handles.get(db);
   handles.delete(db);
   if (pg && !pg.closed) await pg.close();
@@ -42,8 +44,16 @@ function buildSnapshot(): Promise<File | Blob> {
   })();
 }
 
-/** A fresh in-memory database with migrations applied and one organization seeded. */
+/**
+ * A fresh database with migrations applied and one organization seeded: in memory by default, or a throwaway database
+ * on a real PostgreSQL when MANILA_TEST_PG_URL is set (see real-postgres.ts).
+ */
 export async function createTestDb(): Promise<Db> {
+  if (adminUrl) {
+    return createRealDb(async (db) => {
+      await db.insert(schema.organizations).values({ id: TEST_ORG_ID, name: 'Test Organization' });
+    });
+  }
   snapshot ??= buildSnapshot();
   const pg = new PGlite({ loadDataDir: await snapshot });
   const db = drizzle(pg, { schema });

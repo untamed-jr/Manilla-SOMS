@@ -1,6 +1,7 @@
 import { useId } from 'react';
 import { naturalCompare, OTHER_DOCUMENT_SUGGESTIONS, type FolderListItem } from '@manila/shared';
 import { parseDollars } from '../format.ts';
+import { MoneyInput } from './MoneyInput.tsx';
 
 export type DocType = 'invoice' | 'receipt' | 'credit_memo' | 'misc';
 
@@ -143,7 +144,7 @@ export function DocumentFields({ type, value, onChange, vendors, fixedFolder, op
       )}
       <label className="field">
         <span>{names ? names.amount : 'Amount'}</span>
-        <input type="text" className="mono" inputMode={type === 'credit_memo' ? 'text' : 'decimal'} autoComplete="off" value={value.amount} disabled={disabled} onChange={(e) => onChange(withAmount(value, type, e.target.value))} />
+        <MoneyInput className="mono" creditMemo={type === 'credit_memo'} value={value.amount} disabled={disabled} onValueChange={(text) => onChange(withAmount(value, type, text))} />
       </label>
       {names && (
         <fieldset className="choice">

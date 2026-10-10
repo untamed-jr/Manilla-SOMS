@@ -378,3 +378,67 @@ describe('Add document: drag and drop', () => {
     expect(dialog().getByText('after.pdf')).toBeInTheDocument();
   });
 });
+
+describe('Add document: amounts tidy themselves when the person leaves the box', () => {
+  it('invoice total: 4210.5 shows as 4,210.50 after tabbing away, and 421050 cents is what is sent', async () => {
+    const { sent, user } = await openOpenBills();
+    await fillInvoice(user, { vendor: 'Permobil', number: 'INV-401', date: '2026-12-31', total: '' });
+    await user.type(dialog().getByLabelText('Total'), '4210.5');
+    expect(dialog().getByLabelText('Total')).toHaveValue('4210.5');
+    await user.tab();
+    expect(dialog().getByLabelText('Total')).toHaveValue('4,210.50');
+    await saveDocument(user);
+    await gone();
+    expect(meta(sent)).toMatchObject({ kind: 'invoice', totalCents: 421050 });
+  });
+
+  it('invoice total typed as 0 shows 0.00 and still pre-selects File directly', async () => {
+    const { user } = await openOpenBills();
+    await fillInvoice(user, { vendor: 'Permobil', number: 'INV-402', date: '2026-12-31', total: '0' });
+    await user.tab();
+    expect(dialog().getByLabelText('Total')).toHaveValue('0.00');
+    expect(dialog().getByRole('radio', { name: 'File directly' })).toBeChecked();
+  });
+
+  it('an invalid total is left exactly as typed and the usual message appears', async () => {
+    const { sent, user } = await openOpenBills();
+    await fillInvoice(user, { vendor: 'Permobil', number: 'INV-403', date: '2026-12-31', total: '1e3' });
+    await user.tab();
+    expect(dialog().getByLabelText('Total')).toHaveValue('1e3');
+    await saveDocument(user);
+    expect(await screen.findByText('Enter the amount in dollars, like 4,210.50.')).toBeInTheDocument();
+    expect(sent.cabinet.uploads).toHaveLength(0);
+  });
+
+  it('credit memo amount: 250 shows as -250.00 after tabbing away, and -25000 cents is what is sent', async () => {
+    const { sent, user } = await openOpenBills();
+    await fillCreditMemo(user, { vendor: 'Medline', number: 'CM-8', date: '2026-12-30', total: '250' });
+    expect(dialog().getByLabelText('Amount')).toHaveValue('250');
+    await user.tab();
+    expect(dialog().getByLabelText('Amount')).toHaveValue('-250.00');
+    await saveDocument(user);
+    await gone();
+    expect(meta(sent)).toMatchObject({ kind: 'credit_memo', totalCents: -25000 });
+  });
+
+  it('credit memo amount typed -250 stays -250.00', async () => {
+    const { user } = await openOpenBills();
+    await fillCreditMemo(user, { vendor: 'Medline', number: 'CM-7', date: '2026-12-30', total: '-250' });
+    await user.tab();
+    expect(dialog().getByLabelText('Amount')).toHaveValue('-250.00');
+  });
+
+  it('receipt amount: .5 shows as 0.50 after tabbing away, and 50 cents is what is sent', async () => {
+    const { sent, user } = await openOpenBills();
+    await user.upload(dialog().getByLabelText('Choose a file'), pdf('wire.pdf'));
+    await choose(user, 'Receipt');
+    await user.type(dialog().getByLabelText('Vendor'), 'Permobil');
+    fireEvent.change(dialog().getByLabelText('Payment date'), { target: { value: '2027-01-14' } });
+    await user.type(dialog().getByLabelText('Amount'), '.5');
+    await user.tab();
+    expect(dialog().getByLabelText('Amount')).toHaveValue('0.50');
+    await saveDocument(user);
+    await gone();
+    expect(meta(sent)).toMatchObject({ kind: 'receipt', totalCents: 50 });
+  });
+});

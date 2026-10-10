@@ -32,16 +32,29 @@ export function parseDollars(text: string): DollarsResult {
   const t = text.trim();
   if (t === '') return { ok: true, cents: null };
   if (/^(\$\s*)?-/.test(t)) return { ok: false, message: 'An amount cannot be below zero.' };
-  const m = /^\$?\s*(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d+))?$/.exec(t);
+  const m = /^\$?\s*(?:(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d+))?|\.(\d+))$/.exec(t);
   if (!m) return { ok: false, message: 'Enter the amount in dollars, like 4,210.50.' };
-  const fraction = m[2] ?? '';
+  const fraction = m[2] ?? m[3] ?? '';
   if (fraction.length > 2) return { ok: false, message: 'Use at most two digits after the point, like 4,210.50.' };
   // Leading zeros are not digits of the amount, so "00000000001" is one dollar.
-  const whole = m[1]!.replace(/,/g, '').replace(/^0+(?=\d)/, '');
+  const whole = (m[1] ?? '0').replace(/,/g, '').replace(/^0+(?=\d)/, '');
   const tooLarge = { ok: false, message: 'That amount is too large.' } as const;
   if (whole.length > 10) return tooLarge;
   const cents = Number(whole) * 100 + Number(fraction.padEnd(2, '0'));
   return cents > MAX_CENTS ? tooLarge : { ok: true, cents };
+}
+
+/**
+ * What a money box shows once the person leaves it: "11" becomes "11.00", ".5" becomes "0.50", "1,234.5" becomes
+ * "1,234.50". A credit memo amount always shows below zero ("250" becomes "-250.00"). An empty box, and anything the
+ * parsers refuse (letters, too many decimals, too large), is returned exactly as typed so the usual message appears.
+ * Whole cents only, so no floating-point money. Called when the person leaves the box, never while typing.
+ */
+export function formatMoneyText(text: string, creditMemo = false): string {
+  if (text.trim() === '') return text;
+  const parsed = creditMemo ? parseCreditMemoAmount(text) : parseDollars(text);
+  if (!parsed.ok || parsed.cents === null) return text;
+  return formatCents(parsed.cents).replace('$', '');
 }
 
 /**

@@ -3,6 +3,7 @@ import type { DocumentDto } from '@manila/shared';
 import { api, ApiError } from '../api.ts';
 import { PICKER_HINT } from '../fileTypes.ts';
 import { parseDollars } from '../format.ts';
+import { MoneyInput } from './MoneyInput.tsx';
 
 export type ReceiptEntry = {
   key: number;
@@ -141,14 +142,11 @@ export function ReceiptFiles({ uploads, busy }: Props) {
                   </label>
                   <label className="field">
                     <span>Amount paid<span className="sr-only"> for {e.file.name}</span></span>
-                    <input
-                      type="text"
-                      inputMode="decimal"
+                    <MoneyInput
                       required
-                      autoComplete="off"
                       value={e.amountText}
                       disabled={saved || busy}
-                      onChange={(ev) => uploads.update(e.key, { amountText: ev.target.value })}
+                      onValueChange={(text) => uploads.update(e.key, { amountText: text })}
                     />
                   </label>
                 </div>

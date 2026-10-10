@@ -6,6 +6,7 @@ import { useRefreshCabinet } from '../folders.ts';
 import { formatCents, parseCreditMemoAmount, parseDollars } from '../format.ts';
 import { useConfirmFlow, type ConfirmFlags } from './ConfirmFlow.tsx';
 import { Dialog } from './Dialog.tsx';
+import { MoneyInput } from './MoneyInput.tsx';
 
 type Props = {
   document: DocumentDto;
@@ -194,7 +195,7 @@ export function EditDetailsDialog({ document: d, onClose, onSaved }: Props) {
             )}
             <label className="field">
               <span>{names.amount}</span>
-              <input type="text" className="mono" autoComplete="off" value={fields.amount} disabled={save.busy} onChange={(e) => set({ amount: e.target.value })} />
+              <MoneyInput className="mono" creditMemo={d.type === 'credit_memo'} value={fields.amount} disabled={save.busy} onValueChange={(text) => set({ amount: text })} />
             </label>
             {hasReason(d) && (
               <fieldset className="choice">

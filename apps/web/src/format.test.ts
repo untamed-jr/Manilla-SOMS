@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatCents, formatCentsOrNote, formatDate, parseCreditMemoAmount, parseDollars } from './format.ts';
+import { formatCents, formatCentsOrNote, formatDate, formatMoneyText, parseCreditMemoAmount, parseDollars } from './format.ts';
 
 describe('formatCents', () => {
   it.each([
@@ -72,7 +72,6 @@ describe('parseDollars', () => {
     ['12a', /in dollars/],
     ['1.2.3', /in dollars/],
     ['4210.', /in dollars/],
-    ['.50', /in dollars/],
     ['1,23,456', /in dollars/],
     ['21,474,836.48', /too large/],
     ['99999999999999999999', /too large/],
@@ -112,5 +111,62 @@ describe('parseCreditMemoAmount', () => {
 
   it.each(['--250', '$-250', 'abc', '2.505', '99999999999999999999'])('refuses %s without a second sign or rounding', (text) => {
     expect(parseCreditMemoAmount(text).ok).toBe(false);
+  });
+});
+
+describe('parseDollars: a leading point', () => {
+  it('reads ".5" as fifty cents and still refuses a lone point', () => {
+    expect(parseDollars('.5')).toEqual({ ok: true, cents: 50 });
+    expect(parseDollars('$.05')).toEqual({ ok: true, cents: 5 });
+    expect(parseDollars('.').ok).toBe(false);
+  });
+});
+
+describe('formatMoneyText (what a money box shows after the person leaves it)', () => {
+  it.each([
+    ['11', '11.00'],
+    ['11.1', '11.10'],
+    ['11.21', '11.21'],
+    ['.5', '0.50'],
+    ['1,234.5', '1,234.50'],
+    ['1234.5', '1,234.50'],
+    ['$4210', '4,210.00'],
+    ['0', '0.00'],
+    ['  7 ', '7.00'],
+    ['00012', '12.00'],
+    ['21474836.47', '21,474,836.47'],
+  ])('turns %s into %s', (typed, shown) => {
+    expect(formatMoneyText(typed)).toBe(shown);
+  });
+
+  it('leaves an empty box empty', () => {
+    expect(formatMoneyText('')).toBe('');
+    expect(formatMoneyText('   ')).toBe('   ');
+  });
+
+  it.each(['abc', '1e3', '1.234', '12,34', '-5', '$-5', '99999999999', '21474836.48', '1.2.3', '4,210.505'])('leaves %s exactly as typed', (typed) => {
+    expect(formatMoneyText(typed)).toBe(typed);
+  });
+
+  it('never goes through floating point: amounts that floating point gets wrong keep every cent', () => {
+    expect(formatMoneyText('21474836.47')).toBe('21,474,836.47');
+    expect(formatMoneyText('0.07')).toBe('0.07');
+    expect(formatMoneyText('1.15')).toBe('1.15');
+    expect(formatMoneyText('4.35')).toBe('4.35');
+  });
+
+  it('shows a credit memo below zero whether or not the minus was typed', () => {
+    expect(formatMoneyText('250', true)).toBe('-250.00');
+    expect(formatMoneyText('-250', true)).toBe('-250.00');
+    expect(formatMoneyText('$250.5', true)).toBe('-250.50');
+    expect(formatMoneyText('-$1,234.5', true)).toBe('-1,234.50');
+    expect(formatMoneyText('', true)).toBe('');
+  });
+
+  it('leaves a bad or zero credit memo amount as typed so the message appears', () => {
+    expect(formatMoneyText('abc', true)).toBe('abc');
+    expect(formatMoneyText('0', true)).toBe('0');
+    expect(formatMoneyText('--5', true)).toBe('--5');
+    expect(formatMoneyText('1.234', true)).toBe('1.234');
   });
 });

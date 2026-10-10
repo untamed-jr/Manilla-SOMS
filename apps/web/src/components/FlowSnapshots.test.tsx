@@ -131,3 +131,52 @@ describe('Add another receipt', () => {
     expect(new Set(sent.bills.bundleRequests.map((r) => r.path))).toEqual(new Set([`/api/bundles/${BUNDLE_ID}/receipts`]));
   });
 });
+
+describe('Receipt amounts tidy themselves when the person leaves the box', () => {
+  it.each([
+    ['Attach receipt', 'Attach and file'],
+    ['Replace receipt', 'Replace it'],
+  ])('%s: 4210.5 shows 4,210.50 after tabbing away and 421050 cents is sent', async (which, button) => {
+    const folder = bundleFolder();
+    const sent = useFakeApi({
+      user: makeUser('filer'),
+      folders: which === 'Replace receipt' ? [folder] : [],
+      openBills: which === 'Replace receipt' ? 0 : [{ vendorName: 'Permobil', invoiceNumber: 'INV-1', docDate: '2026-12-01', totalCents: 421050 }],
+    });
+    const bundle = bundleOf(folder);
+    const ids = sent.model.openBills.map((d: DocumentDto) => d.id);
+    const user = userEvent.setup();
+    mount(() =>
+      which === 'Replace receipt' ? (
+        <ReplaceReceiptDialog bundle={bundle} receipt={bundle.receipts[0]!} onClose={() => undefined} />
+      ) : (
+        <AttachReceiptDialog vendorName="Permobil" invoiceIds={ids} creditMemoIds={[]} onClose={() => undefined} onFiled={() => undefined} />
+      ),
+    );
+    await user.upload(dialog().getByLabelText(/^Receipt file/), pdf('r.pdf'));
+    fireEvent.change(dialog().getByLabelText('Payment date for r.pdf'), { target: { value: '2026-12-30' } });
+    await user.type(dialog().getByLabelText('Amount paid for r.pdf'), '4210.5');
+    expect(dialog().getByLabelText('Amount paid for r.pdf')).toHaveValue('4210.5');
+    await user.tab();
+    expect(dialog().getByLabelText('Amount paid for r.pdf')).toHaveValue('4,210.50');
+    await user.click(dialog().getByRole('button', { name: button }));
+    await waitFor(() => expect(sent.cabinet.uploads).toHaveLength(1));
+    expect(sent.cabinet.uploads[0]!.meta).toMatchObject({ kind: 'receipt', totalCents: 421050 });
+  });
+
+  it('Add another receipt: .5 shows 0.50 after tabbing away and 50 cents is sent', async () => {
+    const folder = bundleFolder();
+    const sent = useFakeApi({ user: makeUser('filer'), folders: [folder], openBills: 0 });
+    const bundle = bundleOf(folder);
+    const user = userEvent.setup();
+    mount(() => <AddReceiptDialog bundle={bundle} onClose={() => undefined} />);
+    await user.upload(dialog().getByLabelText(/^Receipt file/), pdf('r.pdf'));
+    fireEvent.change(dialog().getByLabelText('Payment date for r.pdf'), { target: { value: '2026-12-30' } });
+    await user.type(dialog().getByLabelText('Amount paid for r.pdf'), '.5');
+    await user.tab();
+    expect(dialog().getByLabelText('Amount paid for r.pdf')).toHaveValue('0.50');
+    await user.click(dialog().getByRole('button', { name: 'Continue' }));
+    await waitFor(() => expect(sent.cabinet.uploads.length).toBeGreaterThan(0));
+    expect(sent.cabinet.uploads[0]!.meta).toMatchObject({ kind: 'receipt', totalCents: 50 });
+  });
+});

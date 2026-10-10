@@ -331,3 +331,54 @@ describe('the question is answered for the request it was about', () => {
     expect(sentPatches(sent)[1]!.body).toStrictEqual({ vendorName: 'Medline', confirmNewVendor: true });
   });
 });
+
+describe('Edit details: amounts tidy themselves when the person leaves the box', () => {
+  it('an invoice total typed as 4000.5 shows 4,000.50 after tabbing away, and 400050 cents is sent', async () => {
+    const { sent, user } = await openBills();
+    await user.click(editButton(bill('INV-100')));
+    await user.clear(dialog().getByLabelText('Total'));
+    await user.type(dialog().getByLabelText('Total'), '4000.5');
+    expect(dialog().getByLabelText('Total')).toHaveValue('4000.5');
+    await user.tab();
+    expect(dialog().getByLabelText('Total')).toHaveValue('4,000.50');
+    await user.click(dialog().getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(sentPatches(sent)).toHaveLength(1));
+    expect(sentPatches(sent)[0]!.body).toStrictEqual({ totalCents: 400050 });
+  });
+
+  it('a credit memo amount typed as 250 shows -250.00 and sends -25000 cents', async () => {
+    const { sent, user } = await openBills();
+    await user.click(editButton(bill('Credit memo')));
+    await user.clear(dialog().getByLabelText('Amount'));
+    await user.type(dialog().getByLabelText('Amount'), '250');
+    await user.tab();
+    expect(dialog().getByLabelText('Amount')).toHaveValue('-250.00');
+    await user.click(dialog().getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(sentPatches(sent)).toHaveLength(1));
+    expect(sentPatches(sent)[0]!.body).toStrictEqual({ totalCents: -25000 });
+  });
+
+  it('a bad amount is left as typed and the usual message shows', async () => {
+    const { sent, user } = await openBills();
+    await user.click(editButton(bill('INV-100')));
+    await user.clear(dialog().getByLabelText('Total'));
+    await user.type(dialog().getByLabelText('Total'), '12.345');
+    await user.tab();
+    expect(dialog().getByLabelText('Total')).toHaveValue('12.345');
+    await user.click(dialog().getByRole('button', { name: 'Save' }));
+    expect(await dialog().findByText('Use at most two digits after the point, like 4,210.50.')).toBeInTheDocument();
+    expect(sentPatches(sent)).toHaveLength(0);
+  });
+
+  it('a waiting receipt amount typed as 99 shows 99.00 and sends 9900 cents', async () => {
+    const { sent, user } = await openBills();
+    await user.click(editButton(within(await screen.findByRole('region', { name: 'Receipts waiting to be attached' }))));
+    await user.clear(dialog().getByLabelText('Amount'));
+    await user.type(dialog().getByLabelText('Amount'), '99');
+    await user.tab();
+    expect(dialog().getByLabelText('Amount')).toHaveValue('99.00');
+    await user.click(dialog().getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(sentPatches(sent)).toHaveLength(1));
+    expect(sentPatches(sent)[0]!.body).toStrictEqual({ totalCents: 9900 });
+  });
+});

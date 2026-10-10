@@ -8,8 +8,16 @@ import {
   multipleReceiptsMessage,
   noTotalMessage,
   plural,
+  SCAN_NOT_PDF_MESSAGE,
+  SCAN_PART_LABEL_TOO_LONG_MESSAGE,
+  SCAN_PART_NOT_SCAN_MESSAGE,
+  SCAN_PARTS_OTHER_ONLY_MESSAGE,
+  SCAN_TOO_MANY_PAGES_MESSAGE,
+  SCAN_UNREADABLE_MESSAGE,
+  UPLOAD_KEY_REUSED_MESSAGE,
   vendorNotFoundMessage,
 } from './messages.ts';
+import { MAX_PART_LABEL_LENGTH } from './scan-parts.ts';
 
 describe('amountMismatchMessage', () => {
   const sums = { receiptCents: 421050, invoicesCents: 450050, creditsCents: 50000 };
@@ -107,5 +115,29 @@ describe('the ask-first questions', () => {
   it('asks before filing away an invoice or a credit memo with a dollar amount', () => {
     expect(fileWithAmountMessage('invoice')).toBe('Are you sure you want to file away an invoice with a dollar amount?');
     expect(fileWithAmountMessage('credit_memo')).toBe('Are you sure you want to file away a credit memo with a dollar amount?');
+  });
+});
+
+describe('scan and upload sentences', () => {
+  it('says what is wrong with a scan, a part or an upload key in plain words', () => {
+    const m = {
+      SCAN_TOO_MANY_PAGES_MESSAGE,
+      SCAN_UNREADABLE_MESSAGE,
+      SCAN_NOT_PDF_MESSAGE,
+      SCAN_PART_NOT_SCAN_MESSAGE,
+      SCAN_PART_LABEL_TOO_LONG_MESSAGE,
+      SCAN_PARTS_OTHER_ONLY_MESSAGE,
+      UPLOAD_KEY_REUSED_MESSAGE,
+    };
+    expect(m.SCAN_TOO_MANY_PAGES_MESSAGE).toBe('A scan can have at most 50 pages.');
+    expect(m.SCAN_UNREADABLE_MESSAGE).toBe('This scan could not be read. Please scan the pages again.');
+    expect(m.SCAN_NOT_PDF_MESSAGE).toBe('A scan must be sent as a PDF.');
+    expect(m.SCAN_PART_NOT_SCAN_MESSAGE).toBe('Only a scan can be saved in parts.');
+    expect(m.SCAN_PART_LABEL_TOO_LONG_MESSAGE).toBe('Keep it to 67 characters or fewer, so the part number fits.');
+    expect(m.SCAN_PART_LABEL_TOO_LONG_MESSAGE).toContain(String(MAX_PART_LABEL_LENGTH));
+    expect(m.SCAN_PARTS_OTHER_ONLY_MESSAGE).toBe(
+      'An invoice, credit memo or receipt can have at most 50 pages. Remove pages with Change pages, or choose Other document to save this scan as Part 1 and Part 2.',
+    );
+    expect(m.UPLOAD_KEY_REUSED_MESSAGE).toBe('This upload was already used for a different file. Close the window and add the document again.');
   });
 });

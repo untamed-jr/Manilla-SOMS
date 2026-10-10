@@ -3,9 +3,9 @@ import { readdir, readFile, rm, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { decodePDFRawStream, PDFDocument, PDFName, PDFRawStream } from 'pdf-lib';
+import { decodePDFRawStream, degrees, PDFDocument, PDFName, PDFRawStream } from 'pdf-lib';
 import sharp from 'sharp';
-import { normalizeVendorName } from '@manila/shared';
+import { MAX_PHOTO_PIXELS, MAX_SCAN_PAGES, normalizeVendorName } from '@manila/shared';
 import { auditEntries, documents, organizations, users, vendors } from '../../db/schema.ts';
 import { createTestApp, TEST_ORG_ID } from '../../test/helpers.ts';
 import { SESSION_COOKIE } from '../auth/routes.ts';
@@ -219,6 +219,44 @@ describe('buildBundlePdf', () => {
   it('wraps a very long file name instead of running off the page', async () => {
     const bad = await store(BROKEN_PDF, `${'long'.repeat(100)}.pdf`);
     expect(await pagesOf(await buildBundlePdf(t.dataDir, [bad]))).toEqual([LETTER]);
+  });
+
+  it('puts a scan\'s pages into the combined PDF in order, keeping a turned page turned', async () => {
+    // A scan as the phone makes it: one JPEG per page, the second page turned with Turn (its /Rotate, not redrawn).
+    const scan = await PDFDocument.create();
+    const photo = await scan.embedJpg(await fixture('photo.jpg'));
+    for (const [i, size] of ([[400, 500], [410, 510], [420, 520]] as const).entries()) {
+      const page = scan.addPage([...size]);
+      page.drawImage(photo, { x: 0, y: 0, width: size[0], height: size[1] });
+      if (i === 1) page.setRotation(degrees(90));
+    }
+    const scanBytes = Buffer.from(await scan.save());
+    const receipt = await store(scanBytes, 'Scan 2027-01-14 10.32.pdf');
+    const invoice = await store(await makePdf([[700, 800]]));
+    const before = await snapshot(join(t.dataDir, 'files'));
+    const out = await PDFDocument.load(await buildBundlePdf(t.dataDir, [receipt, invoice]));
+    expect(out.getPages().map((p) => p.getSize())).toEqual([
+      { width: 400, height: 500 },
+      { width: 410, height: 510 },
+      { width: 420, height: 520 },
+      { width: 700, height: 800 },
+    ]);
+    expect(out.getPages().map((p) => p.getRotation().angle)).toEqual([0, 90, 0, 0]);
+    // The stored scan is only read.
+    expect(await snapshot(join(t.dataDir, 'files'))).toEqual(before);
+  });
+
+  it('counts every scan page toward the 500-page limit', async () => {
+    const full = () => makePdf(Array.from({ length: MAX_SCAN_PAGES }, () => [100, 100] as [number, number]));
+    const scans = [];
+    for (let i = 0; i < 10; i++) scans.push(await store(Buffer.concat([await full(), Buffer.from(`\n% scan ${i}`)])));
+    expect(await pagesOf(await buildBundlePdf(t.dataDir, scans))).toHaveLength(500);
+    const onePage = await store(await makePdf([[100, 100]]));
+    await expect(buildBundlePdf(t.dataDir, [...scans, onePage])).rejects.toMatchObject({ code: 'VALIDATION' });
+  });
+
+  it('uses the same picture limit as the phone', () => {
+    expect(MAX_IMAGE_PIXELS).toBe(MAX_PHOTO_PIXELS);
   });
 
   it('refuses a bundle with too many pages', async () => {

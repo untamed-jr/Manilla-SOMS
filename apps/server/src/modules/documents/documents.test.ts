@@ -6,7 +6,7 @@ import { and, eq } from 'drizzle-orm';
 import { auditEntries, documents, folders, organizations, sessions, users, vendors, years } from '../../db/schema.ts';
 import { createTestApp, TEST_ORG_ID } from '../../test/helpers.ts';
 import type { UploadMeta } from '@manila/shared';
-import { putFile } from '../files/store.ts';
+import { storeOriginal } from '../files/store-original.ts';
 import { createDocument } from './service.ts';
 import { SESSION_COOKIE } from '../auth/routes.ts';
 import { hashPassword, hashToken } from '../auth/service.ts';
@@ -547,8 +547,7 @@ describe('asking before a vendor or folder is made, when a document is added', (
 describe('the service checks the rules itself, whatever calls it', () => {
   /** Calls createDocument directly with a shape Zod would have refused, as later code (the Inbox tray) might. */
   async function direct(meta: unknown) {
-    const stored = await putFile(t.dataDir, PDF);
-    return t.db.transaction((tx) => createDocument(tx, filer.ctx, stored, 'a.pdf', meta as UploadMeta));
+    return t.db.transaction(async (tx) => createDocument(tx, filer.ctx, await storeOriginal(tx, t.dataDir, PDF), 'a.pdf', meta as UploadMeta));
   }
   const refused = async (meta: unknown) => {
     await expect(direct(meta)).rejects.toMatchObject({ code: 'VALIDATION' });

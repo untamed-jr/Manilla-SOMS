@@ -1,0 +1,2 @@
+ALTER TABLE "documents" ADD COLUMN "upload_key" uuid;--> statement-breakpoint
+CREATE UNIQUE INDEX "documents_org_upload_key_idx" ON "documents" USING btree ("organization_id","upload_key") WHERE "documents"."upload_key" is not null;

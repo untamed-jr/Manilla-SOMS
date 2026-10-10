@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type { DocumentType } from './document-types.ts';
+import { MAX_SCAN_PARTS } from './limits.ts';
 import { MAX_CENTS, MIN_CENTS } from './money.ts';
 
 /** True only for a real calendar day written exactly as YYYY-MM-DD. Pure arithmetic: no Date is built. */
@@ -69,6 +70,25 @@ const fileWithAmountAnswers = {
   noPaymentReason: noPaymentReason.optional(),
 };
 
+/** Where a file came from, as a screen may say it. `email` is not here: only the server records it (Plan 4). Missing means `upload`. */
+export const uploadSource = z.enum(['upload', 'scan']);
+export type UploadSource = z.infer<typeof uploadSource>;
+
+/**
+ * Sent with every upload from the screens: `uploadKey` is a random key made when the file was chosen, so a repeated
+ * request returns the document already saved instead of filing it twice.
+ */
+const uploadOrigin = {
+  source: uploadSource.optional(),
+  uploadKey: z.uuid().optional(),
+};
+
+/** Which part of a long scan this is (only an Other document, only a scan). Part 1 of 2, Part 2 of 2. */
+export const scanPart = z
+  .strictObject({ index: z.int().min(1).max(MAX_SCAN_PARTS), of: z.int().min(2).max(MAX_SCAN_PARTS) })
+  .refine((p) => p.index <= p.of, 'A part number cannot be more than the number of parts.');
+export type ScanPart = z.infer<typeof scanPart>;
+
 export const uploadMeta = z.discriminatedUnion('kind', [
   z.strictObject({
     kind: z.literal('invoice'),
@@ -83,6 +103,7 @@ export const uploadMeta = z.discriminatedUnion('kind', [
     // Only used when filing directly.
     ...fileWithAmountAnswers,
     ...folderChoice.shape,
+    ...uploadOrigin,
   }),
   z.strictObject({
     kind: z.literal('credit_memo'),
@@ -97,6 +118,7 @@ export const uploadMeta = z.discriminatedUnion('kind', [
     // Only used when filing directly.
     ...fileWithAmountAnswers,
     ...folderChoice.shape,
+    ...uploadOrigin,
   }),
   z.strictObject({
     kind: z.literal('receipt'),
@@ -104,12 +126,15 @@ export const uploadMeta = z.discriminatedUnion('kind', [
     paymentDate: calendarDate,
     totalCents: receiptAmount,
     confirmNewVendor: z.boolean().optional(),
+    ...uploadOrigin,
   }),
   z.strictObject({
     kind: z.literal('misc'),
     folderId: z.uuid(),
     label: documentLabel,
     confirmUnarchive: z.boolean().optional(),
+    ...uploadOrigin,
+    scanPart: scanPart.optional(),
   }),
 ]);
 export type UploadMeta = z.infer<typeof uploadMeta>;

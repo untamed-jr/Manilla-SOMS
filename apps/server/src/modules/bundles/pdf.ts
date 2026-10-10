@@ -2,6 +2,7 @@ import { and, eq, inArray } from 'drizzle-orm';
 import convertHeic from 'heic-convert';
 import { PDFDocument, StandardFonts, rgb, type PDFFont } from 'pdf-lib';
 import sharp from 'sharp';
+import { MAX_PHOTO_PIXELS } from '@manila/shared';
 import type { Db } from '../../db/client.ts';
 import { documents } from '../../db/schema.ts';
 import type { Ctx } from '../../lib/context.ts';
@@ -76,8 +77,11 @@ async function addPlaceholder(out: PDFDocument, font: PDFFont, doc: PdfSource): 
   );
 }
 
-/** A picture with more pixels than this is not decoded (a decoded picture takes 4 bytes a pixel); it gets a placeholder page. */
-export const MAX_IMAGE_PIXELS = 100_000_000;
+/**
+ * A picture with more pixels than this is not decoded (a decoded picture takes 4 bytes a pixel); it gets a placeholder page.
+ * The same number the phone's scanner uses (MAX_PHOTO_PIXELS in packages/shared).
+ */
+export const MAX_IMAGE_PIXELS = MAX_PHOTO_PIXELS;
 
 /** The phone-photo decoder holds the whole raw picture in memory, so it gets a lower limit (covers 12 and 48 megapixel photos). */
 export const MAX_HEIC_PIXELS = 50_000_000;

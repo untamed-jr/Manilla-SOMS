@@ -2,10 +2,12 @@ import { createHash, randomBytes } from 'node:crypto';
 import { createReadStream, existsSync, type ReadStream } from 'node:fs';
 import { chmod, link, mkdir, open, readFile, unlink } from 'node:fs/promises';
 import { join } from 'node:path';
+import { MAX_UPLOAD_BYTES } from '@manila/shared';
 import { AppError } from '../../lib/errors.ts';
 import { sniffMime, type StoredMime } from './sniff.ts';
 
-export const MAX_UPLOAD_BYTES = 50 * 1024 * 1024;
+// One number for the phone and the server (packages/shared/src/limits.ts).
+export { MAX_UPLOAD_BYTES };
 
 const SHA256 = /^[0-9a-f]{64}$/;
 

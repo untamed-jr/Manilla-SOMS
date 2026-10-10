@@ -382,3 +382,47 @@ describe('Edit details: amounts tidy themselves when the person leaves the box',
     expect(sentPatches(sent)[0]!.body).toStrictEqual({ totalCents: 9900 });
   });
 });
+
+describe('Edit details: a receipt date in a bundle', () => {
+  const bundleFolder = (): FakeFolder => ({
+    id: 'pm-2027',
+    year: 2027,
+    title: 'Permobil',
+    vendorId: 'v-pm',
+    items: [
+      bundleItem({
+        id: 'bundle-1', folderId: 'pm-2027', year: 2027, vendorId: 'v-pm', receiptDate: '2027-01-14',
+        receipts: [{ id: 'r1', originalName: 'wire.pdf', docDate: '2027-01-14', totalCents: 10000, vendorId: 'v-pm' }],
+        invoices: [{ id: 'i1', originalName: 'inv-1.pdf', invoiceNumber: 'INV-1', docDate: '2027-01-03', totalCents: 10000, vendorId: 'v-pm' }],
+      }),
+    ],
+  });
+  async function editReceiptDate(date: string) {
+    const folder = bundleFolder();
+    const years: TestYear[] = [{ year: 2027, status: 'open', folderCount: 1 }, { year: 2026, status: 'closed', folderCount: 0 }];
+    const sent = useFakeApi({ user: makeUser('filer'), folders: [folder], years, openBills: 0 });
+    const user = userEvent.setup();
+    renderApp('/folders/pm-2027');
+    await screen.findByRole('heading', { level: 1, name: 'Permobil' });
+    await user.click(await screen.findByRole('button', { name: /Permobil/, expanded: false }));
+    const row = within(screen.getAllByRole('listitem').find((li) => li.className.includes('doc') && li.textContent?.includes('wire.pdf'))!);
+    await user.click(editButton(row));
+    fireEvent.change(dialog().getByLabelText('Payment date'), { target: { value: date } });
+    await user.click(dialog().getByRole('button', { name: 'Save' }));
+    return { sent, folder, user };
+  }
+
+  it('shows the closed-year message and changes nothing when the date is in a closed year', async () => {
+    const { sent, folder } = await editReceiptDate('2026-12-30');
+    expect(await dialog().findByRole('alert')).toHaveTextContent('2026 is closed. An admin has to reopen it before it can be changed.');
+    expect(sentPatches(sent)).toHaveLength(1);
+    expect((folder.items![0] as { bundle: { year: number } }).bundle.year).toBe(2027);
+  });
+
+  it('asks the folder question when the date is in an open year with no folder for the vendor', async () => {
+    const { user } = await editReceiptDate('2025-12-30');
+    await screen.findByRole('heading', { name: 'No folder yet' });
+    await user.click(dialog().getByRole('button', { name: 'Create the folder' }));
+    expect(await screen.findByText('Saved. Moved to the Permobil folder for 2025.')).toBeInTheDocument();
+  });
+});

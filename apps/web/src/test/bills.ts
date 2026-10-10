@@ -507,14 +507,38 @@ export function billsModel(opts: BillsOptions) {
     return { document: bill, folder: { id: folder.id, title: folder.title, year: folder.year } };
   }
 
+  /** Each type has its own fields (spec 5.6); a field the type does not have is refused in plain words, as edit.ts does. */
+  function checkEditFields(d: DocumentDto, body: Record<string, unknown>): void {
+    const given = (...keys: string[]) => keys.some((k) => body[k] !== undefined);
+    if (d.type === 'misc') {
+      if (given('vendorName', 'invoiceNumber', 'docDate', 'poNumber', 'totalCents', 'noPaymentReason')) {
+        throw new Refusal('VALIDATION', 'An other document has only its "What is it?" label to change.', 400);
+      }
+    } else {
+      if (given('label')) throw new Refusal('VALIDATION', 'Only an other document has a "What is it?" label.', 400);
+      if (d.type === 'receipt' && given('invoiceNumber', 'poNumber')) {
+        throw new Refusal('VALIDATION', 'Only an invoice or a credit memo has a number or a PO number.', 400);
+      }
+    }
+    if (body.totalCents === null) throw new Refusal('VALIDATION', 'A total cannot be removed. Enter the right amount instead.', 400);
+    const total = typeof body.totalCents === 'number' ? body.totalCents : undefined;
+    if (total !== undefined && !totalSignAllowed(d.type, total)) {
+      throw new Refusal('VALIDATION', d.type === 'credit_memo' ? 'A credit memo total must be below zero.' : 'A total cannot be below zero.', 400);
+    }
+  }
+
   /**
-   * Edit details (spec 5.6), in the server's order: what no answer lifts (closed year, a bundle's one vendor, the sign of
-   * a total), then the vendor question, the dollar-amount question, the folder question. Nothing changes until all are answered.
+   * Edit details (spec 5.6), in the order of apps/server/src/modules/documents/edit.ts. First what no answer lifts: the
+   * fields, the year the document is filed in, a bundle's one vendor, and the year a directly filed document would move
+   * to (all must be open). Then the questions: vendor, duplicate number, filing away a dollar amount, folder. A receipt
+   * date moves its whole bundle to the year of its earliest receipt; an invoice or credit memo date never does.
+   * Nothing changes until every question is answered.
    */
   function edit(id: string, body: Record<string, unknown>): { document: DocumentDto; moved: { folderId: string; title: string; year: number } | null; bundleAmountsChanged: boolean } {
     requireFiler();
     const d = everyDocument().find((o) => o.id === id);
     if (!d) throw new Refusal('NOT_FOUND', 'That document could not be found.', 404);
+    checkEditFields(d, body);
     const home = opts.folders.find((f) => (f.items ?? []).some((i) => docsOf(i).includes(d)));
     if (home) requireYearOpen(home.year);
     const newVendorName = typeof body.vendorName === 'string' ? body.vendorName : undefined;
@@ -522,26 +546,46 @@ export function billsModel(opts: BillsOptions) {
       throw new Refusal('VALIDATION', 'This document is part of a bundle, and a bundle has one vendor. Unfile the bundle first, then change the vendor.', 400);
     }
     const total = typeof body.totalCents === 'number' ? body.totalCents : undefined;
-    if (total !== undefined && !totalSignAllowed(d.type, total)) {
-      throw new Refusal('VALIDATION', d.type === 'credit_memo' ? 'A credit memo total must be below zero.' : 'A total cannot be below zero.', 400);
-    }
-    const vendor = newVendorName !== undefined && d.bundleId === null ? resolveVendor(newVendorName, body.confirmNewVendor) : undefined;
-    let reason = typeof body.noPaymentReason === 'object' ? (body.noPaymentReason as DocumentDto['noPaymentReason']) : undefined;
+    const date = typeof body.docDate === 'string' ? body.docDate : undefined;
     const filedDirectly = d.location === 'folder' && d.type !== 'misc';
+    if (filedDirectly && date !== undefined && home && Number(date.slice(0, 4)) !== home.year) requireYearOpen(Number(date.slice(0, 4)));
+
+    // The questions, in the server's order: vendor, duplicate, filing away a dollar amount, folder.
+    const vendor = newVendorName !== undefined && d.bundleId === null ? resolveVendor(newVendorName, body.confirmNewVendor) : undefined;
+    const vendorChanged = vendor !== undefined && vendor.id !== d.vendorId;
+    const keyOf = (n: string | null) => normalizeInvoiceNumber(n ?? '');
+    const keyChanged = typeof body.invoiceNumber === 'string' && keyOf(body.invoiceNumber) !== keyOf(d.invoiceNumber);
+    const ownerId = vendor?.id ?? d.vendorId;
+    if ((d.type === 'invoice' || d.type === 'credit_memo') && ownerId && (vendorChanged || keyChanged) && !body.confirmDuplicate) {
+      const key = typeof body.invoiceNumber === 'string' ? keyOf(body.invoiceNumber) : keyOf(d.invoiceNumber);
+      const dup = everyDocument().find((o) => o !== d && o.type === d.type && o.vendorId === ownerId && keyOf(o.invoiceNumber) === key);
+      if (dup) throw new Refusal('DUPLICATE_INVOICE', duplicateMessage(d.type), 409, { existingId: dup.id });
+    }
+    let reason = typeof body.noPaymentReason === 'object' ? (body.noPaymentReason as DocumentDto['noPaymentReason']) : undefined;
     if (filedDirectly && d.noPayment && (d.type === 'invoice' || d.type === 'credit_memo') && (d.totalCents ?? 0) === 0 && total !== undefined && total !== 0) {
       reason = askFileWithAmount(d.type, total, body);
     }
-    const date = typeof body.docDate === 'string' ? body.docDate : undefined;
+
     let target: FakeFolder | undefined;
     if (filedDirectly && home) {
       const year = date !== undefined ? Number(date.slice(0, 4)) : home.year;
       const owner = vendor ?? vendorById(d.vendorId!);
-      const vendorChanged = vendor !== undefined && vendor.id !== d.vendorId;
       if (vendorChanged || year !== home.year) {
         target = resolveFolder(owner, year, body as FolderChoice);
         if (target === home) target = undefined;
       }
     }
+    // A receipt in a bundle: the bundle follows its earliest receipt date.
+    const bundleItem = home && d.bundleId !== null && d.type === 'receipt' && date !== undefined && date !== d.docDate
+      ? (home.items ?? []).find((i): i is Extract<FolderItem, { kind: 'bundle' }> => i.kind === 'bundle' && i.bundle.id === d.bundleId)
+      : undefined;
+    let bundleTarget: FakeFolder | undefined;
+    if (home && bundleItem && date !== undefined) {
+      const old = bundleItem.bundle;
+      const toYear = Number(earliestDate(old.receipts.map((r) => (r === d ? { ...r, docDate: date } : r))).slice(0, 4));
+      if (toYear !== old.year) bundleTarget = resolveFolder(vendorById(old.vendorId), toYear, body as FolderChoice);
+    }
+
     if (vendor) Object.assign(d, { vendorId: vendor.id, vendorName: vendor.name });
     if (typeof body.invoiceNumber === 'string') d.invoiceNumber = body.invoiceNumber;
     if (date !== undefined) d.docDate = date;
@@ -555,6 +599,11 @@ export function billsModel(opts: BillsOptions) {
       d.folderId = target.id;
       target.items!.unshift({ kind: 'document', sortDate: d.docDate ?? '2026-01-01', document: d });
       moved = { folderId: target.id, title: target.title, year: target.year };
+    }
+    if (home && bundleItem) {
+      const old = bundleItem.bundle;
+      rebuild(home, bundleTarget ?? home, bundleItem, { receipts: old.receipts, credits: old.creditMemos, invoices: old.invoices });
+      if (bundleTarget) moved = { folderId: bundleTarget.id, title: bundleTarget.title, year: bundleTarget.year };
     }
     return { document: d, moved, bundleAmountsChanged: d.bundleId !== null && total !== undefined };
   }

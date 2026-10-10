@@ -4,6 +4,10 @@ What changed in each version, in plain English. Versions use x.y.z. Releases bef
 
 ## Unreleased
 
+- **Home screen:** the Open Bills folder now sits on the left of the filing cabinet. On a phone it sits above the drawers.
+- **Dollar boxes tidy themselves when you leave them**, never while you type: 11 becomes 11.00, 11.1 becomes 11.10, .5 becomes 0.50, 1,234.5 becomes 1,234.50. A credit memo amount typed as 250 becomes -250.00. Anything that is not an amount is left as typed so the usual message appears. This applies to every amount box (Add document, Edit details, and the receipt windows).
+- **Demo only:** editing a filed receipt's date now behaves like the real thing: a date in a closed year is refused with the plain message, and a date in an open year moves the whole bundle to that year (asking about the folder first when the vendor has none). The demo also asks about duplicate invoice numbers when you edit.
+
 ## 0.2.0-beta
 
 Everything you asked for after trying the first version is built. Not yet installed on the office server.

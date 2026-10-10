@@ -31,7 +31,7 @@ Two documents are written later, with the plan that builds what they describe: t
 
 ## Running it
 
-Needs Node.js 22 and pnpm 10. Install once with `pnpm install`.
+Needs Node.js 22.18 or later and pnpm 10. (Manila checks PDFs in separate worker threads, which Node.js runs directly from TypeScript only from 22.18 on.) Install once with `pnpm install`.
 
 - Run all tests: `pnpm -r test`
 - Check the code for type errors: `pnpm typecheck`

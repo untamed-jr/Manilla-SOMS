@@ -7,7 +7,7 @@ Derived from the spec (sections 10, 11, 14) and Plan 1. The spec wins if they di
 | Layer | Choice |
 |---|---|
 | Language | TypeScript 5, strict mode, everywhere |
-| Runtime | Node.js 22 LTS, pnpm workspaces |
+| Runtime | Node.js 22 LTS, 22.18 or later (the PDF worker threads run TypeScript directly), pnpm workspaces |
 | Server | Fastify 5, running as a Windows service |
 | Database | PostgreSQL 16 through Drizzle ORM; PGlite for tests |
 | Validation | Zod on every request |

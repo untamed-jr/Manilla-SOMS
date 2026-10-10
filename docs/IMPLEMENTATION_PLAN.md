@@ -104,6 +104,17 @@ The rule of thumb: bundle-rule changes get an Opus implementer; work on bundles,
 
 Pass the model when spawning each subagent rather than changing the session's model. If a Sonnet implementer fails the same task twice, retry it once on Opus instead of looping. Do not use the highest effort setting or the Mythos-tier models; nothing in this project needs them. Start a fresh session for each plan so the context stays small.
 
+### Lighter review process (owner's decision, from Plan 2 onward)
+
+The owner asked to save usage after Plan 1 and Plan 1b, where most of it went on repeated checking. From Plan 2 on:
+
+- **Full process only for risky work:** anything touching money, sign-in, the file store and originals, bundles, the audit trail, or the closed-year rules gets an Opus implementer, two Opus reviewers (one for the plan and spec, one for bugs and risk), deliberate-break checks on its delicate rules, and a run on a real PostgreSQL for anything that locks or races.
+- **Screen-only tasks:** one Sonnet implementer and one Sonnet reviewer. Deliberate-break checks only on money, permission and locking rules.
+- **Coordinator checks:** run the full set (typecheck, all tests, build, end-to-end) once before each push. Do not re-run it after every builder when the builder's report is clean.
+- **Small fixes** from a review do not get a second review; the builder writes a failing test first and shows it passes.
+- **Merging:** the owner has asked for the branch to be merged into `main` through a pull request after every finished plan or milestone, with the owner told afterwards. After a merge, restart the branch from `main`.
+- **Always kept:** test first, one task per commit, the final whole-branch review at the end of each plan, and the plain-English report to the owner.
+
 ## Decisions that are easy to get wrong
 
 - Version 1.0.0 has the Simple view only. A 3D view was explored and deferred until after 1.0.0.

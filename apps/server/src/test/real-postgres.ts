@@ -7,7 +7,6 @@ import { fileURLToPath } from 'node:url';
 import { drizzle } from 'drizzle-orm/node-postgres';
 import { migrate } from 'drizzle-orm/node-postgres/migrator';
 import pg from 'pg';
-import { afterAll } from 'vitest';
 import type { Db } from '../db/client.ts';
 import * as schema from '../db/schema.ts';
 
@@ -91,4 +90,8 @@ export async function closeRealDb(db: Db): Promise<void> {
 }
 
 // A test that forgets to close its database still gets it dropped when its file finishes.
-if (adminUrl) afterAll(async () => void (await Promise.all([...open.keys()].map(closeRealDb))));
+// Loaded only in this mode, because the end-to-end server (e2e/server.ts) also imports the test helpers outside Vitest.
+if (adminUrl) {
+  const { afterAll } = await import('vitest');
+  afterAll(async () => void (await Promise.all([...open.keys()].map(closeRealDb))));
+}

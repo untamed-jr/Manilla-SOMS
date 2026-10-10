@@ -201,4 +201,28 @@ describe('Edit details fake: the other edit rules', () => {
     expect((await refused(patch('i1', { label: 'x' }))).message).toBe('Only an other document has a "What is it?" label.');
     expect((await refused(patch('r1', { invoiceNumber: 'x' }))).message).toBe('Only an invoice or a credit memo has a number or a PO number.');
   });
+
+  it('uses the server words for a total of the wrong sign', async () => {
+    const f27 = permobil(2027, 'pm-2027', [bundle27()]);
+    useFakeApi({ user: makeUser('filer'), folders: [f27], years: years(open(2027)), openBills: 0 });
+    expect((await refused(patch('c1', { totalCents: 500 }))).message).toBe('A credit memo is an amount below zero.');
+    expect((await refused(patch('i1', { totalCents: -500 }))).message).toBe('Only a credit memo can be below zero.');
+  });
+
+  it('refuses a No payment reason on a document that is not filed directly with no payment', async () => {
+    const f27 = permobil(2027, 'pm-2027', [bundle27(), direct27()]);
+    useFakeApi({ user: makeUser('filer'), folders: [f27], years: years(open(2027)), openBills: 0 });
+    const words = 'Only a document filed directly, with no payment, has a reason to change.';
+    expect((await refused(patch('i1', { noPaymentReason: { code: 'card_refund' } }))).message).toBe(words);
+    expect((await patch('d1', { noPaymentReason: { code: 'card_refund' } })).document).toBeTruthy();
+  });
+
+  it('trims the "What is it?" label and refuses an empty or too long one', async () => {
+    const f27 = permobil(2027, 'pm-2027', [documentItem({ id: 'note', label: 'Lease', folderId: 'pm-2027' }, '2027-01-05')]);
+    useFakeApi({ user: makeUser('filer'), folders: [f27], years: years(open(2027)), openBills: 0 });
+    expect((await refused(patch('note', { label: '   ' }))).message).toBe('Say what the document is, for example W-9.');
+    expect((await refused(patch('note', { label: 'x'.repeat(81) }))).message).toBe('Keep it to 80 characters or fewer.');
+    const done = await api.patch<{ document: { label: string } }>('/api/documents/note', { label: '  W-9  ' });
+    expect(done.document.label).toBe('W-9');
+  });
 });

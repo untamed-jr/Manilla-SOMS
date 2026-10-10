@@ -523,7 +523,15 @@ export function billsModel(opts: BillsOptions) {
     if (body.totalCents === null) throw new Refusal('VALIDATION', 'A total cannot be removed. Enter the right amount instead.', 400);
     const total = typeof body.totalCents === 'number' ? body.totalCents : undefined;
     if (total !== undefined && !totalSignAllowed(d.type, total)) {
-      throw new Refusal('VALIDATION', d.type === 'credit_memo' ? 'A credit memo total must be below zero.' : 'A total cannot be below zero.', 400);
+      throw new Refusal('VALIDATION', d.type === 'credit_memo' ? 'A credit memo is an amount below zero.' : 'Only a credit memo can be below zero.', 400);
+    }
+    if (typeof body.label === 'string') {
+      const label = body.label.trim();
+      if (label.length < 1) throw new Refusal('VALIDATION', 'Say what the document is, for example W-9.', 400);
+      if (label.length > 80) throw new Refusal('VALIDATION', 'Keep it to 80 characters or fewer.', 400);
+    }
+    if (body.noPaymentReason !== undefined && !(d.location === 'folder' && d.type !== 'misc' && d.noPayment)) {
+      throw new Refusal('VALIDATION', 'Only a document filed directly, with no payment, has a reason to change.', 400);
     }
   }
 
@@ -591,7 +599,7 @@ export function billsModel(opts: BillsOptions) {
     if (date !== undefined) d.docDate = date;
     if ('poNumber' in body) d.poNumber = (body.poNumber as string | null) ?? null;
     if (total !== undefined) d.totalCents = total;
-    if (typeof body.label === 'string') d.label = body.label;
+    if (typeof body.label === 'string') d.label = body.label.trim();
     if (reason !== undefined) d.noPaymentReason = reason;
     let moved: { folderId: string; title: string; year: number } | null = null;
     if (target && home) {

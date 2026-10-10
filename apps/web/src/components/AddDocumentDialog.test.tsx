@@ -442,3 +442,30 @@ describe('Add document: amounts tidy themselves when the person leaves the box',
     expect(meta(sent)).toMatchObject({ kind: 'receipt', totalCents: 50 });
   });
 });
+
+describe('Add document: switching the type keeps the amount sensible', () => {
+  it('credit memo 250 shown as -250.00, switched to Invoice, becomes 250.00 with no error; switching back leaves it alone', async () => {
+    const { user } = await openOpenBills();
+    await user.upload(dialog().getByLabelText('Choose a file'), pdf('x.pdf'));
+    await choose(user, 'Credit memo');
+    await user.type(dialog().getByLabelText('Amount'), '250');
+    await user.tab();
+    expect(dialog().getByLabelText('Amount')).toHaveValue('-250.00');
+    await choose(user, 'Invoice');
+    expect(dialog().getByLabelText('Total')).toHaveValue('250.00');
+    await choose(user, 'Credit memo');
+    expect(dialog().getByLabelText('Amount')).toHaveValue('250.00');
+    await user.tab();
+    await choose(user, 'Receipt');
+    expect(dialog().getByLabelText('Amount')).toHaveValue('250.00');
+  });
+
+  it('a minus on a receipt amount is dropped too when leaving Credit memo', async () => {
+    const { user } = await openOpenBills();
+    await user.upload(dialog().getByLabelText('Choose a file'), pdf('x.pdf'));
+    await choose(user, 'Credit memo');
+    await user.type(dialog().getByLabelText('Amount'), '-5');
+    await choose(user, 'Receipt');
+    expect(dialog().getByLabelText('Amount')).toHaveValue('5.00');
+  });
+});

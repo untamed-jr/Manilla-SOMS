@@ -105,7 +105,9 @@ export function AddDocumentDialog({ initial = {}, onClose, onAdded }: Props) {
   const choose = (next: DocType) => {
     setType(next);
     // The amount is read again for the new type, so File directly is pre-selected only for an invoice of 0.00.
-    setFields((now) => withAmount(now, next, now.amount));
+    // Leaving Credit memo drops the minus it showed; going to Credit memo leaves the text alone (it is tidied on leaving the box).
+    const leavingCredit = type === 'credit_memo' && next !== 'credit_memo';
+    setFields((now) => withAmount(now, next, leavingCredit ? now.amount.replace(/^\s*-\s*/, '') : now.amount));
   };
   const ready = file !== null && type !== null && !save.busy && (type !== 'misc' || (fields.label.trim() !== '' && (initial.folder !== undefined || fields.folder !== null)));
 

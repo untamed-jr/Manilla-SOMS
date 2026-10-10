@@ -72,20 +72,20 @@ The owner answered the questions in the first version of this plan. These are no
    - **Stage 2 (a later plan, after Plan 7):** a live camera view inside Manila that outlines the page as the person aims and takes the photo automatically when the page is steady. A live camera view only works on a secure (HTTPS) address, which Plan 7 provides through Tailscale.
    - The receipt windows (Attach receipt, Add another receipt, Replace receipt) still get **no** scan button: receipts are scanned with **Add document**, then attached from Receipts waiting.
 5. **Unsaved pages are not kept if the browser closes.** No image of an invoice stays on a phone that could be lost. On a phone that closes the browser while the camera is open, the pages taken so far must be taken again.
-6. **50 pages per scan is enough; longer scans are split.** If a person adds more than 50 pages, the screen saves the scan as **Part 1** and **Part 2**, separate documents of at most 50 pages each. How the parts are filed is the one question still open (below); the plan builds the recommended answer.
+6. **50 pages per scan is enough; longer scans are split.** If a person adds more than 50 pages, the screen saves the scan as **Part 1** and **Part 2**, separate documents of at most 50 pages each. How the parts are filed was decided by the owner on October 10 (option A, below): only an Other document can be saved in parts.
 
 ## Questions for the owner
 
-One question. The plan builds the recommended answer, so nothing waits on it; changing it later is a small follow-up.
+None open. The one question in this plan has been answered.
 
-1. **How should a scan longer than 50 pages be filed?** A total can only belong to one invoice, and an invoice number is checked for duplicates, so one invoice cannot simply be saved twice.
+1. **How should a scan longer than 50 pages be filed?** **Decided by the owner (October 10, 2026): option A.** A total can only belong to one invoice, and an invoice number is checked for duplicates, so one invoice cannot simply be saved twice.
    - *A. Long scans are saved as Other documents only (recommended).* One **Save** asks the usual questions once. Part 1 and Part 2 go into the same folder with the same "What is it?" label, followed by ", part 1 of 2" and ", part 2 of 2" (for example "Statement, part 1 of 2"). An invoice, credit memo or receipt stays at 50 pages at most, and the screen says so plainly. Long paper is almost always a statement or contract, which this covers. Nothing about totals, duplicates or bundles changes.
    - *B. The first part is the invoice, the rest are attachments.* Part 1 is saved as the invoice (or credit memo or receipt) with its number and total; Part 2 is saved as an Other document named "Invoice 100, part 2 of 2" in the vendor's folder for that year. Part 2 would not be in Open Bills or in the bundle's combined PDF. One more task.
    - *C. Each part is filed separately.* The person files Part 1, then Part 2, answering the questions for each. A second invoice with the same number triggers the duplicate question, and the total would be typed twice; easy to get wrong.
 
    A scan holds at most 100 pages (Part 1 and Part 2), because the phone keeps every page in its memory until **Save**; anything longer is scanned as a new document. This can be raised to three parts if the owner checklist shows phones cope.
 
-   Default: A.
+   **Decided: A.** Long scans are allowed only for an Other document, saved as Part 1 and Part 2 in one **Save**; an invoice, credit memo or receipt stays at 50 pages.
 
 ## Decisions made in this plan, and why
 
@@ -187,7 +187,7 @@ The finder (Task 7) works on the 640-pixel grey copy: blur, edge detection (Cann
 
 Pinch zoom is never switched off. **Scan with camera** is offered where touch is the main way of pointing (phones and tablets: `(pointer: coarse)`); computers keep **Choose a file** and drag and drop.
 
-**D15. Long scans in parts** (owner decision 6, question 1 default A).
+**D15. Long scans in parts** (owner decision 6; question 1 decided by the owner: option A).
 - Pages 1 to 50 are Part 1 and pages 51 to 100 are Part 2 (`MAX_SCAN_PAGES = 50`, `MAX_SCAN_PARTS = 2`). When page 51 is added, the screen says "This scan will be saved as Part 1 and Part 2. Only an Other document can be saved in parts." and the page list shows the headings **Part 1** and **Part 2**.
 - At 100 pages the add buttons give way to "A scan can have at most 100 pages, saved as Part 1 and Part 2. Use these pages, then scan the rest as a new document."
 - **Use these pages** builds one PDF per part, one after the other, each with its own upload key, and each checked against the 50 MB limit.

@@ -8,7 +8,7 @@ The build is seven plans, plus Plan 1b for the owner's changes after trying Plan
 |---|---|---|---|
 | 1. Core cabinet | 3, 4.1 to 4.4, 4.6, 5 (except reading), 9, 12 | 1, 2, 3 | Built, `0.1.0-beta` |
 | 1b. Owner changes | Spec amendments of October 8, 2026 (3, 4.1 to 4.3, 4.6, 5.1 to 5.7, 9, 11.4) | 1, 2, 3 | Built, `0.2.0-beta` (Task 13, the clickable demo, comes after the final review) |
-| 2. Phone layout, iPhone app and built-in scanner | 5.1 sources, 10 phones, 11.2 installable web app | 4 | Written, 11 tasks, amended with the owner's decisions of October 10 (`docs/superpowers/plans/2026-10-10-plan-2-phone-and-camera.md`) |
+| 2. Phone layout, iPhone app and built-in scanner | 5.1 sources, 10 phones, 11.2 installable web app | 4 | Written, 11 tasks, amended with the owner's decisions of October 10, including long scans (option A: over 50 pages only for an Other document, saved as Part 1 and Part 2 in one Save) (`docs/superpowers/plans/2026-10-10-plan-2-phone-and-camera.md`) |
 | 3. Reader | 7, 5.4 suggestions by amount and number | 5 | To write |
 | 4. Inbox tray | 6 | 6 | To write |
 | 5. Search, Close the year, archives, settings | 4.4 close, 4.5, 8 | 7 | To write |
@@ -128,7 +128,6 @@ The owner asked to save usage after Plan 1 and Plan 1b, where most of it went on
 
 ## Still open
 
-- **Owner question from Plan 2** (the plan builds the recommended answer): how a scan longer than 50 pages is filed (default: as an Other document in Part 1 and Part 2; invoices, credit memos and receipts stay at 50 pages). The owner has decided the rest: the iPhone Home Screen icon opens Manila full screen; no manual cropping, Manila finds, straightens and trims the page itself; colours kept as the paper is; Manila's own scanner, in two stages; no scan button in the receipt windows; nothing kept on the phone; 50 pages per document, longer scans split into parts.
 - **Handed to Plan 7 from Plan 2:** the live camera scanner (Stage 2: live page outline and automatic capture) and installing Manila as an app on a computer both need the secure (HTTPS) address; see Plan 2's "Notes for later plans".
 - **Owner questions from Plan 1b:** keep or remove the Admin button **Reset all sign-in waits** (kept, the default; it goes a little beyond spec section 3), and whether to remember a corrected vendor spelling (not built, the default).
 - **The product name.** "Manila" is a working name. The owner has rejected Manila, TabFile, FileDrawer, FolderClerk, Paid & Filed, eVendorFile, eBillFolder, eManilaFolder, Filed Away, Kraftfile and TopTab, and likes an "e-" prefix in principle. Names containing "cabinet" with an e- prefix are too close to the existing company eFileCabinet. Do not spend more time on this unless the owner raises it; the name is one setting.

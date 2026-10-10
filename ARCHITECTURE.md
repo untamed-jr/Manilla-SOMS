@@ -80,3 +80,4 @@ Files are validated and saved with `putFile` first, so a bad file is refused ear
 - Nothing is sent to an outside service: no invoice, receipt, card detail or AI call leaves the server.
 - The card wallet imports nothing from other modules except `audit`, `auth` and the database, and nothing imports the wallet, so it can be removed from a build.
 - Every table except `organizations` has `organization_id`, and every query filters by it.
+- A PDF someone uploaded is opened only inside a guarded worker thread (`modules/files/pdf-guard.ts`: a time limit, a memory limit, at most two at once), never on the server's main thread, so a hostile file cannot freeze the server. Scans, combined bundle PDFs and the reader (Plan 3) all go through it.

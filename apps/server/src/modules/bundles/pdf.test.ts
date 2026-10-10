@@ -12,6 +12,8 @@ import { SESSION_COOKIE } from '../auth/routes.ts';
 import { hashPassword } from '../auth/service.ts';
 import { putFile } from '../files/store.ts';
 import { buildBundlePdf, fitInsideMargins, MAX_BUNDLE_PAGES, MAX_IMAGE_PIXELS } from './pdf.ts';
+import { PDF_CHECK_TIMEOUT_MS } from '../files/pdf-guard.ts';
+import { manyTinyObjects, objectStreamBomb, pdfWithDeclaredCount, selfRepeatingPageTree } from '../../test/hostile-pdfs.ts';
 
 const fixture = (name: string) => readFile(fileURLToPath(new URL(`../../test/fixtures/${name}`, import.meta.url)));
 
@@ -257,6 +259,39 @@ describe('buildBundlePdf', () => {
 
   it('uses the same picture limit as the phone', () => {
     expect(MAX_IMAGE_PIXELS).toBe(MAX_PHOTO_PIXELS);
+  });
+
+  it('puts a placeholder page for a hostile PDF added with Choose a file, keeps the rest, and never freezes the server', { timeout: 60_000 }, async () => {
+    const receipt = await store(await makePdf([[300, 400]]));
+    const tree = await store(selfRepeatingPageTree(25), 'tree.pdf');
+    const bomb = await store(objectStreamBomb(60), 'bomb.pdf');
+    const objects = await store(manyTinyObjects(400_000), 'objects.pdf');
+    const invoice = await store(await makePdf([[700, 800]]));
+    let last = performance.now();
+    let longest = 0;
+    const timer = setInterval(() => {
+      const now = performance.now();
+      longest = Math.max(longest, now - last);
+      last = now;
+    }, 10);
+    const t0 = performance.now();
+    const out = await buildBundlePdf(t.dataDir, [receipt, tree, bomb, objects, invoice]).finally(() => clearInterval(timer));
+    const ms = performance.now() - t0;
+    expect(await pagesOf(out)).toEqual([{ width: 300, height: 400 }, LETTER, LETTER, LETTER, { width: 700, height: 800 }]);
+    const text = await textOf(out);
+    expect(text[1]).toContain('Could not include tree.pdf:');
+    expect(text[2]).toContain('Could not include bomb.pdf:');
+    expect(text[3]).toContain('Could not include objects.pdf:');
+    // Two of them are stopped by the time limit (or the memory limit), one at once.
+    expect(ms).toBeLessThan(2 * PDF_CHECK_TIMEOUT_MS + 4000);
+    expect(longest).toBeLessThan(250);
+  });
+
+  it('counts the pages really in a PDF toward the 500-page limit, not the number it declares', async () => {
+    const liar = await store(pdfWithDeclaredCount(501, 1));
+    await expect(buildBundlePdf(t.dataDir, [liar])).rejects.toMatchObject({ code: 'VALIDATION' });
+    const small = await store(pdfWithDeclaredCount(2, 999));
+    expect(await pagesOf(await buildBundlePdf(t.dataDir, [small]))).toHaveLength(2);
   });
 
   it('refuses a bundle with too many pages', async () => {

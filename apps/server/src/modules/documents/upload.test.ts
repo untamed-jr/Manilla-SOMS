@@ -19,6 +19,15 @@ import { SESSION_COOKIE } from '../auth/routes.ts';
 import { hashToken } from '../auth/service.ts';
 import { storeOriginal } from '../files/store-original.ts';
 import { createDocument, type DocumentOrigin } from './service.ts';
+import { MAX_SCAN_OBJECTS } from './scan.ts';
+import { PDF_CHECK_TIMEOUT_MS } from '../files/pdf-guard.ts';
+import {
+  hugePlainArray,
+  manyTinyObjects,
+  objectStreamBomb,
+  pdfWithDeclaredCount,
+  selfRepeatingPageTree,
+} from '../../test/hostile-pdfs.ts';
 import type { UploadMeta } from '@manila/shared';
 
 // Records how many advisory locks this transaction already holds when the content lock is taken, so the lock order
@@ -57,11 +66,12 @@ const PHOTO = readFileSync(fileURLToPath(new URL('../../test/fixtures/photo.jpg'
 
 let made = 0;
 /** A PDF with this many Letter pages, made the way the phone makes a scan. Each call gives different bytes. */
-async function scanPdf(pages: number): Promise<Buffer> {
+async function scanPdf(pages: number, opts: { objectStreams?: boolean } = {}): Promise<Buffer> {
   const pdf = await PDFDocument.create();
   pdf.setTitle(`scan ${++made}`);
   for (let i = 0; i < pages; i++) pdf.addPage([612, 792]);
-  return Buffer.from(await pdf.save());
+  // The phone saves scans without object streams (plan Task 6), as the server requires.
+  return Buffer.from(await pdf.save({ useObjectStreams: opts.objectStreams ?? false }));
 }
 
 const sha256 = (b: Buffer) => createHash('sha256').update(b).digest('hex');
@@ -266,6 +276,70 @@ describe('scans', () => {
     const docs = await allDocs();
     expect(docs).toHaveLength(2);
     expect(docs.find((d) => d.uploadKey === KEY_A)).toMatchObject({ source: 'scan', location: 'folder', noPayment: true });
+  });
+});
+
+describe('hostile or odd scans never freeze the server', () => {
+  const SLOW = { timeout: 30_000 };
+  const timed = async (p: Promise<Awaited<ReturnType<typeof upload>>>) => {
+    const t0 = performance.now();
+    const res = await p;
+    return { res, ms: performance.now() - t0 };
+  };
+
+  it('refuses at once a scan with object streams, though the same file chosen with Choose a file is stored', async () => {
+    const withStreams = await scanPdf(2, { objectStreams: true });
+    const { res, ms } = await timed(upload(rcpt({ source: 'scan' }), withStreams));
+    await expectRefused(res, 400, SCAN_UNREADABLE_MESSAGE);
+    expect(ms).toBeLessThan(300);
+    expect(storedFiles()).toEqual([]);
+    expect((await upload(rcpt(), withStreams, 'from-the-phone-app.pdf')).statusCode).toBe(200);
+  });
+
+  it('refuses at once a compressed bomb sent as a scan', async () => {
+    const { res, ms } = await timed(upload(rcpt({ source: 'scan' }), objectStreamBomb(60)));
+    await expectRefused(res, 400, SCAN_UNREADABLE_MESSAGE);
+    expect(ms).toBeLessThan(300);
+  });
+
+  it('refuses at once a scan with far more objects than its pages need', async () => {
+    expect(MAX_SCAN_OBJECTS).toBe(520);
+    const { res, ms } = await timed(upload(rcpt({ source: 'scan' }), manyTinyObjects(MAX_SCAN_OBJECTS)));
+    await expectRefused(res, 400, SCAN_UNREADABLE_MESSAGE);
+    expect(ms).toBeLessThan(300);
+    expect(await allDocs()).toHaveLength(0);
+  });
+
+  it('refuses a page tree that lists the same pages again and again', async () => {
+    await expectRefused(await upload(rcpt({ source: 'scan' }), selfRepeatingPageTree(25)), 400, SCAN_UNREADABLE_MESSAGE);
+  });
+
+  it('counts the pages really there: 60 pages declaring 1 are too many, 1 page declaring 999 is fine', async () => {
+    await expectRefused(await upload(rcpt({ source: 'scan' }), pdfWithDeclaredCount(60, 1)), 400, SCAN_TOO_MANY_PAGES_MESSAGE);
+    const ok = await upload(rcpt({ source: 'scan' }), pdfWithDeclaredCount(1, 999));
+    expect(ok.statusCode).toBe(200);
+    expect((await lastAudit())!.summary).toMatch(/\(scanned, 1 page\)$/);
+  });
+
+  it('stops a slow scan within the time limit, answering other requests meanwhile', SLOW, async () => {
+    const slow = timed(upload(rcpt({ source: 'scan' }), hugePlainArray(30)));
+    let answered = 0;
+    const t0 = performance.now();
+    let longest = 0;
+    for (let i = 0; i < 5; i++) {
+      const s = performance.now();
+      expect((await filer.inject({ method: 'GET', url: '/api/auth/me' })).statusCode).toBe(200);
+      longest = Math.max(longest, performance.now() - s);
+      answered++;
+    }
+    const otherDone = performance.now() - t0;
+    const { res, ms } = await slow;
+    await expectRefused(res, 400, SCAN_UNREADABLE_MESSAGE);
+    expect(answered).toBe(5);
+    expect(otherDone).toBeLessThan(ms);
+    expect(longest).toBeLessThan(250);
+    expect(ms).toBeLessThan(PDF_CHECK_TIMEOUT_MS + 1500);
+    expect(await allDocs()).toHaveLength(0);
   });
 });
 

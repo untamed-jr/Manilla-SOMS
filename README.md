@@ -65,6 +65,17 @@ Set in the server's environment, never in the repository.
 
 Sign-in slowdown (not a setting; fixed): 5 wrong passwords for one username, or 20 from one network address, make sign-in wait 30 seconds; each further wrong password doubles the wait, up to 15 minutes. There is never a permanent lock-out. Counts are forgotten after an hour without a wrong password. Manila counts by the network address it sees. Behind a proxy (Tailscale Serve and the like) the real client address must be passed through (Fastify's `trustProxy` set to match the proxy), or everyone shares one address count and 20 wrong passwords from anyone pause sign-in for the whole office. The Admin sees "Sign-ins from an address are paused" on the Users screen and can press **Reset all sign-in waits**. Manila must run as a single server process, because the check-then-count step is locked inside the process.
 
+## Automatic checks
+
+Every time work is saved to GitHub, GitHub checks it by itself, with no one running anything. A green tick next to a save means these all passed; a red cross means something broke, and the run page says which step.
+
+- **Everyday checks (CI).** Checks the types, runs every test, builds the screens and drives a real browser through the main journeys. A second run repeats the server tests on a real PostgreSQL 16 database, the same kind the server uses for real, which is where timing and locking problems would show.
+- **Deliberate-break testing (Mutation testing).** Once a week, and whenever someone presses the button, a tool makes small deliberate mistakes in the money, amount, upload and sign-in code and checks that a test notices each one. A mistake no test notices points at a missing test. This is slow, so it is not part of the everyday checks.
+- **Security scan (CodeQL).** Looks through the code for common security mistakes. On a private repository this only works with GitHub's paid Advanced Security; if it is not available the scan quietly does nothing and never turns the everyday checks red.
+- **Package updates (Dependabot).** Once a week it opens a few pull requests that update out-of-date packages, so security fixes do not pile up. Nothing changes until a pull request is merged.
+
+Results are in the repository on GitHub under the **Actions** tab (everyday checks, mutation testing, CodeQL) and under **Security** then **Code scanning** (CodeQL findings).
+
 ## Versions
 
 Versions use x.y.z: x for major changes, y for small features, z for fixes. Releases before go-live are `0.y.z-beta` and display as "Beta 0.y.z". Go-live is 1.0.0.

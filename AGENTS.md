@@ -60,6 +60,15 @@ At the end of a plan, one reviewer reads the whole branch against the spec and t
 
 Runs the loop, keeps the plan's checkboxes current, and is the only role that talks to the owner. Reports what now works, what was checked, and what is needed from them. Never asks the owner to read code, run a command or fix git without step-by-step instructions.
 
+## Automatic checks (GitHub)
+
+Run outside the Claude session; see "Lighter review process" in `docs/IMPLEMENTATION_PLAN.md` and the README section "Automatic checks".
+
+- **Coordinator:** after pushing, read the check results on the pushed commit instead of re-running the whole suite locally. When `CI` is green (all of its jobs, including `server-tests-postgres`), the run counts as the full typecheck, test, build and end-to-end run. If anything is red, open the failed step, fix it, and push again. A green `CI` run on the final commit is required before a milestone merge into `main`.
+- **Race and lock behaviour** is proven by the `server-tests-postgres` job. To reproduce locally, start a throwaway PostgreSQL 16 and set `MANILA_TEST_PG_URL` to an admin connection; each test then makes and drops its own database. Without the variable the tests use the in-memory database.
+- **Reviewers use the mutation report instead of hand-made breaks.** Run `pnpm mutation:server`, `pnpm mutation:shared` or `pnpm mutation:web` locally (add `--mutate path/to/file.ts` for one file), or download the `mutation-report-*` artifact from the weekly `Mutation testing` run and open `mutation.html`. Each **Survived** mutant (and each **NoCoverage** one) is a finding: a change to the code that no test noticed. For a file touched by the task, either the implementer adds a test that kills it, or the reviewer explains in plain words why the change is harmless (for example, a log message). A score under the package's `break` number in its `stryker.config.json` fails the run. Only the modules listed in each `stryker.config.json` are covered; a hand-made break is still fine for a rule outside that list.
+- **CodeQL** findings are under the repository's Security tab (Code scanning) when the feature is available. Treat an open finding on code touched by the task as a review finding.
+
 ## Finding code fast (optional): Graphify
 
 Graphify (https://github.com/Graphify-Labs/graphify, Apache-2.0) maps the code into a graph that answers "who calls this?" without reading many files. It is a helper for implementers and reviewers, never a source of truth: the code, the spec and the plan win.

@@ -52,7 +52,7 @@ export function manyTinyObjects(count: number): Buffer {
  * `zeros` unpacks to an array of millions of zeros (heavy on the parser's own memory and time); `spaces` unpacks to
  * plain spaces (heavy on raw memory only).
  */
-export function objectStreamBomb(megabytes: number, fill: 'zeros' | 'spaces' = 'zeros'): Buffer {
+export function objectStreamBomb(megabytes: number, fill: 'zeros' | 'spaces' = 'zeros', opts: { escapedName?: boolean } = {}): Buffer {
   // The object stream holds one object (number 5) at the start of the unpacked bytes.
   const header = '5 0 ';
   const unpacked = Buffer.alloc(megabytes * 1024 * 1024, fill === 'zeros' ? '0 ' : ' ', 'latin1');
@@ -64,7 +64,8 @@ export function objectStreamBomb(megabytes: number, fill: 'zeros' | 'spaces' = '
   }
   const packed = deflateSync(unpacked, { level: 9 });
   const stream = Buffer.concat([
-    Buffer.from(`<< /Type /ObjStm /N 1 /First ${header.length} /Filter /FlateDecode /Length ${packed.length} >>\nstream\n`, 'latin1'),
+    // "/Obj#53tm" is the same name written with an escape (#53 is "S"), which a plain byte search would miss.
+    Buffer.from(`<< /Type /${opts.escapedName ? 'Obj#53tm' : 'ObjStm'} /N 1 /First ${header.length} /Filter /FlateDecode /Length ${packed.length} >>\nstream\n`, 'latin1'),
     packed,
     Buffer.from('\nendstream', 'latin1'),
   ]);
@@ -75,9 +76,30 @@ export function objectStreamBomb(megabytes: number, fill: 'zeros' | 'spaces' = '
  * A one-page PDF built the way a scan is (no object streams, few objects) that also holds one plain array of
  * `megabytes` MB of zeros: it passes every cheap byte check, and only parsing it is slow.
  */
-export function hugePlainArray(megabytes: number): Buffer {
+export function hugePlainArray(megabytes: number, tag = ''): Buffer {
   const array = Buffer.alloc(megabytes * 1024 * 1024, '0 ', 'latin1');
   array.write('[', 0, 'latin1');
   array.write(']', array.length - 1, 'latin1');
-  return assemble(['<< /Type /Catalog /Pages 2 0 R >>', '<< /Type /Pages /Kids [3 0 R] /Count 1 >>', leaf(2), array]);
+  // The tag makes otherwise identical files different (a different fingerprint).
+  return assemble(['<< /Type /Catalog /Pages 2 0 R >>', '<< /Type /Pages /Kids [3 0 R] /Count 1 >>', leaf(2), array, `(${tag})`]);
+}
+
+/**
+ * A one-page PDF with a classic xref table that also holds a cross-reference stream object, its type written with an
+ * escape ("/X#52ef" is "/XRef"). The stream lists no entries and names the same catalog, so a parser that reads it
+ * still opens the file fine: only a check of the object's real type notices it.
+ */
+export function crossReferenceStreamDecoy(): Buffer {
+  const stream = '<< /Type /X#52ef /Size 5 /W [1 1 1] /Index [0 0] /Root 1 0 R /Length 0 >>\nstream\n\nendstream';
+  return assemble(['<< /Type /Catalog /Pages 2 0 R >>', '<< /Type /Pages /Kids [3 0 R] /Count 1 >>', leaf(2), stream]);
+}
+
+/** A page tree with `count` empty branches and no pages at all. */
+export function emptyBranches(count: number): Buffer {
+  const kids = Array.from({ length: count }, (_, i) => `${i + 3} 0 R`).join(' ');
+  return assemble([
+    '<< /Type /Catalog /Pages 2 0 R >>',
+    `<< /Type /Pages /Kids [${kids}] /Count 0 >>`,
+    ...Array.from({ length: count }, () => '<< /Type /Pages /Parent 2 0 R /Kids [] /Count 0 >>'),
+  ]);
 }

@@ -1,14 +1,18 @@
 // The worker that builds a bundle's combined PDF, away from the server's main thread (see files/pdf-guard.ts). It reports
 // each document it starts, so the server can stop it on a hostile PDF, replace that one with a placeholder page and try
 // again. It imports only pdf-lib and worker-safe files, so Node can load it without a TypeScript loader.
+import { readFile } from 'node:fs/promises';
 import { parentPort, workerData } from 'node:worker_threads';
 import { PDFDocument, StandardFonts } from 'pdf-lib';
 import { countTreePages } from '../files/pdf-tree.ts';
 import { addPlaceholder, fitInsideMargins, LETTER_HEIGHT, LETTER_WIDTH } from './pdf-layout.ts';
 
-/** One document's contribution, in bundle order. Pictures arrive already turned into a JPEG by the server. */
+/**
+ * One document's contribution, in bundle order. A PDF is read here from its stored path, one at a time, so the server
+ * never holds them; pictures arrive already turned into a JPEG by the server.
+ */
 export type CombinePart =
-  | { kind: 'pdf'; bytes: Uint8Array; name: string }
+  | { kind: 'pdf'; path: string; name: string }
   | { kind: 'jpeg'; bytes: Uint8Array; width: number; height: number; name: string }
   | { kind: 'placeholder'; name: string };
 export type CombineAnswer = { bytes: Uint8Array } | { tooManyPages: true };
@@ -26,7 +30,7 @@ async function combine(): Promise<CombineAnswer> {
       let src: PDFDocument | undefined;
       let count = 0;
       try {
-        src = await PDFDocument.load(part.bytes, { updateMetadata: false });
+        src = await PDFDocument.load(await readFile(part.path), { updateMetadata: false });
         // The real pages, counted safely first (a looping page tree is refused) before pdf-lib walks the tree itself.
         const counted = countTreePages(src, maxPages - pages);
         if ('refused' in counted) src = undefined;

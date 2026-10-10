@@ -11,9 +11,10 @@ import { createTestApp, TEST_ORG_ID } from '../../test/helpers.ts';
 import { SESSION_COOKIE } from '../auth/routes.ts';
 import { hashPassword } from '../auth/service.ts';
 import { putFile } from '../files/store.ts';
-import { buildBundlePdf, fitInsideMargins, MAX_BUNDLE_PAGES, MAX_IMAGE_PIXELS } from './pdf.ts';
+import { BUNDLE_CHECK_BUDGET_MS, buildBundlePdf, fitInsideMargins, MAX_BUNDLE_PAGES, MAX_IMAGE_PIXELS } from './pdf.ts';
 import { PDF_CHECK_TIMEOUT_MS } from '../files/pdf-guard.ts';
-import { manyTinyObjects, objectStreamBomb, pdfWithDeclaredCount, selfRepeatingPageTree } from '../../test/hostile-pdfs.ts';
+import { checkScan } from '../documents/scan.ts';
+import { hugePlainArray, manyTinyObjects, objectStreamBomb, pdfWithDeclaredCount, selfRepeatingPageTree } from '../../test/hostile-pdfs.ts';
 
 const fixture = (name: string) => readFile(fileURLToPath(new URL(`../../test/fixtures/${name}`, import.meta.url)));
 
@@ -282,9 +283,53 @@ describe('buildBundlePdf', () => {
     expect(text[1]).toContain('Could not include tree.pdf:');
     expect(text[2]).toContain('Could not include bomb.pdf:');
     expect(text[3]).toContain('Could not include objects.pdf:');
-    // Two of them are stopped by the time limit (or the memory limit), one at once.
-    expect(ms).toBeLessThan(2 * PDF_CHECK_TIMEOUT_MS + 4000);
+    // The slow ones cost at most the bundle's checking budget, then the rest is built.
+    expect(ms).toBeLessThan(BUNDLE_CHECK_BUDGET_MS + 3000);
     expect(longest).toBeLessThan(250);
+  });
+
+  it('spends at most its checking budget on slow PDFs: ten slow parts cost about two time limits, not ten', { timeout: 60_000 }, async () => {
+    expect(BUNDLE_CHECK_BUDGET_MS).toBe(2 * PDF_CHECK_TIMEOUT_MS);
+    const receipt = await store(await makePdf([[300, 400]]));
+    const slow = [];
+    for (let i = 0; i < 10; i++) slow.push(await store(hugePlainArray(30, `budget ${i} ${Math.random()}`), `slow-${i}.pdf`));
+    const t0 = performance.now();
+    const out = await buildBundlePdf(t.dataDir, [receipt, ...slow]);
+    const ms = performance.now() - t0;
+    expect(await pagesOf(out)).toEqual([{ width: 300, height: 400 }, ...slow.map(() => LETTER)]);
+    expect((await textOf(out)).slice(1).every((p, i) => p.includes(`Could not include slow-${i}.pdf:`))).toBe(true);
+    expect(ms).toBeLessThan(BUNDLE_CHECK_BUDGET_MS + 3000);
+  });
+
+  it('remembers a PDF it had to stop, so the next download of the bundle does not repeat the work', { timeout: 30_000 }, async () => {
+    const slow = await store(hugePlainArray(30, `remember ${Math.random()}`), 'slow.pdf');
+    const invoice = await store(await makePdf([[700, 800]]));
+    let t0 = performance.now();
+    await buildBundlePdf(t.dataDir, [slow, invoice]);
+    expect(performance.now() - t0).toBeGreaterThan(PDF_CHECK_TIMEOUT_MS - 200);
+    t0 = performance.now();
+    const again = await buildBundlePdf(t.dataDir, [slow, invoice]);
+    expect(performance.now() - t0).toBeLessThan(1500);
+    expect((await textOf(again))[0]).toContain('Could not include slow.pdf:');
+  });
+
+  it('lets a scan be checked while two slow bundle downloads are running', { timeout: 60_000 }, async () => {
+    const bundle = async (tag: string) => {
+      const parts = [];
+      for (let i = 0; i < 3; i++) parts.push(await store(hugePlainArray(30, `${tag} ${i} ${Math.random()}`), `${tag}-${i}.pdf`));
+      return parts;
+    };
+    const [a, b] = [await bundle('a'), await bundle('b')];
+    const scanDoc = await PDFDocument.create();
+    scanDoc.addPage([612, 792]);
+    const scan = Buffer.from(await scanDoc.save({ useObjectStreams: false }));
+    const downloads = [buildBundlePdf(t.dataDir, a), buildBundlePdf(t.dataDir, b)];
+    await new Promise((r) => setTimeout(r, 300));
+    const t0 = performance.now();
+    expect(await checkScan(scan)).toEqual({ pages: 1 });
+    // It waits at most for one slow check to end, never for whole bundles.
+    expect(performance.now() - t0).toBeLessThan(PDF_CHECK_TIMEOUT_MS + 1500);
+    await Promise.all(downloads);
   });
 
   it('counts the pages really in a PDF toward the 500-page limit, not the number it declares', async () => {

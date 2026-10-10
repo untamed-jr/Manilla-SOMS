@@ -34,4 +34,30 @@ describe('Slots: only a few heavy jobs at once, and nobody waits forever', () =>
     await expect(slots.run(async () => { throw new Error('boom'); })).rejects.toThrow('boom');
     expect(await slots.run(async () => 'ok')).toBe('ok');
   });
+
+  it('never lets more than `size` run, also after a waiter gave up and a slot was handed over', async () => {
+    const slots = new Slots(1, 40, 'busy');
+    let running = 0;
+    let most = 0;
+    const job = (ms: number) => async () => {
+      running++;
+      most = Math.max(most, running);
+      await later(ms);
+      running--;
+    };
+    const first = slots.run(job(150));
+    await expect(slots.run(job(10))).rejects.toMatchObject({ code: 'SERVICE_BUSY' }); // gave up while waiting
+    await first;
+    // The slot is free again: exactly one of these runs at a time.
+    const slow = new Slots(1, 1000, 'busy');
+    await Promise.all([slow.run(job(30)), slow.run(job(30)), slow.run(job(30))]);
+    // A newcomer arriving just after a slot was handed to a waiter must wait too.
+    const a = slow.run(job(50));
+    const b = slow.run(job(50));
+    await a;
+    const d = slow.run(job(10));
+    await Promise.all([b, d]);
+    await Promise.all([slots.run(job(20)), slots.run(job(20)).catch(() => undefined)]);
+    expect(most).toBe(1);
+  });
 });

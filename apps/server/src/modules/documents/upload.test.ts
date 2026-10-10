@@ -20,8 +20,10 @@ import { hashToken } from '../auth/service.ts';
 import { storeOriginal } from '../files/store-original.ts';
 import { createDocument, type DocumentOrigin } from './service.ts';
 import { MAX_SCAN_OBJECTS } from './scan.ts';
-import { PDF_CHECK_TIMEOUT_MS } from '../files/pdf-guard.ts';
+import { PDF_CHECK_TIMEOUT_MS, PDF_QUEUE_WAIT_MS, pdfSlots, pdfWorkerFiles } from '../files/pdf-guard.ts';
+import { buildApp } from '../../app.ts';
 import {
+  crossReferenceStreamDecoy,
   hugePlainArray,
   manyTinyObjects,
   objectStreamBomb,
@@ -287,27 +289,80 @@ describe('hostile or odd scans never freeze the server', () => {
     return { res, ms: performance.now() - t0 };
   };
 
-  it('refuses at once a scan with object streams, though the same file chosen with Choose a file is stored', async () => {
+  it('refuses quickly a scan with object streams, though the same file chosen with Choose a file is stored', async () => {
     const withStreams = await scanPdf(2, { objectStreams: true });
     const { res, ms } = await timed(upload(rcpt({ source: 'scan' }), withStreams));
     await expectRefused(res, 400, SCAN_UNREADABLE_MESSAGE);
-    expect(ms).toBeLessThan(300);
+    expect(ms).toBeLessThan(1500);
     expect(storedFiles()).toEqual([]);
     expect((await upload(rcpt(), withStreams, 'from-the-phone-app.pdf')).statusCode).toBe(200);
   });
 
-  it('refuses at once a compressed bomb sent as a scan', async () => {
-    const { res, ms } = await timed(upload(rcpt({ source: 'scan' }), objectStreamBomb(60)));
-    await expectRefused(res, 400, SCAN_UNREADABLE_MESSAGE);
-    expect(ms).toBeLessThan(300);
+  it('refuses quickly a compressed bomb sent as a scan, also when its type is written with escapes', async () => {
+    for (const bomb of [objectStreamBomb(60), objectStreamBomb(60, 'zeros', { escapedName: true }), crossReferenceStreamDecoy()]) {
+      const { res, ms } = await timed(upload(rcpt({ source: 'scan' }), bomb));
+      await expectRefused(res, 400, SCAN_UNREADABLE_MESSAGE);
+      expect(ms).toBeLessThan(1500);
+    }
+    expect(await allDocs()).toHaveLength(0);
   });
 
-  it('refuses at once a scan with far more objects than its pages need', async () => {
+  it('accepts a phone scan whose picture bytes happen to contain /XRef, /ObjStm and over a thousand "obj"', async () => {
+    const pdf = await PDFDocument.create();
+    const text = Buffer.from(`/XRef /ObjStm ${'obj endobj '.repeat(1200)}`, 'latin1');
+    const jpeg = Buffer.concat([PHOTO.subarray(0, 2), Buffer.from([0xff, 0xfe, (text.length + 2) >> 8, (text.length + 2) & 0xff]), text, PHOTO.subarray(2)]);
+    pdf.addPage([612, 792]).drawImage(await pdf.embedJpg(new Uint8Array(jpeg)), { x: 0, y: 0, width: 612, height: 792 });
+    const res = await upload(rcpt({ source: 'scan' }), Buffer.from(await pdf.save({ useObjectStreams: false })));
+    expect(res.statusCode).toBe(200);
+  });
+
+  it('refuses quickly a scan with far more objects than its pages need', async () => {
     expect(MAX_SCAN_OBJECTS).toBe(520);
     const { res, ms } = await timed(upload(rcpt({ source: 'scan' }), manyTinyObjects(MAX_SCAN_OBJECTS)));
     await expectRefused(res, 400, SCAN_UNREADABLE_MESSAGE);
-    expect(ms).toBeLessThan(300);
+    expect(ms).toBeLessThan(1500);
     expect(await allDocs()).toHaveLength(0);
+  });
+
+  it('answers 503 with Retry-After when the PDF checks stay busy too long, saving nothing', { timeout: PDF_QUEUE_WAIT_MS + 10_000 }, async () => {
+    let release!: () => void;
+    const held = new Promise<void>((r) => (release = r));
+    // Both PDF slots are taken, as by two slow checks.
+    const holders = [pdfSlots.run(() => held), pdfSlots.run(() => held)];
+    try {
+      const res = await upload(rcpt({ source: 'scan' }), await scanPdf(1));
+      expect(res.statusCode).toBe(503);
+      expect(res.headers['retry-after']).toBe('5');
+      expect(res.json().error).toMatchObject({ code: 'SERVICE_BUSY', message: 'Manila is busy checking other files. Please try again in a moment.' });
+      expect(await allDocs()).toHaveLength(0);
+    } finally {
+      release();
+      await Promise.all(holders);
+    }
+    expect((await upload(rcpt({ source: 'scan' }), await scanPdf(1))).statusCode).toBe(200);
+  });
+
+  it('logs a PDF worker that cannot start and answers a plain server error, not "could not be read"', async () => {
+    const lines: string[] = [];
+    const app = await buildApp({ db: t.db, dataDir: t.dataDir, logger: { level: 'error', stream: { write: (l: string) => void lines.push(l) } } });
+    const real = pdfWorkerFiles.pages;
+    try {
+      pdfWorkerFiles.pages = new URL('./missing.worker.ts', import.meta.url);
+      const login = await app.inject({ method: 'POST', url: '/api/auth/login', payload: { username: 'filer-1', password: 'test-password-123' } });
+      const cookie = login.cookies.find((c) => c.name === SESSION_COOKIE)!.value;
+      const { payload, headers } = multipart([
+        { name: 'meta', value: JSON.stringify(rcpt({ source: 'scan' })) },
+        { name: 'file', value: await scanPdf(1), filename: 'scan.pdf' },
+      ]);
+      const res = await app.inject({ method: 'POST', url: '/api/documents', payload, headers: { ...headers, cookie: `${SESSION_COOKIE}=${cookie}` } });
+      expect(res.statusCode).toBe(500);
+      expect(res.json().error).toMatchObject({ code: 'INTERNAL', message: 'Something went wrong on the server.' });
+      expect(lines.join('\n')).toContain('missing.worker.ts');
+      expect(await allDocs()).toHaveLength(0);
+    } finally {
+      pdfWorkerFiles.pages = real;
+      await app.close();
+    }
   });
 
   it('refuses a page tree that lists the same pages again and again', async () => {

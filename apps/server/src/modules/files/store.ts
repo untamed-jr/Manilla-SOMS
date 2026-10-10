@@ -77,6 +77,15 @@ async function assertUnchanged(path: string, sha256: string): Promise<void> {
   }
 }
 
+/**
+ * Where a stored file lives on disk, for a worker that reads it itself (it may be missing). Only a 64-character
+ * lowercase hex fingerprint is accepted, so nothing outside the files folder can be named.
+ */
+export function storedPath(dataDir: string, sha256: string): string {
+  if (!SHA256.test(sha256)) throw new AppError('NOT_FOUND', 'That file could not be found.');
+  return pathFor(dataDir, sha256).path;
+}
+
 /** Opens a stored file for reading. Only a 64-character lowercase hex fingerprint is accepted. */
 export function openFile(dataDir: string, sha256: string): ReadStream {
   if (!SHA256.test(sha256)) throw new AppError('NOT_FOUND', 'That file could not be found.');

@@ -65,6 +65,17 @@ describe('Home page', () => {
     expect(folder).toHaveAttribute('href', '/open-bills');
   });
 
+  it('puts the Open Bills folder before (on the left of, or above on a phone) the filing cabinet', async () => {
+    useFakeApi({ user: makeUser('filer'), years: [year(2027, 1)], openBills: 3 });
+    renderApp('/');
+    const folder = await screen.findByRole('link', { name: /Open Bills.*3/ });
+    const drawers = await cabinet();
+    expect(folder.compareDocumentPosition(drawers) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const css = readFileSync(join(process.cwd(), 'src/theme.css'), 'utf8');
+    expect(css).not.toMatch(/\.open-bills-folder\s*\{[^}]*order:/);
+    expect(css).toMatch(/\(min-width: 760px\)\s*\{\s*\.home\s*\{[^}]*flex-direction:\s*row/);
+  });
+
   it('hides the Open Bills folder from a viewer without showing an error', async () => {
     useFakeApi({ user: makeUser('viewer'), years: [year(2027, 1)], openBills: 'forbidden' });
     renderApp('/');

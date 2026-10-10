@@ -44,7 +44,7 @@ function Cabinet({ years }: { years: YearSummary[] }) {
   );
 }
 
-/** The Open Bills folder beside the cabinet. The server decides who may see the count; a refusal just hides it. */
+/** The Open Bills folder on the left of the cabinet (above it on a phone). The server decides who may see the count; a refusal just hides it. */
 function OpenBillsFolder() {
   const { data, error, isPending } = useOpenBillsCount();
   if (error instanceof ApiError && error.status === 403) return null;
@@ -68,6 +68,7 @@ export function Home() {
     <>
       <h1>Your filing cabinet</h1>
       <div className="home">
+        <OpenBillsFolder />
         <div className="home__cabinet">
           {years.isPending && <p role="status">Loading the cabinet…</p>}
           {years.isError && (
@@ -81,7 +82,6 @@ export function Home() {
           )}
           {years.data && years.data.length > 0 && <Cabinet years={years.data} />}
         </div>
-        <OpenBillsFolder />
       </div>
     </>
   );

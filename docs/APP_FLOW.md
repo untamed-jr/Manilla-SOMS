@@ -29,7 +29,7 @@ Every page has the top bar (the Manila name and a Home link back to the filing c
 ## Paths for every role
 
 - **Sign in** leads to Home. A wrong password shows the server's message. After 5 wrong passwords the screen says how long to wait before trying again. After 30 idle minutes the next action returns to Sign in.
-- **Home** shows drawers newest first (two full drawers, then a "View older years (N)" button) and the Open Bills folder beside them with its count, always in view while scrolling. For Admins and Filers it adds "N receipts waiting" when there are some.
+- **Home** shows drawers newest first (two full drawers, then a "View older years (N)" button) and the Open Bills folder on their left (above them on a phone) with its count, always in view while scrolling. For Admins and Filers it adds "N receipts waiting" when there are some.
   - Click a drawer, then the Drawer.
   - Click Open Bills, then Open Bills.
 - **Drawer** shows that year's folders A to Z (numbers in natural order) with tabs.

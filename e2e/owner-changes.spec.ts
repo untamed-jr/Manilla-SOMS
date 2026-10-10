@@ -102,7 +102,10 @@ test('2. a typo in the vendor name is corrected, not turned into a new vendor', 
   await signOut(page);
   await signIn(page, 'admin');
   await page.getByRole('link', { name: 'Audit', exact: true }).click();
-  const names = await page.getByRole('combobox', { name: 'Vendor' }).locator('option').allTextContents();
+  // The vendor list loads after the page; wait for it before reading it.
+  const vendorFilter = page.getByRole('combobox', { name: 'Vendor' });
+  await expect(vendorFilter.locator('option', { hasText: VENDOR })).toHaveCount(1);
+  const names = await vendorFilter.locator('option').allTextContents();
   expect(names.filter((n) => n === VENDOR)).toHaveLength(1);
   expect(names).not.toContain('Aldine Surgicla');
 });

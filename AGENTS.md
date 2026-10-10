@@ -59,3 +59,12 @@ At the end of a plan, one reviewer reads the whole branch against the spec and t
 ## Coordinator
 
 Runs the loop, keeps the plan's checkboxes current, and is the only role that talks to the owner. Reports what now works, what was checked, and what is needed from them. Never asks the owner to read code, run a command or fix git without step-by-step instructions.
+
+## Finding code fast (optional): Graphify
+
+Graphify (https://github.com/Graphify-Labs/graphify, Apache-2.0) maps the code into a graph that answers "who calls this?" without reading many files. It is a helper for implementers and reviewers, never a source of truth: the code, the spec and the plan win.
+
+- **Only the code-only mode is allowed.** It parses locally with no model and nothing leaves the machine. Do not run it on documents, PDFs or images (that sends them to a model, which breaks the rule that nothing leaves the server), and never run it on real invoices, receipts or card details.
+- **Not in the project.** Install it in a throwaway environment (`python3 -m venv`, `pip install graphifyy`), copy only the source folders (`apps`, `packages`, `e2e`) there, run `graphify extract . --code-only`, then ask with `graphify query "<question>"` or `graphify explain "<name>"`. Remove the environment afterwards.
+- `graphify-out/` is in `.gitignore` and is never committed.
+- **Where it helps:** tracing lock order (who takes which lock), finding every caller of a function before changing it, and finding every query that must filter by `organization_id`. It does not read SQL migrations and does not replace the tests.

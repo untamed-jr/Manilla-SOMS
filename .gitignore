@@ -9,3 +9,5 @@ data/
 playwright-report/
 test-results/
 dist-demo/
+
+graphify-out/

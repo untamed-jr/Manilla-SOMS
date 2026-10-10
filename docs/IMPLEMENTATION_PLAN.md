@@ -8,7 +8,7 @@ The build is seven plans, plus Plan 1b for the owner's changes after trying Plan
 |---|---|---|---|
 | 1. Core cabinet | 3, 4.1 to 4.4, 4.6, 5 (except reading), 9, 12 | 1, 2, 3 | Built, `0.1.0-beta` |
 | 1b. Owner changes | Spec amendments of October 8, 2026 (3, 4.1 to 4.3, 4.6, 5.1 to 5.7, 9, 11.4) | 1, 2, 3 | Built, `0.2.0-beta` (Task 13, the clickable demo, comes after the final review) |
-| 2. Phone layout and camera scan | 5.1 sources, 10 phones | 4 | To write after Plan 1b |
+| 2. Phone layout and camera scan | 5.1 sources, 10 phones, 11.2 installable web app | 4 | Written, 9 tasks (`docs/superpowers/plans/2026-10-10-plan-2-phone-and-camera.md`) |
 | 3. Reader | 7, 5.4 suggestions by amount and number | 5 | To write |
 | 4. Inbox tray | 6 | 6 | To write |
 | 5. Search, Close the year, archives, settings | 4.4 close, 4.5, 8 | 7 | To write |
@@ -85,6 +85,17 @@ The rule of thumb: bundle-rule changes get an Opus implementer; work on bundles,
 | Reviewers, Tasks 4, 5, 6, 8, 12, 13 | Sonnet | Medium | Screens and release work |
 | Final whole-branch review (after Task 12, before the demo) | Opus | High | |
 
+**Plan 2 (phone layout and camera scan)**
+
+| Work | Model | Effort | Why |
+|---|---|---|---|
+| Coordinating the plan (the main session) | Sonnet | Medium | The plan carries the decisions |
+| Implementers, Tasks 1 (scans and safe retries on the upload route, migration) and 6 (the scan PDF that becomes the original) | Opus | High | The documents upload route and originals |
+| Implementers, Tasks 2, 3, 4, 5, 7, 8, 9 | Sonnet | Medium | Screens, or work fully specified by the plan |
+| Reviewers, Tasks 1, 6 and 7 (what is sent as the original, retries that must never file twice) | Opus | High | Originals and the upload route |
+| Reviewers, Tasks 2, 3, 4, 5, 8, 9 | Sonnet | Medium | Screens, demo and release work |
+| Final whole-branch review (after Task 9) | Opus | High | |
+
 **Later**
 
 | Work | Model | Effort |
@@ -104,6 +115,7 @@ Pass the model when spawning each subagent rather than changing the session's mo
 
 ## Still open
 
+- **Owner questions from Plan 2** (the plan builds the recommended answer for each): how the home-screen icon opens Manila (a browser page, the default, or a full-screen app), cropping (none), colour (kept), Scan with camera in the receipt windows (no), keeping unsaved pages on the phone (no), and the 50-page limit per scan.
 - **Owner questions from Plan 1b:** keep or remove the Admin button **Reset all sign-in waits** (kept, the default; it goes a little beyond spec section 3), and whether to remember a corrected vendor spelling (not built, the default).
 - **The product name.** "Manila" is a working name. The owner has rejected Manila, TabFile, FileDrawer, FolderClerk, Paid & Filed, eVendorFile, eBillFolder, eManilaFolder, Filed Away, Kraftfile and TopTab, and likes an "e-" prefix in principle. Names containing "cabinet" with an e- prefix are too close to the existing company eFileCabinet. Do not spend more time on this unless the owner raises it; the name is one setting.
 - **Needed from the owner:** sample invoices and receipts from several vendors, including a rehab invoice and a $0 invoice (needed for Plan 3); the Windows Server version and access, and a test mailbox at Rackspace (early November); the accounting@ mailbox login and a backup drive (December).

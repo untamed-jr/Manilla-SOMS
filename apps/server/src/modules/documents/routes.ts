@@ -1,0 +1,108 @@
+import type { FastifyInstance } from 'fastify';
+import multipart from '@fastify/multipart';
+import { z } from 'zod';
+import { fileDirectlyInput, patchDocumentInput, setPermanentInput, uploadMeta } from '@manila/shared';
+import type { Db } from '../../db/client.ts';
+import { AppError } from '../../lib/errors.ts';
+import { MAX_UPLOAD_BYTES, openFile, putFile } from '../files/store.ts';
+import { storeOriginal } from '../files/store-original.ts';
+import { moveToTrash } from '../trash/service.ts';
+import { fileDirectly } from './file-directly.ts';
+import { updateDocument } from './edit.ts';
+import { setPermanent } from './permanent.ts';
+import { createDocument, getDocumentFile } from './service.ts';
+
+const idParams = z.object({ id: z.uuid() });
+
+/** Content-Disposition: a plain ASCII fallback plus the real name encoded (RFC 5987). Inline unless a download is asked for. */
+export function contentDisposition(name: string, kind: 'inline' | 'attachment' = 'inline'): string {
+  const ascii = name.replace(/[^ -~]/g, '_').replace(/["\\%;]/g, '_');
+  const encoded = encodeURIComponent(name).replace(/['()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
+  return `${kind}; filename="${ascii}"; filename*=UTF-8''${encoded}`;
+}
+
+export async function registerDocuments(app: FastifyInstance, db: Db, dataDir: string): Promise<void> {
+  await app.register(multipart, {
+    // One file plus the `meta` field. fileSize makes a bigger file fail with 413 before anything is stored.
+    limits: { fileSize: MAX_UPLOAD_BYTES, files: 1, fields: 5, parts: 8, fieldSize: 64 * 1024 },
+  });
+
+  app.post('/api/documents', async (req) => {
+    const ctx = app.requireRole(req, 'admin', 'filer');
+    if (!req.isMultipart()) throw new AppError('VALIDATION', 'Send the file and its details as a form upload.');
+
+    let file: { buffer: Buffer; name: string } | undefined;
+    let metaText: string | undefined;
+    for await (const part of req.parts()) {
+      if (part.type === 'file') {
+        file = { buffer: await part.toBuffer(), name: part.filename };
+      } else if (part.fieldname === 'meta') {
+        if (part.valueTruncated) throw new AppError('VALIDATION', 'The details of this document are too long.');
+        metaText = String(part.value);
+      }
+    }
+    if (!file) throw new AppError('VALIDATION', 'Choose a file to upload.');
+    if (metaText === undefined) throw new AppError('VALIDATION', 'The details of this document are missing.');
+    let raw: unknown;
+    try {
+      raw = JSON.parse(metaText);
+    } catch {
+      throw new AppError('VALIDATION', 'The details of this document could not be read.');
+    }
+    const meta = uploadMeta.parse(raw);
+
+    // The file is saved first, so a bad file is refused before anything else happens. If the transaction below
+    // fails the stored copy stays, which is harmless (it is named by its fingerprint), but no document row is made.
+    await putFile(dataDir, file.buffer); // early refusal of a bad file; storeOriginal below saves it for real
+    const document = await db.transaction(async (tx) => {
+      // Locks the content, then saves the file again, so a permanent delete in the Trash cannot remove it from under this row.
+      const stored = await storeOriginal(tx, dataDir, file.buffer);
+      return createDocument(tx, ctx, stored, file.name, meta);
+    });
+    return { document };
+  });
+
+  app.patch('/api/documents/:id', async (req) => {
+    const ctx = app.requireRole(req, 'admin', 'filer');
+    const { id } = idParams.parse(req.params);
+    const input = patchDocumentInput.parse(req.body);
+    // { document, moved, bundleAmountsChanged }: where it moved, and whether a bundle's amounts changed unchecked.
+    return db.transaction((tx) => updateDocument(tx, ctx, id, input));
+  });
+
+  // The Permanent tag has its own route: it is allowed in a closed year, and removing it needs both confirmations (spec 5.1a).
+  app.post('/api/documents/:id/permanent', async (req) => {
+    const ctx = app.requireRole(req, 'admin', 'filer');
+    const { id } = idParams.parse(req.params);
+    const input = setPermanentInput.parse(req.body);
+    return db.transaction((tx) => setPermanent(tx, ctx, id, input));
+  });
+
+  // One-click File directly from Open Bills. The body carries only the answers to the questions, so it may be empty.
+  app.post('/api/documents/:id/file-directly', async (req) => {
+    const ctx = app.requireRole(req, 'admin', 'filer');
+    const { id } = idParams.parse(req.params);
+    const input = fileDirectlyInput.parse(req.body ?? {});
+    return db.transaction((tx) => fileDirectly(tx, ctx, id, input));
+  });
+
+  app.get('/api/documents/:id/file', async (req, reply) => {
+    const ctx = app.requireUser(req);
+    const { id } = idParams.parse(req.params);
+    const doc = await getDocumentFile(db, ctx, id);
+    // Headers are built before the file is opened, so a failure here cannot leave a file handle open.
+    reply
+      .header('content-type', doc.mime)
+      .header('content-disposition', contentDisposition(doc.originalName))
+      .header('x-content-type-options', 'nosniff')
+      .header('cache-control', 'private, no-store');
+    return reply.send(openFile(dataDir, doc.sha256));
+  });
+
+  app.delete('/api/documents/:id', async (req, reply) => {
+    const ctx = app.requireRole(req, 'admin', 'filer');
+    const { id } = idParams.parse(req.params);
+    await db.transaction((tx) => moveToTrash(tx, ctx, id));
+    return reply.status(204).send();
+  });
+}

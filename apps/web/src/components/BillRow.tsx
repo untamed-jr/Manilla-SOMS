@@ -1,0 +1,112 @@
+import { fileHref } from '../config.ts';
+import { useState } from 'react';
+import type { DocumentDto } from '@manila/shared';
+import { api } from '../api.ts';
+import { useRefreshCabinet } from '../folders.ts';
+import { billName } from '../documentNames.ts';
+import { formatDate } from '../format.ts';
+import { Amount } from './Amount.tsx';
+import { useConfirmFlow, type ConfirmFlags } from './ConfirmFlow.tsx';
+import { ConfirmDialog } from './ConfirmDialog.tsx';
+import { EditDetailsButton } from './EditDetailsDialog.tsx';
+
+type Props = {
+  bill: DocumentDto;
+  /** Admins and filers. Decides whether the tick box and Move to Trash show; the server still decides what is allowed. */
+  canFile: boolean;
+  ticked: boolean;
+  onTick: (ticked: boolean) => void;
+  /** Told in plain words where the bill was filed. The row is gone from the list by then, so the page shows it. */
+  onFiled: (message: string) => void;
+  /** Told in plain words what an edit did (Edit details). */
+  onSaved: (message: string) => void;
+};
+
+/** One open bill or credit memo: its details, a tick box for bundling, the original, and (for a filer) Move to Trash. */
+export function BillRow({ bill, canFile, ticked, onTick, onFiled, onSaved }: Props) {
+  const refresh = useRefreshCabinet();
+  const [asking, setAsking] = useState<'trash' | 'direct' | null>(null);
+  // One click files the bill straight into its folder; the server asks every question that applies, in its own order.
+  const direct = useConfirmFlow(
+    (flags: ConfirmFlags) => api.post<{ document: DocumentDto; folder: { title: string; year: number } }>(`/api/documents/${bill.id}/file-directly`, flags),
+    (filed) => {
+      onFiled(`Filed in the ${filed.folder.title} folder for ${filed.folder.year}, marked No payment.`);
+      void refresh();
+    },
+  );
+  const number = bill.invoiceNumber ?? '';
+  const name = billName(bill);
+  const credit = bill.type === 'credit_memo';
+  return (
+    <li className={canFile ? 'bill' : 'bill bill--plain'}>
+      {canFile && (
+        <label className="bill__tick">
+          <input type="checkbox" aria-label={`Select ${name}`} checked={ticked} onChange={(e) => onTick(e.target.checked)} />
+        </label>
+      )}
+      <div className="bill__main">
+        {credit ? <span className="tag">Credit memo</span> : <span className="bill__number mono">{number}</span>}
+        <dl className="facts">
+          {credit && bill.invoiceNumber && (
+            <div className="facts__item"><dt>Credit memo number</dt><dd className="mono">{bill.invoiceNumber}</dd></div>
+          )}
+          {bill.docDate && (
+            <div className="facts__item"><dt>{credit ? 'Credit memo date' : 'Invoice date'}</dt><dd>{formatDate(bill.docDate)}</dd></div>
+          )}
+          {bill.poNumber && (
+            <div className="facts__item"><dt>PO number</dt><dd className="mono">{bill.poNumber}</dd></div>
+          )}
+          {bill.totalCents !== null && (
+            <div className="facts__item"><dt>Total</dt><dd className="mono"><Amount cents={bill.totalCents} /></dd></div>
+          )}
+        </dl>
+      </div>
+      <div className="bill__actions">
+        <a href={fileHref(`/api/documents/${bill.id}/file`)} target="_blank" rel="noopener noreferrer" className="bill__link">
+          Open original<span className="sr-only"> of {name} (opens in a new tab)</span>
+        </a>
+        {canFile && (
+          <>
+            <button
+              type="button"
+              className="button button--light"
+              disabled={direct.busy}
+              // A $0.00 bill has nothing to pay, so one plain question is enough; any other amount goes to the server, which asks.
+              onClick={() => (bill.totalCents === 0 ? setAsking('direct') : direct.start())}
+            >
+              File directly<span className="sr-only"> {name}</span>
+            </button>
+            <EditDetailsButton document={bill} name={name} onSaved={onSaved} />
+            <button type="button" className="button button--light" onClick={() => setAsking('trash')}>
+              Move to Trash<span className="sr-only"> {name}</span>
+            </button>
+          </>
+        )}
+      </div>
+      {direct.error && <p role="alert" className="message message--error">{direct.error.message}</p>}
+      {direct.dialog}
+      {asking === 'direct' && (
+        <ConfirmDialog
+          title="File directly?"
+          message={`File ${name} directly, with no payment?`}
+          confirmLabel="File directly"
+          onConfirm={async () => direct.start()}
+          onClose={() => setAsking(null)}
+        />
+      )}
+      {asking === 'trash' && (
+        <ConfirmDialog
+          title="Move to Trash"
+          message={`Move ${name} to the Trash? You can restore it from the Trash.`}
+          confirmLabel="Move to Trash"
+          onConfirm={async () => {
+            await api.del(`/api/documents/${bill.id}`);
+            await refresh();
+          }}
+          onClose={() => setAsking(null)}
+        />
+      )}
+    </li>
+  );
+}
+

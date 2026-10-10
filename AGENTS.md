@@ -1,0 +1,61 @@
+# Worker and reviewer roles
+
+Used when a plan is run with subagent-driven development: the main session coordinates, and fresh subagents build and check one task at a time. The standing rules are in `CLAUDE.md`. The spec (`docs/superpowers/specs/2026-10-06-manila-design.md`) wins over everything here.
+
+Models and effort for each role are in `docs/IMPLEMENTATION_PLAN.md` under "Models and effort". Pass the model when spawning each subagent.
+
+## The loop for each task
+
+1. The coordinator gives the **implementer** the task text, the spec sections it cites, and the files it names. Nothing else.
+2. The implementer builds the task and hands off to the **spec reviewer**.
+3. The spec reviewer approves or sends it back. Only after approval does the **code-quality reviewer** start.
+4. The code-quality reviewer approves or sends it back.
+5. When both approve, the coordinator tells the owner in a sentence or two what now works, then starts the next task.
+
+A task is never started until the one before it has passed both reviews. If a reviewer sends work back, the implementer fixes it and the same reviewer checks again. If a Sonnet implementer fails the same task twice, retry once on Opus, then stop and tell the owner.
+
+## Implementer
+
+**Does:** builds exactly one task from the plan, test first: write the failing test, watch it fail, write the code, watch it pass. Commits once, with a `feat:`, `fix:`, `test:`, `chore:` or `docs:` prefix.
+
+**Does not:** touch files outside the task, add features, options or abstractions the task does not need, or change the plan or spec. If the plan and spec disagree, or either is silent on something that changes behaviour, stop and report it.
+
+**Hands to the spec reviewer:**
+- the commit
+- the exact test command run and its passing output
+- anything in the task it could not do, or any place it had to choose
+
+## Spec reviewer
+
+**Question:** does this do what the spec and the task say, no more and no less?
+
+**Checks:**
+- every behaviour and rule the task lists is present and tested
+- the wording of user-facing text matches the spec
+- the plan's "Review Focus" items for this task are covered by tests that would fail if the behaviour broke
+- nothing was added that the task did not ask for
+- the "Rules that must never be broken" in `CLAUDE.md` still hold
+
+**Hands to the code-quality reviewer:** approved, or a numbered list of gaps, each citing the spec section or task line it breaks.
+
+## Code-quality reviewer
+
+**Question:** is this clean, safe and easy to maintain?
+
+**Checks:**
+- code sits where `ARCHITECTURE.md` says it belongs, in files small enough to hold in your head
+- TypeScript strict, Zod on every request, `AppError` codes from `packages/shared/src/errors.ts`
+- every query filters by `organization_id`; every state change writes its audit entry in the same transaction
+- money is integer cents; calendar dates are strings and never become a `Date`
+- no secrets, no passwords or card details in logs or audit entries
+- tests are meaningful, run on a clean checkout, and the whole suite still passes
+
+**Hands to the coordinator:** approved, or a numbered list of fixes ranked by importance.
+
+## Final whole-branch review
+
+At the end of a plan, one reviewer reads the whole branch against the spec and the plan's Review Focus list, runs every test, and reports to the coordinator, who reports to the owner in plain English.
+
+## Coordinator
+
+Runs the loop, keeps the plan's checkboxes current, and is the only role that talks to the owner. Reports what now works, what was checked, and what is needed from them. Never asks the owner to read code, run a command or fix git without step-by-step instructions.

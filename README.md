@@ -8,7 +8,7 @@ First customer: Sherman Oaks Medical Supplies. Target: version 1.0.0 live on Jan
 
 ## Status
 
-Design approved. Plan 1 (core cabinet) is written and not yet built. Current version: none released.
+Design approved. Plan 1 (core cabinet) and Plan 1b (the owner's changes after trying Plan 1) are built (0.2.0-beta): sign-in with a slowdown after repeated wrong passwords, the cabinet and its folders, one Add document flow (invoices, receipts, credit memos, other documents), Open Bills and Receipts waiting, Manila asking before it creates a vendor or folder, Edit details, bundling a receipt with its invoices and credit memos, the combined PDF, the Trash, users and the audit trail. Current version: 0.2.0-beta. Plans 2 to 7 are not built yet.
 
 ## Where things are
 
@@ -20,7 +20,7 @@ Design approved. Plan 1 (core cabinet) is written and not yet built. Current ver
 | `docs/APP_FLOW.md` | Every screen and how a user moves between them |
 | `docs/DESIGN_BRIEF.md` | Look and feel of the Simple view |
 | `docs/BACKEND_SCHEMA.md` | Database tables and the rules the server enforces |
-| `docs/IMPLEMENTATION_PLAN.md` | The seven build plans and the schedule |
+| `docs/IMPLEMENTATION_PLAN.md` | The build plans (1, 1b, 2 to 7) and the schedule |
 | `docs/superpowers/plans/` | The detailed, task-by-task plan for each part |
 | `ARCHITECTURE.md` | How the parts of the system fit together |
 | `CLAUDE.md` | Standing instructions for AI coding sessions in this repository |
@@ -31,7 +31,39 @@ Two documents are written later, with the plan that builds what they describe: t
 
 ## Running it
 
-Nothing to run yet. Plan 1, Task 1 adds the commands, and this section is updated then.
+Needs Node.js 22 and pnpm 10. Install once with `pnpm install`.
+
+- Run all tests: `pnpm -r test`
+- Check the code for type errors: `pnpm typecheck`
+- Run only the screen tests: `pnpm --filter @manila/web test`
+- Run the end-to-end check in a real browser: `pnpm e2e`
+- Build the screens: `pnpm build`
+- Start the server: `pnpm --filter @manila/server start` (needs `DATABASE_URL`; brings the database up to date, then listens on port 3000 and serves the built screens; `/api/health` shows the version)
+- Work on the screens: `pnpm --filter @manila/web dev` (with the server running)
+- Clear a sign-in wait in an emergency (for example when the only Admin is waiting): `pnpm --filter @manila/server reset-sign-in <username>`, or `pnpm --filter @manila/server reset-sign-in --all` for every username and network address. Run it on the server with the same `DATABASE_URL`. It prints one sentence and records "Server command" in the audit trail. An Admin can reset one person from the Users screen instead.
+
+### First run (for a technical helper)
+
+1. Make an empty PostgreSQL database and set `DATABASE_URL` to its address, for example `postgres://user:password@localhost:5432/manila`.
+2. Build the screens once with `pnpm build`.
+3. Start the server once with `pnpm --filter @manila/server start`. This sets up the database tables. Leave it running.
+4. In a second window, with the same `DATABASE_URL`, make the first Admin: `pnpm --filter @manila/server create-admin <username> "<Display Name>"`. It asks for a password (at least 12 characters) twice.
+5. Open `http://localhost:3000` and sign in with that login. The Admin adds everyone else from the Users screen.
+
+### Settings
+
+Set in the server's environment, never in the repository.
+
+| Setting | What it does |
+|---|---|
+| `DATABASE_URL` | Address of the PostgreSQL database. Required. |
+| `PORT` | Port the server listens on. Default `3000`. |
+| `MANILA_DATA_DIR` | Folder where uploaded files are kept. Default `./data`, relative to `apps/server`. Keep it backed up. |
+| `MANILA_WEB_DIR` | Folder holding the built screens. Default `apps/web/dist`. |
+| `LOG_LEVEL` | How much the server writes to its log: `error`, `warn`, `info` (default) or `debug`. Cookies and request bodies are never logged. |
+| `ORGANIZATION_NAME` | Company name used by `create-admin` the first time it runs. Default "My Company". |
+
+Sign-in slowdown (not a setting; fixed): 5 wrong passwords for one username, or 20 from one network address, make sign-in wait 30 seconds; each further wrong password doubles the wait, up to 15 minutes. There is never a permanent lock-out. Counts are forgotten after an hour without a wrong password. Manila counts by the network address it sees. Behind a proxy (Tailscale Serve and the like) the real client address must be passed through (Fastify's `trustProxy` set to match the proxy), or everyone shares one address count and 20 wrong passwords from anyone pause sign-in for the whole office. The Admin sees "Sign-ins from an address are paused" on the Users screen and can press **Reset all sign-in waits**. Manila must run as a single server process, because the check-then-count step is locked inside the process.
 
 ## Versions
 

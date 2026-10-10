@@ -1,0 +1,9 @@
+ALTER TABLE "documents" DROP CONSTRAINT "documents_type_valid";--> statement-breakpoint
+ALTER TABLE "documents" ADD COLUMN "no_payment_reason_code" text;--> statement-breakpoint
+ALTER TABLE "documents" ADD COLUMN "no_payment_reason" text;--> statement-breakpoint
+ALTER TABLE "documents" ADD COLUMN "label" text;--> statement-breakpoint
+ALTER TABLE "documents" ADD CONSTRAINT "documents_total_sign" CHECK (("documents"."type" = 'credit_memo' and "documents"."total_cents" is not null and "documents"."total_cents" < 0) or ("documents"."type" <> 'credit_memo' and ("documents"."total_cents" is null or "documents"."total_cents" >= 0)));--> statement-breakpoint
+ALTER TABLE "documents" ADD CONSTRAINT "documents_label_misc_only" CHECK ("documents"."label" is null or "documents"."type" = 'misc');--> statement-breakpoint
+ALTER TABLE "documents" ADD CONSTRAINT "documents_no_payment_reason_code_valid" CHECK ("documents"."no_payment_reason_code" in ('card_refund', 'other'));--> statement-breakpoint
+ALTER TABLE "documents" ADD CONSTRAINT "documents_no_payment_reason_shape" CHECK (("documents"."no_payment_reason_code" is null and "documents"."no_payment_reason" is null) or ("documents"."no_payment_reason_code" = 'card_refund' and "documents"."no_payment_reason" is null) or ("documents"."no_payment_reason_code" is not null and "documents"."no_payment_reason_code" = 'other' and "documents"."no_payment_reason" is not null and char_length("documents"."no_payment_reason") between 1 and 120));--> statement-breakpoint
+ALTER TABLE "documents" ADD CONSTRAINT "documents_type_valid" CHECK ("documents"."type" in ('invoice', 'receipt', 'credit_memo', 'misc'));

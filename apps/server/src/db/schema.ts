@@ -1,0 +1,260 @@
+import { sql } from 'drizzle-orm';
+import {
+  boolean,
+  check,
+  date,
+  index,
+  integer,
+  jsonb,
+  pgTable,
+  text,
+  timestamp,
+  uniqueIndex,
+  uuid,
+} from 'drizzle-orm/pg-core';
+import type { DocumentType } from '@manila/shared';
+
+const id = () => uuid('id').primaryKey().defaultRandom();
+const createdAt = () => timestamp('created_at', { withTimezone: true }).notNull().defaultNow();
+const organizationId = () =>
+  uuid('organization_id')
+    .notNull()
+    .references(() => organizations.id);
+
+export const organizations = pgTable('organizations', {
+  id: id(),
+  createdAt: createdAt(),
+  name: text('name').notNull(),
+});
+
+export const users = pgTable(
+  'users',
+  {
+    id: id(),
+    organizationId: organizationId(),
+    createdAt: createdAt(),
+    username: text('username').notNull(),
+    displayName: text('display_name').notNull(),
+    passwordHash: text('password_hash').notNull(),
+    role: text('role').$type<'admin' | 'filer' | 'viewer'>().notNull(),
+    active: boolean('active').notNull().default(true),
+  },
+  (t) => [
+    uniqueIndex('users_org_username_uq').on(t.organizationId, t.username),
+    check('users_username_lower', sql`${t.username} = lower(${t.username})`),
+    check('users_role_valid', sql`${t.role} in ('admin', 'filer', 'viewer')`),
+  ],
+);
+
+export const sessions = pgTable('sessions', {
+  id: id(),
+  organizationId: organizationId(),
+  createdAt: createdAt(),
+  userId: uuid('user_id')
+    .notNull()
+    .references(() => users.id),
+  tokenHash: text('token_hash').notNull().unique(),
+  lastSeenAt: timestamp('last_seen_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** Counters for the sign-in slowdown, like sessions.last_seen_at: they are not audited; the audit entry is written when a wait starts. */
+export const signInThrottles = pgTable(
+  'sign_in_throttles',
+  {
+    id: id(),
+    organizationId: organizationId(),
+    createdAt: createdAt(),
+    /** `username` (key is the lower-cased username as typed) or `address` (key is the network address). */
+    kind: text('kind').$type<'username' | 'address'>().notNull(),
+    key: text('key').notNull(),
+    failures: integer('failures').notNull(),
+    lastFailedAt: timestamp('last_failed_at', { withTimezone: true }).notNull(),
+    blockedUntil: timestamp('blocked_until', { withTimezone: true }),
+  },
+  (t) => [
+    uniqueIndex('sign_in_throttles_org_kind_key_uq').on(t.organizationId, t.kind, t.key),
+    check('sign_in_throttles_kind_valid', sql`${t.kind} in ('username', 'address')`),
+  ],
+);
+
+export const settings = pgTable(
+  'settings',
+  {
+    id: id(),
+    organizationId: organizationId(),
+    createdAt: createdAt(),
+    key: text('key').notNull(),
+    value: jsonb('value').notNull(),
+  },
+  (t) => [uniqueIndex('settings_org_key_uq').on(t.organizationId, t.key)],
+);
+
+export const vendors = pgTable(
+  'vendors',
+  {
+    id: id(),
+    organizationId: organizationId(),
+    createdAt: createdAt(),
+    name: text('name').notNull(),
+    nameKey: text('name_key').notNull(),
+  },
+  (t) => [uniqueIndex('vendors_org_name_key_uq').on(t.organizationId, t.nameKey)],
+);
+
+export const vendorAliases = pgTable(
+  'vendor_aliases',
+  {
+    id: id(),
+    organizationId: organizationId(),
+    createdAt: createdAt(),
+    vendorId: uuid('vendor_id')
+      .notNull()
+      .references(() => vendors.id),
+    aliasKey: text('alias_key').notNull(),
+  },
+  (t) => [uniqueIndex('vendor_aliases_org_alias_key_uq').on(t.organizationId, t.aliasKey)],
+);
+
+export const years = pgTable(
+  'years',
+  {
+    id: id(),
+    organizationId: organizationId(),
+    createdAt: createdAt(),
+    year: integer('year').notNull(),
+    status: text('status').$type<'open' | 'closed'>().notNull().default('open'),
+  },
+  (t) => [
+    uniqueIndex('years_org_year_uq').on(t.organizationId, t.year),
+    check('years_status_valid', sql`${t.status} in ('open', 'closed')`),
+  ],
+);
+
+export const folders = pgTable(
+  'folders',
+  {
+    id: id(),
+    organizationId: organizationId(),
+    createdAt: createdAt(),
+    year: integer('year').notNull(),
+    title: text('title').notNull(),
+    vendorId: uuid('vendor_id').references(() => vendors.id),
+    archivedAt: timestamp('archived_at', { withTimezone: true }),
+  },
+  (t) => [
+    uniqueIndex('folders_org_year_vendor_uq')
+      .on(t.organizationId, t.year, t.vendorId)
+      .where(sql`${t.vendorId} is not null`),
+  ],
+);
+
+export const bundles = pgTable(
+  'bundles',
+  {
+    id: id(),
+    organizationId: organizationId(),
+    createdAt: createdAt(),
+    vendorId: uuid('vendor_id')
+      .notNull()
+      .references(() => vendors.id),
+    folderId: uuid('folder_id')
+      .notNull()
+      .references(() => folders.id),
+    createdBy: uuid('created_by')
+      .notNull()
+      .references(() => users.id),
+  },
+  (t) => [index('bundles_org_folder_idx').on(t.organizationId, t.folderId)],
+);
+
+export const documents = pgTable(
+  'documents',
+  {
+    id: id(),
+    organizationId: organizationId(),
+    createdAt: createdAt(),
+    sha256: text('sha256').notNull(),
+    mime: text('mime').notNull(),
+    sizeBytes: integer('size_bytes').notNull(),
+    originalName: text('original_name').notNull(),
+    type: text('type').$type<DocumentType>().notNull(),
+    vendorId: uuid('vendor_id').references(() => vendors.id),
+    invoiceNumber: text('invoice_number'),
+    invoiceNumberKey: text('invoice_number_key'),
+    /** Invoice date for invoices, payment date for receipts. */
+    docDate: date('doc_date', { mode: 'string' }),
+    poNumber: text('po_number'),
+    totalCents: integer('total_cents'),
+    source: text('source').$type<'upload' | 'email' | 'scan'>().notNull(),
+    location: text('location')
+      .$type<'open_bills' | 'unattached' | 'bundle' | 'folder' | 'trash'>()
+      .notNull(),
+    folderId: uuid('folder_id').references(() => folders.id),
+    bundleId: uuid('bundle_id').references(() => bundles.id),
+    noPayment: boolean('no_payment').notNull().default(false),
+    /** Why a document with a dollar amount was filed without a payment: a card refund, or another reason in words. */
+    noPaymentReasonCode: text('no_payment_reason_code').$type<'card_refund' | 'other'>(),
+    noPaymentReason: text('no_payment_reason'),
+    /** The "What is it?" name of an other document (type misc). */
+    label: text('label'),
+    permanent: boolean('permanent').notNull().default(false),
+    /** Set when the Permanent tag is removed: the document keeps showing in later years' folders up to this year. */
+    permanentUntilYear: integer('permanent_until_year'),
+    trashedFrom: jsonb('trashed_from'),
+    createdBy: uuid('created_by')
+      .notNull()
+      .references(() => users.id),
+  },
+  (t) => [
+    index('documents_org_location_idx').on(t.organizationId, t.location),
+    index('documents_org_bundle_idx').on(t.organizationId, t.bundleId),
+    index('documents_org_folder_idx').on(t.organizationId, t.folderId),
+    index('documents_org_vendor_invoice_key_idx').on(
+      t.organizationId,
+      t.vendorId,
+      t.invoiceNumberKey,
+    ),
+    check('documents_type_valid', sql`${t.type} in ('invoice', 'receipt', 'credit_memo', 'misc')`),
+    // A credit memo's total is below zero; everything else is never below zero. "Has a total" is checked by Zod and the
+    // service, not here, so rows made before totals were required still load.
+    check(
+      'documents_total_sign',
+      sql`(${t.type} = 'credit_memo' and ${t.totalCents} is not null and ${t.totalCents} < 0) or (${t.type} <> 'credit_memo' and (${t.totalCents} is null or ${t.totalCents} >= 0))`,
+    ),
+    check('documents_label_misc_only', sql`${t.label} is null or ${t.type} = 'misc'`),
+    check('documents_no_payment_reason_code_valid', sql`${t.noPaymentReasonCode} in ('card_refund', 'other')`),
+    check(
+      'documents_no_payment_reason_shape',
+      sql`(${t.noPaymentReasonCode} is null and ${t.noPaymentReason} is null) or (${t.noPaymentReasonCode} = 'card_refund' and ${t.noPaymentReason} is null) or (${t.noPaymentReasonCode} is not null and ${t.noPaymentReasonCode} = 'other' and ${t.noPaymentReason} is not null and char_length(${t.noPaymentReason}) between 1 and 120)`,
+    ),
+    check('documents_source_valid', sql`${t.source} in ('upload', 'email', 'scan')`),
+    check(
+      'documents_location_valid',
+      sql`${t.location} in ('open_bills', 'unattached', 'bundle', 'folder', 'trash')`,
+    ),
+  ],
+);
+
+export const auditEntries = pgTable(
+  'audit_entries',
+  {
+    id: id(),
+    organizationId: organizationId(),
+    createdAt: createdAt(),
+    at: timestamp('at', { withTimezone: true }).notNull().defaultNow(),
+    userId: uuid('user_id').references(() => users.id),
+    userName: text('user_name').notNull(),
+    action: text('action').notNull(),
+    entityType: text('entity_type').notNull(),
+    entityId: text('entity_id').notNull(),
+    summary: text('summary').notNull(),
+    before: jsonb('before'),
+    after: jsonb('after'),
+    /** The vendor this entry is about, when there is one, so the trail can be filtered by vendor. */
+    vendorId: uuid('vendor_id').references(() => vendors.id),
+  },
+  (t) => [
+    index('audit_entries_org_at_idx').on(t.organizationId, t.at),
+    index('audit_entries_org_vendor_idx').on(t.organizationId, t.vendorId),
+  ],
+);

@@ -1,0 +1,47 @@
+# Mutation testing on the risky modules (money, amounts, bundle amounts, document edits, upload keys, sign-in throttle).
+# Stryker makes small deliberate breaks in the code and checks that a test fails each time. A break no test
+# notices is a "survivor": it shows a missing test. Runs by hand ("Run workflow") and every Monday morning.
+# It is slow, so it never runs on ordinary pushes.
+#
+# Each package fails the run if its mutation score falls below its "break" number in its stryker.config.json:
+# shared 70, web 60, server 60. These are deliberately low starting points; raise them as the scores allow.
+name: Mutation testing
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 5 * * 1" # Mondays, 05:17 UTC
+
+permissions:
+  contents: read
+
+jobs:
+  mutation:
+    name: Mutation testing (${{ matrix.package }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      matrix:
+        package: [shared, web, server]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run mutation:${{ matrix.package }}
+
+      # Kept whether the score passed or not. Download it from the run page and open mutation.html.
+      - name: Keep the mutation report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mutation-report-${{ matrix.package }}
+          path: |
+            packages/${{ matrix.package }}/reports/mutation/
+            apps/${{ matrix.package }}/reports/mutation/
+          if-no-files-found: ignore
+          retention-days: 30

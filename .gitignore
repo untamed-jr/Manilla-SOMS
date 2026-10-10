@@ -11,3 +11,7 @@ test-results/
 dist-demo/
 
 graphify-out/
+
+# Mutation testing output
+reports/
+.stryker-tmp/

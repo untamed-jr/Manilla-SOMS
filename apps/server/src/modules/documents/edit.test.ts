@@ -551,7 +551,8 @@ describe('what an edit may never do', () => {
 });
 
 describe('the year comes from the text of the date', () => {
-  it('gives the same moves with TZ=Pacific/Honolulu and TZ=Asia/Tokyo', async () => {
+  // Skipped under mutation testing only: Stryker runs tests in worker threads, where changing TZ has no effect.
+  it.skipIf(process.env.STRYKER_MUTATOR_WORKER !== undefined)('gives the same moves with TZ=Pacific/Honolulu and TZ=Asia/Tokyo', async () => {
     const original = process.env.TZ;
     try {
       for (const [tz, offset] of [

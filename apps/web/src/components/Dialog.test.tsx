@@ -201,11 +201,49 @@ describe('Dialog on a phone', () => {
     expect(document.documentElement.style.overflow).toBe('hidden');
     expect(document.body.style.overflow).toBe('hidden');
     // A finger dragging on the dark area would pull the page behind along (the rubber band on an iPhone).
-    const drag = new Event('touchmove', { bubbles: true, cancelable: true });
+    const drag = Object.assign(new Event('touchmove', { bubbles: true, cancelable: true }), { touches: [{}] });
     backdrop().dispatchEvent(drag);
     expect(drag.defaultPrevented).toBe(true);
     unmount();
     expect(document.documentElement.style.overflow).toBe('scroll');
+  });
+
+  it('lets a two-finger pinch go ahead, so a person can zoom in on a dialog', () => {
+    render(<Dialog title="Pick one" onClose={() => {}}><input aria-label="Name" /></Dialog>);
+    const sheet = screen.getByRole('dialog');
+    Object.defineProperty(sheet, 'scrollHeight', { value: 300, configurable: true });
+    Object.defineProperty(sheet, 'clientHeight', { value: 300, configurable: true });
+    for (const target of [backdrop(), screen.getByLabelText('Name')]) {
+      const pinch = Object.assign(new Event('touchmove', { bubbles: true, cancelable: true }), { touches: [{}, {}] });
+      target.dispatchEvent(pinch);
+      expect(pinch.defaultPrevented).toBe(false);
+    }
+    // One finger on the same sheet is still cancelled.
+    const drag = Object.assign(new Event('touchmove', { bubbles: true, cancelable: true }), { touches: [{}] });
+    screen.getByLabelText('Name').dispatchEvent(drag);
+    expect(drag.defaultPrevented).toBe(true);
+  });
+
+  it('keeps the page held while any dialog is open, whatever order they close in', () => {
+    document.documentElement.style.overflow = 'scroll';
+    document.body.style.overflow = 'auto';
+    function Two({ first, second }: { first: boolean; second: boolean }) {
+      return (
+        <>
+          {first && <Dialog title="First" onClose={() => {}}><input aria-label="A" /></Dialog>}
+          {second && <Dialog title="Second" onClose={() => {}}><input aria-label="B" /></Dialog>}
+        </>
+      );
+    }
+    const { rerender } = render(<Two first second={false} />);
+    rerender(<Two first second />);
+    // The first one opened closes first: the page must stay held for the second.
+    rerender(<Two first={false} second />);
+    expect(document.documentElement.style.overflow).toBe('hidden');
+    expect(document.body.style.overflow).toBe('hidden');
+    rerender(<Two first={false} second={false} />);
+    expect(document.documentElement.style.overflow).toBe('scroll');
+    expect(document.body.style.overflow).toBe('auto');
   });
 
   it('lets a drag inside a sheet that has more to scroll go ahead', () => {
@@ -213,7 +251,7 @@ describe('Dialog on a phone', () => {
     const sheet = screen.getByRole('dialog');
     Object.defineProperty(sheet, 'scrollHeight', { value: 900, configurable: true });
     Object.defineProperty(sheet, 'clientHeight', { value: 500, configurable: true });
-    const drag = new Event('touchmove', { bubbles: true, cancelable: true });
+    const drag = Object.assign(new Event('touchmove', { bubbles: true, cancelable: true }), { touches: [{}] });
     screen.getByLabelText('Name').dispatchEvent(drag);
     expect(drag.defaultPrevented).toBe(false);
   });
@@ -223,7 +261,7 @@ describe('Dialog on a phone', () => {
     const sheet = screen.getByRole('dialog');
     Object.defineProperty(sheet, 'scrollHeight', { value: 300, configurable: true });
     Object.defineProperty(sheet, 'clientHeight', { value: 300, configurable: true });
-    const drag = new Event('touchmove', { bubbles: true, cancelable: true });
+    const drag = Object.assign(new Event('touchmove', { bubbles: true, cancelable: true }), { touches: [{}] });
     screen.getByLabelText('Name').dispatchEvent(drag);
     expect(drag.defaultPrevented).toBe(true);
   });

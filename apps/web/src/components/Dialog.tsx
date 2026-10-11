@@ -4,6 +4,23 @@ import { isTouchFirst } from '../touch.ts';
 
 const FOCUSABLE = 'a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])';
 
+/** How many dialogs hold the page still. The page is locked when the first opens and let go when the last closes, in any order. */
+let openDialogs = 0;
+let heldOverflow = { root: '', body: '' };
+function holdPage() {
+  if (openDialogs++ === 0) {
+    heldOverflow = { root: document.documentElement.style.overflow, body: document.body.style.overflow };
+    document.documentElement.style.overflow = 'hidden';
+    document.body.style.overflow = 'hidden';
+  }
+}
+function releasePage() {
+  if (--openDialogs === 0) {
+    document.documentElement.style.overflow = heldOverflow.root;
+    document.body.style.overflow = heldOverflow.body;
+  }
+}
+
 type Props = {
   title: string;
   onClose: () => void;
@@ -37,19 +54,16 @@ export function Dialog({ title, onClose, children, initialFocus, locked = false,
     (start ?? box.current)?.focus();
     // The page behind stays still: neither the page nor the body scrolls, and a finger dragging on the dark area (or on
     // a sheet with nothing to scroll) would only pull the page behind along, so that drag is cancelled.
-    const root = document.documentElement;
-    const body = document.body;
-    const rootScroll = root.style.overflow;
-    const scroll = body.style.overflow;
-    root.style.overflow = 'hidden';
-    body.style.overflow = 'hidden';
-    const holdPage = (e: TouchEvent) => {
+    holdPage();
+    const stopDrag = (e: TouchEvent) => {
+      // Two fingers are a pinch to zoom, which a person may always do.
+      if (e.touches.length > 1) return;
       const sheet = box.current;
       const scrollsInside = sheet !== null && sheet.contains(e.target as Node) && sheet.scrollHeight > sheet.clientHeight;
       if (!scrollsInside && e.cancelable) e.preventDefault();
     };
     const shade = backdrop.current;
-    shade?.addEventListener('touchmove', holdPage, { passive: false });
+    shade?.addEventListener('touchmove', stopDrag, { passive: false });
     // The sheet follows the part of the screen the on-screen keyboard leaves free, so Save stays in sight.
     const vv = window.visualViewport;
     let lastHeight = vv?.height ?? 0;
@@ -78,9 +92,8 @@ export function Dialog({ title, onClose, children, initialFocus, locked = false,
       document.removeEventListener('focusin', pullBack);
       vv?.removeEventListener('resize', follow);
       vv?.removeEventListener('scroll', follow);
-      shade?.removeEventListener('touchmove', holdPage);
-      root.style.overflow = rootScroll;
-      body.style.overflow = scroll;
+      shade?.removeEventListener('touchmove', stopDrag);
+      releasePage();
       if (opener?.isConnected) opener.focus();
       else document.getElementById('main')?.focus();
     };

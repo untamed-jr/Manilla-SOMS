@@ -101,6 +101,8 @@ export async function expectSheetFitsPhone(page: Page, name: string | RegExp, wh
     const style = (node: Element, prop: string) => getComputedStyle(node).getPropertyValue(prop);
     if (style(document.documentElement, 'overflow') !== 'hidden' || style(document.body, 'overflow') !== 'hidden') problems.push('the page behind can still scroll');
     if (style(el, 'overscroll-behavior') !== 'contain contain' && style(el, 'overscroll-behavior') !== 'contain') problems.push('the sheet lets a drag pull the page behind it');
+    const touch = style(el, 'touch-action');
+    if (!touch.includes('pinch-zoom') || !touch.includes('pan-y')) problems.push(`the sheet's touch-action is "${touch}": it must allow scrolling and pinch-zoom`);
     return problems;
   });
   expect(found, `${where}: the sheet on a phone`).toEqual([]);

@@ -27,6 +27,13 @@ describe.each(['index.html', 'demo.html'])('%s viewport', (page) => {
 
 describe('the stylesheet', () => {
   const css = read('src/theme.css');
+  it('lets a person pinch to zoom inside a dialog', () => {
+    const rule = (selector: string) => new RegExp(`(?:^|\\n)${selector.replace('.', '\\.')}\\s*\\{([^}]*)\\}`).exec(css)?.[1] ?? '';
+    for (const selector of ['.dialog-backdrop', '.dialog']) {
+      const touch = /touch-action:\s*([^;]*);/.exec(rule(selector))?.[1] ?? '';
+      expect(touch, `${selector} touch-action`).toContain('pinch-zoom');
+    }
+  });
   it('keeps the top bar below the status bar and the footer above the home bar', () => {
     expect(css).toMatch(/padding:[^;]*env\(safe-area-inset-top\)/);
     expect(css).toMatch(/padding:[^;]*env\(safe-area-inset-bottom\)/);

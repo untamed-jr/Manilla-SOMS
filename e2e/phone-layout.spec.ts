@@ -188,11 +188,16 @@ test.describe('dialogs on a phone', () => {
     const dialog = await openAdd(page, 'Invoice');
     await withKeyboard(page, async () => {
       const save = dialog.getByRole('button', { name: 'Save' });
+      const sheet = page.getByRole('dialog');
+      await expect(save).toBeInViewport({ ratio: 1 });
       const before = await save.boundingBox();
-      await dialog.getByLabel('PO number (optional)').scrollIntoViewIfNeeded();
-      const scrolled = await page.getByRole('dialog').evaluate((el) => el.scrollTop);
-      expect(scrolled, 'the boxes scrolled inside the sheet').toBeGreaterThan(0);
+      const titleBefore = await sheet.locator('.dialog__title').boundingBox();
+      // A real wheel turn over the sheet, as a finger drag would be: the boxes move, the buttons and title do not.
+      await page.mouse.move(40, 150);
+      await page.mouse.wheel(0, 400);
+      await expect.poll(() => sheet.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
       expect(await save.boundingBox()).toEqual(before);
+      expect(await sheet.locator('.dialog__title').boundingBox()).toEqual(titleBefore);
       await expect(page.locator('html')).toHaveJSProperty('scrollTop', 0);
     });
   });

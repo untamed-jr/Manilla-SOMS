@@ -1,4 +1,5 @@
 import { fileHref } from '../config.ts';
+import { fileLinkNote, fileLinkTarget } from '../standalone.ts';
 import { useId, useState } from 'react';
 import type { DocumentDto } from '@manila/shared';
 import { api } from '../api.ts';
@@ -37,8 +38,8 @@ export function ReceiptsWaiting({ receipts, onAttach, onSaved }: Props) {
               </dl>
             </div>
             <div className="bill__actions">
-              <a href={fileHref(`/api/documents/${r.id}/file`)} target="_blank" rel="noopener noreferrer" className="bill__link">
-                Open original<span className="sr-only"> of {nameOf(r)} (opens in a new tab)</span>
+              <a href={fileHref(`/api/documents/${r.id}/file`)} target={fileLinkTarget()} rel="noopener noreferrer" className="bill__link">
+                Open original<span className="sr-only"> of {nameOf(r)} {fileLinkNote()}</span>
               </a>
               <button type="button" className="button" onClick={() => onAttach(r)}>
                 Attach to bills<span className="sr-only"> {nameOf(r)}</span>

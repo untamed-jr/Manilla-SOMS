@@ -55,6 +55,7 @@ test('every screen fits a phone', async ({ page }) => {
   await expectPhoneFriendly(page, 'Sign in');
 
   await signInOnPhone(page, 'filer');
+  await expect(page.getByRole('button', { name: 'Back' })).toHaveCount(0); // in a browser, the browser has its own
   await expectPhoneFriendly(page, 'Home (empty)');
 
   // Three invoices with a long vendor name; two get a receipt, so there is a drawer, a folder and an open bill.
@@ -88,6 +89,8 @@ test('every screen fits a phone', async ({ page }) => {
   await page.getByRole('link', { name: new RegExp(`^${vendor()}`) }).tap();
   await expect(page.getByRole('heading', { level: 1, name: vendor() })).toBeVisible();
   await expectPhoneFriendly(page, 'Folder');
+  // In a browser a document still opens in a new tab (the app opens it in the same window: see "the iPhone app").
+  await expect(page.getByRole('link', { name: /Print or open/ }).first()).toHaveAttribute('target', '_blank');
 
   await goTo(page, 'Trash', 'Trash');
   await expectPhoneFriendly(page, 'Trash');
@@ -144,6 +147,73 @@ test.describe('at computer width', () => {
     await expect(page.getByRole('button', { name: 'Menu' })).toBeHidden();
     await expect(page.getByRole('navigation', { name: 'Main' }).getByRole('link')).toHaveText(['Home', 'Open Bills', 'Trash']);
     await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible();
+  });
+});
+
+test.describe('the iPhone app (full screen)', () => {
+  // The iPhone sets navigator.standalone when Manila is opened from the Home Screen; Chromium cannot be an iPhone, so the flag is set by hand.
+  test.beforeEach(async ({ page }) => {
+    await page.addInitScript(() => Object.defineProperty(navigator, 'standalone', { value: true }));
+  });
+
+  test('Back is there on every page except Home and Sign in, fits next to the name and the Menu, and goes to the parent', async ({ page }) => {
+    const back = page.getByRole('button', { name: 'Back' });
+    await page.goto('/login');
+    await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
+    await expect(back).toHaveCount(0);
+    await expect(page.getByText(/Tip: add Manila to your Home Screen/)).toHaveCount(0); // already in the app
+    await signInOnPhone(page, 'filer');
+    await expect(back).toHaveCount(0);
+
+    await page.getByRole('link', { name: /^2027/ }).tap();
+    await expect(page.getByRole('heading', { level: 1, name: /2027/ })).toBeVisible();
+    await expect(back).toBeVisible();
+    await expectPhoneFriendly(page, 'Drawer in the app');
+    await page.getByRole('link', { name: new RegExp(`^${vendor()}`) }).tap();
+    await expect(page.getByRole('heading', { level: 1, name: vendor() })).toBeVisible();
+    await expectPhoneFriendly(page, 'Folder in the app');
+
+    // One row: Back, the name and the Menu side by side, none wrapped onto a second line.
+    const [b, name, menu] = await Promise.all([back, page.locator('.app-bar__name'), page.getByRole('button', { name: 'Menu' })].map((l) => l.boundingBox()));
+    expect(b!.width).toBeGreaterThanOrEqual(44);
+    expect(b!.height).toBeGreaterThanOrEqual(44);
+    expect(name!.y).toBe(b!.y);
+    expect(menu!.y).toBe(b!.y);
+    expect(b!.x + b!.width).toBeLessThanOrEqual(name!.x);
+    expect(name!.x + name!.width).toBeLessThanOrEqual(menu!.x);
+
+    await back.tap();
+    await expect(page.getByRole('heading', { level: 1, name: /2027/ })).toBeVisible();
+    await back.tap();
+    await expect(page.getByRole('heading', { name: 'Your filing cabinet' })).toBeVisible();
+    await expect(back).toHaveCount(0);
+
+    // The page itself, opened straight from an address (nothing earlier in Manila): Back goes Home, not out of the app.
+    await page.goto('/trash');
+    await expect(page.getByRole('heading', { level: 1, name: 'Trash' })).toBeVisible();
+    await back.tap();
+    await expect(page.getByRole('heading', { name: 'Your filing cabinet' })).toBeVisible();
+  });
+
+  test('a document opens in the same window, and the swipe back returns to the folder', async ({ page, context }) => {
+    await signInOnPhone(page, 'filer');
+    await page.getByRole('link', { name: /^2027/ }).tap();
+    await page.getByRole('link', { name: new RegExp(`^${vendor()}`) }).tap();
+    await expect(page.getByRole('heading', { level: 1, name: vendor() })).toBeVisible();
+    // A document inside a bundle, and the bundle's own PDF: neither asks for a new tab.
+    await page.locator('.bundle__head').first().tap();
+    await expect(page.locator('a.doc__name').first()).not.toHaveAttribute('target', /./);
+    const link = page.getByRole('link', { name: /Print or open/ }).first();
+    await expect(link).not.toHaveAttribute('target', /./);
+    await expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+    const opened = context.waitForEvent('page', { timeout: 1500 }).then(() => true, () => false);
+    await link.tap();
+    await page.waitForURL(/\/api\/bundles\/[^/]+\/pdf/);
+    expect(await opened, 'no new tab').toBe(false);
+    expect(context.pages()).toHaveLength(1);
+    // The browser's own Back (the iPhone swipes from the left edge) returns to the folder, still signed in.
+    await page.goBack();
+    await expect(page.getByRole('heading', { level: 1, name: vendor() })).toBeVisible();
   });
 });
 

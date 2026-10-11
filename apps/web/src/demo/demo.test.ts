@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { createElement } from 'react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { setStandalone } from '../standalone.ts';
 import { fileHref, ROUTER_FUTURE, setFileHref } from '../config.ts';
 import { DEMO_BANNER, DemoApp, installDemoApi } from './DemoApp.tsx';
 import { DEMO_PASSWORD, demoOptions } from './sample-data.ts';
@@ -18,6 +19,7 @@ const REAL_VENDORS = [
 
 let restore: (() => void) | null = null;
 afterEach(() => {
+  setStandalone(null);
   cleanup(); // before the real fetch comes back, so no screen asks the mock server after its test
   restore?.();
   restore = null;
@@ -94,5 +96,23 @@ describe('the demo', () => {
     openDemo('/file-unavailable');
     expect(await screen.findByText(DEMO_BANNER)).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Files cannot be opened in the demo' })).toBeInTheDocument();
+    expect(screen.getByText(/You can close this tab/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Back' })).not.toBeInTheDocument();
+  });
+
+  it('in the iPhone app a file link stays in the window, and that page has its own Back to the demo', async () => {
+    setStandalone(true);
+    restore = installDemoApi();
+    const user = userEvent.setup();
+    openDemo('/login');
+    await signIn('filer');
+    // Home has no Back; the file page has no top bar, so it carries its own.
+    expect(await screen.findByText('Demo Filer')).toBeInTheDocument();
+    cleanup();
+    openDemo('/file-unavailable');
+    expect(screen.queryByText(/You can close this tab/)).not.toBeInTheDocument();
+    await user.click(await screen.findByRole('button', { name: 'Back' }));
+    // Nothing earlier in this test window, so Back goes Home (the demo stays signed in).
+    expect(await screen.findByRole('heading', { name: 'Your filing cabinet' })).toBeInTheDocument();
   });
 });

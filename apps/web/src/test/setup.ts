@@ -48,3 +48,6 @@ afterEach(() => {
   server.resetHandlers();
 });
 afterAll(() => server.close());
+
+// jsdom has no scrolling and only complains when asked to. The screens scroll to the top on every move.
+if (typeof window !== 'undefined') window.scrollTo = (() => {}) as typeof window.scrollTo;

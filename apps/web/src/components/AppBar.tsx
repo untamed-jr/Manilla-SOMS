@@ -1,9 +1,10 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { NavLink } from 'react-router-dom';
+import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import type { Role } from '@manila/shared';
 import { useSession } from '../auth.tsx';
 import { PRODUCT_NAME } from '../config.ts';
 import { useOpenBillsCount } from '../openBills.ts';
+import { hasEarlierPageInApp, isStandalone } from '../standalone.ts';
 
 type NavItem = { to: string; label: string; roles?: Role[]; end?: boolean };
 
@@ -21,6 +22,10 @@ export function AppBar() {
   // A viewer sees the link only once the server has said Open Bills is allowed for them.
   const openBills = useOpenBillsCount(user?.role === 'viewer');
   const showOpenBills = user?.role !== 'viewer' || openBills.isSuccess;
+  const navigate = useNavigate();
+  const { pathname } = useLocation();
+  // The full-screen iPhone app has no browser bar, so Back is here: on every page except Home and Sign in.
+  const showBack = isStandalone() && pathname !== '/' && pathname !== '/login';
   const panelId = useId();
   const [open, setOpen] = useState(false);
   const bar = useRef<HTMLElement>(null);
@@ -53,6 +58,12 @@ export function AppBar() {
 
   return (
     <header className="app-bar" ref={bar}>
+      {showBack && (
+        // Back through Manila's own pages; with none before this one (opened from a link, or after leaving the app), Home.
+        <button type="button" className="button button--quiet app-bar__back" onClick={() => (hasEarlierPageInApp() ? navigate(-1) : navigate('/', { replace: true }))}>
+          <span aria-hidden="true" className="app-bar__chevron">‹</span> Back
+        </button>
+      )}
       <NavLink to="/" className="app-bar__name">{PRODUCT_NAME}</NavLink>
       {user && (
         <>

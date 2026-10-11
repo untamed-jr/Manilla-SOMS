@@ -1,6 +1,7 @@
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import type { FastifyInstance } from 'fastify';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { buildApp } from '../app.ts';
@@ -18,6 +19,12 @@ describe('serving the web app', () => {
     await mkdir(join(webDir, 'assets'), { recursive: true });
     await writeFile(join(webDir, 'index.html'), '<!doctype html><title>Manila</title><div id="root"></div>');
     await writeFile(join(webDir, 'assets', 'app.js'), 'console.log("app")');
+    // The real app files: the build copies apps/web/public into dist, so the real ones are served here.
+    const publicDir = fileURLToPath(new URL('../../../web/public', import.meta.url));
+    await mkdir(join(webDir, 'icons'), { recursive: true });
+    await copyFile(join(publicDir, 'manifest.webmanifest'), join(webDir, 'manifest.webmanifest'));
+    await copyFile(join(publicDir, 'icons', 'icon-192.png'), join(webDir, 'icons', 'icon-192.png'));
+    await copyFile(join(publicDir, 'icons', 'favicon.svg'), join(webDir, 'icons', 'favicon.svg'));
     db = await createTestDb();
     app = await buildApp({ db, dataDir: join(tmp, 'data'), webDir });
   });
@@ -83,6 +90,30 @@ describe('serving the web app', () => {
     expect(index.headers['cache-control']).toBe('no-cache');
     const deep = await app.inject({ method: 'GET', url: '/folders/1', headers: { accept: 'text/html' } });
     expect(deep.headers['cache-control']).toBe('no-cache');
+  });
+
+  it('serves the manifest as application/manifest+json, re-checked every time', async () => {
+    const res = await app.inject({ method: 'GET', url: '/manifest.webmanifest' });
+    expect(res.statusCode).toBe(200);
+    expect(res.headers['content-type']).toMatch(/^application\/manifest\+json/);
+    expect(res.headers['cache-control']).toBe('no-cache');
+    expect(res.json()).toMatchObject({ display: 'standalone', start_url: '/' });
+    // Asked for as a page, it is still the file and never index.html.
+    const asked = await app.inject({ method: 'GET', url: '/manifest.webmanifest', headers: { accept: 'text/html' } });
+    expect(asked.json().display).toBe('standalone');
+  });
+
+  it('serves the icons with their own types, and answers 404 for /sw.js', async () => {
+    const png = await app.inject({ method: 'GET', url: '/icons/icon-192.png' });
+    expect(png.statusCode).toBe(200);
+    expect(png.headers['content-type']).toBe('image/png');
+    expect(png.rawPayload.subarray(1, 4).toString()).toBe('PNG');
+    expect(png.headers['cache-control']).toBe('no-cache'); // not in /assets/, so not named by content: re-checked
+    const svg = await app.inject({ method: 'GET', url: '/icons/favicon.svg' });
+    expect(svg.headers['content-type']).toMatch(/^image\/svg\+xml/);
+    const sw = await app.inject({ method: 'GET', url: '/sw.js', headers: { accept: 'text/html' } });
+    expect(sw.statusCode).toBe(404);
+    expect(sw.json().error.code).toBe('NOT_FOUND');
   });
 
   it('still answers an unknown /api path with the JSON not-found message', async () => {

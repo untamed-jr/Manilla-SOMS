@@ -34,4 +34,35 @@ describe('built web app', () => {
     }
     expect(hits).toEqual([]);
   }, 120_000);
+
+  it('ships the manifest and the icons, and builds no service worker and registers none', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'manila-web-sw-'));
+    try {
+      await build({ logLevel: 'silent', build: { outDir: dir, emptyOutDir: true } });
+      const files = filesIn(dir).map((f) => f.slice(dir.length + 1));
+      for (const name of ['manifest.webmanifest', 'icons/apple-touch-icon.png', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png', 'icons/favicon.svg']) {
+        expect(files, name).toContain(name);
+      }
+      expect(files.filter((f) => /(^|\/)(sw|service-worker|workbox[^/]*)\.js$/.test(f))).toEqual([]);
+      for (const file of filesIn(dir).filter((f) => /\.(html|js)$/.test(f))) {
+        expect(readFileSync(file, 'utf8'), file).not.toMatch(/serviceWorker/);
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 120_000);
+
+  it('builds the demo as one file with nothing from the public folder beside it', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'manila-demo-'));
+    try {
+      await build({ logLevel: 'silent', mode: 'demo', build: { outDir: dir, emptyOutDir: true } });
+      expect(filesIn(dir).map((f) => f.slice(dir.length + 1))).toEqual(['index.html']);
+      const html = readFileSync(join(dir, 'index.html'), 'utf8');
+      expect(html).toContain('name="apple-mobile-web-app-capable"');
+      expect(html).toMatch(/<link rel="apple-touch-icon" href="data:image\/png;base64,/);
+      expect(html).not.toMatch(/rel="manifest"|serviceWorker/);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 120_000);
 });

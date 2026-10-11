@@ -1,7 +1,8 @@
 import { getResponse } from 'msw';
-import { useLocation } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { App } from '../App.tsx';
 import { setFileHref } from '../config.ts';
+import { hasEarlierPageInApp, isStandalone } from '../standalone.ts';
 import { buildFakeApi } from '../test/fakeApi.ts';
 import { DEMO_PASSWORD, demoOptions } from './sample-data.ts';
 
@@ -30,10 +31,16 @@ export function installDemoApi(): () => void {
 }
 
 function FileUnavailable() {
+  const navigate = useNavigate();
+  // In the full-screen iPhone app a file opens in the same window, and this page has no top bar, so it has its own Back.
+  const inApp = isStandalone();
   return (
     <main className="main">
       <h1>Files cannot be opened in the demo</h1>
-      <p>The demo has invented data only, so there are no real files to show. You can close this tab.</p>
+      <p>The demo has invented data only, so there are no real files to show.{inApp ? '' : ' You can close this tab.'}</p>
+      {inApp && (
+        <button type="button" className="button" onClick={() => (hasEarlierPageInApp() ? navigate(-1) : navigate('/', { replace: true }))}>Back</button>
+      )}
     </main>
   );
 }

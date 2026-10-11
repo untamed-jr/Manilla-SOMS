@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <!-- A manila folder on the top-bar colour. Plain shapes and no lettering, so a new product name needs no new icon.
+       The folder stays inside the middle 80 per cent, so the same drawing serves the maskable icon. -->
+  <rect width="512" height="512" rx="96" fill="#2F363C"/>
+  <path d="M96 190V168a18 18 0 0 1 18-18h92a18 18 0 0 1 14 7l22 33z" fill="#E3C87F"/>
+  <rect x="96" y="190" width="320" height="172" rx="16" fill="#EBD59C"/>
+  <rect x="96" y="204" width="320" height="4" fill="#D9BF74"/>
+</svg>

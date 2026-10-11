@@ -135,6 +135,16 @@ describe('Home Screen tip on the Sign in page', () => {
     expect(screen.queryByText(TIP)).not.toBeInTheDocument();
   });
 
+  it('is not shown in Chrome or another app on an iPhone', async () => {
+    Object.defineProperty(window.navigator, 'maxTouchPoints', { value: 5, configurable: true });
+    vi.spyOn(window.navigator, 'userAgent', 'get').mockReturnValue(IPHONE.replace('Version/17.0', 'CriOS/120.0.6099.119'));
+    setStandalone(false);
+    useFakeApi({});
+    renderApp('/login');
+    await screen.findByRole('heading', { name: 'Sign in' });
+    expect(screen.queryByText(TIP)).not.toBeInTheDocument();
+  });
+
   it('is not on Home', async () => {
     pretendIPhone();
     setStandalone(false);

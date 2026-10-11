@@ -150,6 +150,8 @@ test.describe('at computer width', () => {
   });
 });
 
+// These two tests follow "every screen fits a phone", which files the vendor, the 2027 folder and the bundle they open
+// (this file is serial, see the top, and runs in order with no retries). Run on their own they have nothing to open.
 test.describe('the iPhone app (full screen)', () => {
   // The iPhone sets navigator.standalone when Manila is opened from the Home Screen; Chromium cannot be an iPhone, so the flag is set by hand.
   test.beforeEach(async ({ page }) => {
@@ -651,6 +653,22 @@ test.describe('lists on a phone', () => {
       }
       return bad;
     });
+
+    // Keyboard focus stops below the folder by exactly its measured height (plus the gap above it), wrapped text or not.
+    // (Tall enough for the folder to stick: on a screen under 481 px high it does not, and the padding is off.)
+    await page.setViewportSize({ width: full.width, height: 600 });
+    try {
+      const height = (await folder.boundingBox())!.height;
+      // The browser keeps the sum as text, "calc(16px + env(...) + 88px)", so the pixel amounts are added up here; env() is 0 in Chromium.
+      const padding = await page.evaluate(() => {
+        const text = getComputedStyle(document.documentElement).scrollPaddingTop;
+        return [...text.matchAll(/(-?[\d.]+)px/g)].reduce((sum, m) => sum + parseFloat(m[1]!), 0);
+      });
+      expect(padding).toBeGreaterThanOrEqual(16 + height - 1);
+      expect(padding).toBeLessThanOrEqual(16 + height + 1);
+    } finally {
+      await page.setViewportSize(full);
+    }
 
     // A phone upright, with a page long enough to scroll: the folder stays at the top, is a short strip, and at the end
     // of the page no drawer is under it.

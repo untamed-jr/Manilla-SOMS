@@ -712,7 +712,7 @@ input[type='search'] { appearance: none; }
 }
 @media (max-width: 759px) and (min-height: 481px) {
   /* The folder sticks to the top here, so keyboard focus and "scroll into view" stop below it, never behind it. */
-  html:has(.open-bills-folder) { scroll-padding-top: calc(1rem + env(safe-area-inset-top) + 5rem); }
+  html:has(.open-bills-folder) { scroll-padding-top: calc(1rem + env(safe-area-inset-top) + var(--sticky-folder-height, 5rem)); }
 }
 @media (max-height: 480px) {
   .open-bills-folder { position: static; }

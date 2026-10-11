@@ -36,6 +36,16 @@ export function fileLinkTarget(): '_blank' | undefined {
   return isStandalone() ? undefined : '_blank';
 }
 
+// Other browsers on an iPhone (they cannot add to the Home Screen, or word it differently) and the browsers inside other apps.
+const NOT_SAFARI = /CriOS|FxiOS|EdgiOS|OPiOS|OPT\/|GSA\/|DuckDuckGo|YaBrowser|FBAN|FBAV|FB_IAB|Instagram|Line\/|Snapchat|Twitter|MicroMessenger|LinkedInApp|Pinterest|TikTok|musical_ly|; wv\)/;
+
+/** Safari itself on an iPhone or iPad: the only place the Add to Home Screen tip is right. */
+export function isAppleSafari(): boolean {
+  if (!isAppleTouchBrowser()) return false;
+  // A real Safari names itself "Safari/…"; the browsers built into other apps usually leave that out.
+  return /Safari\//.test(navigator.userAgent) && !NOT_SAFARI.test(navigator.userAgent);
+}
+
 /** What a screen reader is told about a file link, to match where it opens. */
 export function fileLinkNote(): string {
   return isStandalone() ? '(opens in this window)' : '(opens in a new tab)';

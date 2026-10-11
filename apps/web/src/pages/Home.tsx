@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { plural, type YearSummary } from '@manila/shared';
 import { api, ApiError } from '../api.ts';
@@ -47,11 +47,23 @@ function Cabinet({ years }: { years: YearSummary[] }) {
 /** The Open Bills folder on the left of the cabinet (above it on a phone). The server decides who may see the count; a refusal just hides it. */
 function OpenBillsFolder() {
   const { data, error, isPending } = useOpenBillsCount();
+  // On a phone the folder sticks to the top; the stylesheet keeps keyboard focus clear of it, so it is told the real height.
+  const [folder, setFolder] = useState<HTMLAnchorElement | null>(null);
+  useEffect(() => {
+    if (!folder || typeof ResizeObserver === 'undefined') return;
+    const root = document.documentElement;
+    const watch = new ResizeObserver(() => root.style.setProperty('--sticky-folder-height', `${folder.getBoundingClientRect().height}px`));
+    watch.observe(folder);
+    return () => {
+      watch.disconnect();
+      root.style.removeProperty('--sticky-folder-height');
+    };
+  }, [folder]);
   if (error instanceof ApiError && error.status === 403) return null;
   const count = isPending ? 'Counting open bills…' : error ? 'Count not available' : `${data.openBills} open`;
   const waiting = data?.receiptsWaiting ?? 0;
   return (
-    <Link to="/open-bills" className="open-bills-folder">
+    <Link to="/open-bills" className="open-bills-folder" ref={setFolder}>
       <span className="open-bills-folder__tab">Open Bills</span>
       <span className="open-bills-folder__count">{count}</span>
       {waiting > 0 && <span className="open-bills-folder__waiting">{plural(waiting, 'receipt')} waiting</span>}

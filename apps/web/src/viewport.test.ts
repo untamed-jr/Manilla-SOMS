@@ -47,7 +47,7 @@ describe('the stylesheet', () => {
     expect(/top:\s*([^;]*);/.exec(rule)?.[1] ?? '').toContain('env(safe-area-inset-top)');
   });
   it('stops keyboard focus below the sticky Open Bills folder and above the bar of ticked bills', () => {
-    expect(css).toMatch(/html:has\(\.open-bills-folder\)\s*\{[^}]*scroll-padding-top:[^;]*env\(safe-area-inset-top\)/);
+    expect(css).toMatch(/html:has\(\.open-bills-folder\)\s*\{[^}]*scroll-padding-top:[^;]*env\(safe-area-inset-top\)[^;]*var\(--sticky-folder-height/);
     expect(css).toMatch(/html\s*\{\s*scroll-padding-bottom:[^;]*var\(--attach-bar-room/);
   });
   it('keeps the bottom bar of ticked bills above the home bar and clear of the notch', () => {

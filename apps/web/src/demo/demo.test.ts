@@ -1,11 +1,18 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { spawnSync } from 'node:child_process';
 import { createElement } from 'react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { setStandalone } from '../standalone.ts';
-import { fileHref, ROUTER_FUTURE, setFileHref } from '../config.ts';
+import { fileHref, ROUTER_FUTURE, scanDemo, setFileHref, setScanDemo } from '../config.ts';
+import { ScanPages } from '../components/ScanPages.tsx';
+import type { ScanPage } from '../scan/makePdf.ts';
+import { SAMPLE_PAGE_LINES } from './samplePage.ts';
 import { DEMO_BANNER, DemoApp, installDemoApi } from './DemoApp.tsx';
 import { DEMO_PASSWORD, demoOptions } from './sample-data.ts';
 
@@ -24,6 +31,7 @@ afterEach(() => {
   restore?.();
   restore = null;
   setFileHref((p) => p);
+  setScanDemo({ offered: false, samplePage: null });
 });
 
 function openDemo(route = '/login') {
@@ -115,4 +123,68 @@ describe('the demo', () => {
     // Nothing earlier in this test window, so Back goes Home (the demo stays signed in).
     expect(await screen.findByRole('heading', { name: 'Your filing cabinet' })).toBeInTheDocument();
   });
+});
+
+const stubPage = (id: string): ScanPage => ({
+  id, source: new File(['x'], 's.jpg'), jpeg: new Uint8Array([1, 2, 3]), width: 10, height: 14, turn: 0,
+  thumbnail: 'data:image/jpeg;base64,AAAA', corners: null, use: 'whole', hint: 'not-found',
+});
+
+describe('the scan demo', () => {
+  it('offers Scan with camera and the sample page buttons in the demo, and nothing extra outside it', async () => {
+    expect(scanDemo()).toEqual({ offered: false, samplePage: null });
+    restore = installDemoApi();
+    expect(scanDemo().offered).toBe(true);
+    expect(scanDemo().samplePage).toBeTypeOf('function');
+    const preparePhoto = vi.fn(async () => stubPage('p1'));
+    const sample = new File(['x'], 'sample-page.jpg', { type: 'image/jpeg' });
+    setScanDemo({ offered: true, samplePage: async () => sample });
+    render(createElement(ScanPages, { pages: [], loadScanner: async () => ({ preparePhoto }), onBack: vi.fn(), onUse: vi.fn() }));
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Use a sample page (demo)' }));
+    expect(await screen.findByRole('heading', { name: 'Check page 1' })).toBeInTheDocument();
+    expect(preparePhoto).toHaveBeenCalledWith(sample, undefined);
+    cleanup();
+    restore();
+    restore = null;
+    render(createElement(ScanPages, { pages: [], loadScanner: async () => ({ preparePhoto }), onBack: vi.fn(), onUse: vi.fn() }));
+    await screen.findByText('Take a photo');
+    expect(screen.queryByRole('button', { name: /sample page/ })).not.toBeInTheDocument();
+  });
+
+  it('adds ten sample pages at once', async () => {
+    let n = 0;
+    const preparePhoto = vi.fn(async () => stubPage(`p${++n}`));
+    setScanDemo({ offered: true, samplePage: async () => new File(['x'], 'sample-page.jpg') });
+    render(createElement(ScanPages, { pages: [], loadScanner: async () => ({ preparePhoto }), onBack: vi.fn(), onUse: vi.fn() }));
+    await userEvent.setup().click(await screen.findByRole('button', { name: 'Use 10 sample pages (demo)' }));
+    await waitFor(() => expect(preparePhoto).toHaveBeenCalledTimes(10));
+  });
+
+  it('shows the sample page hint on the sign-in page', async () => {
+    restore = installDemoApi();
+    openDemo();
+    expect(await screen.findByText('On a computer, try Add document, then Scan with camera and Use a sample page.')).toBeInTheDocument();
+  });
+
+  it('the sample page names no real vendor and uses plain letters only', () => {
+    const text = SAMPLE_PAGE_LINES.join(' ').toLowerCase();
+    for (const name of REAL_VENDORS) expect(text, name).not.toContain(name);
+    expect(text).toMatch(/^[\x20-\x7e]*$/);
+  });
+
+  it('builds to one index.html under 2 MB with nothing beside it', async () => {
+    const out = mkdtempSync(join(tmpdir(), 'manila-demo-'));
+    try {
+      // A separate process: the build tool cannot start inside the test's simulated browser.
+      const run = spawnSync('pnpm', ['exec', 'vite', 'build', '--mode', 'demo', '--outDir', out, '--emptyOutDir', '--logLevel', 'error'], { encoding: 'utf8' });
+      expect(run.stderr + run.stdout).not.toMatch(/error/i);
+      expect(run.status).toBe(0);
+      expect(readdirSync(out)).toEqual(['index.html']);
+      expect(statSync(join(out, 'index.html')).size).toBeLessThan(2 * 1024 * 1024);
+      expect(readFileSync(join(out, 'index.html'), 'utf8')).toContain('Use a sample page (demo)');
+    } finally {
+      rmSync(out, { recursive: true, force: true });
+    }
+  }, 120_000);
 });

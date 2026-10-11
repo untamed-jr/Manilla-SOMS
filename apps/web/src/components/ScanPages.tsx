@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { scanDemo } from '../config.ts';
 import { MAX_SCAN_PAGES, MAX_SCAN_PARTS, MAX_UPLOAD_BYTES } from '@manila/shared';
 import { makeScanPdf as realMakeScanPdf, scanFileName, scanTakenAt, type ScanPage } from '../scan/makePdf.ts';
 import { splitIntoParts } from '../scan/parts.ts';
@@ -96,8 +97,7 @@ export function ScanPages({ pages: initial, loadScanner = defaultLoad, makeScanP
     setPages(at >= 0 ? pagesRef.current.map((p, i) => (i === at ? page : p)) : [...pagesRef.current, page]);
   };
 
-  function takePhoto(files: FileList | null) {
-    const file = files?.[0];
+  function takePhoto(file: File | undefined) {
     if (!file) return;
     setProblem(null);
     const target = retaking.current;
@@ -111,9 +111,9 @@ export function ScanPages({ pages: initial, loadScanner = defaultLoad, makeScanP
     );
   }
 
-  function addPhotos(files: FileList | null) {
+  function addPhotos(files: File[]) {
     setProblem(null);
-    for (const file of Array.from(files ?? [])) {
+    for (const file of files) {
       enqueue(
         () => `Finding and straightening page ${numberFor(null)}…`,
         async () => {
@@ -121,6 +121,19 @@ export function ScanPages({ pages: initial, loadScanner = defaultLoad, makeScanP
           put(await prepare(file), null);
         },
       );
+    }
+  }
+
+  /** The demo's drawn pages, handed in as if they had been photographed. */
+  const sample = scanDemo().samplePage;
+  async function useSample(count: number) {
+    if (!sample) return;
+    setProblem(null);
+    try {
+      if (count === 1) takePhoto(await sample());
+      else addPhotos(await Promise.all(Array.from({ length: Math.min(count, MAX_PAGES - pagesRef.current.length) }, () => sample())));
+    } catch {
+      setProblem(CANNOT_OPEN);
     }
   }
 
@@ -222,7 +235,7 @@ export function ScanPages({ pages: initial, loadScanner = defaultLoad, makeScanP
             accept="image/*"
             capture="environment"
             onChange={(e) => {
-              takePhoto(e.target.files);
+              takePhoto(e.target.files?.[0]);
               // Emptied after each photo, so choosing the same photo again still registers.
               e.target.value = '';
             }}
@@ -234,7 +247,7 @@ export function ScanPages({ pages: initial, loadScanner = defaultLoad, makeScanP
             accept="image/*"
             multiple
             onChange={(e) => {
-              addPhotos(e.target.files);
+              addPhotos(Array.from(e.target.files ?? []));
               e.target.value = '';
             }}
           />
@@ -261,6 +274,12 @@ export function ScanPages({ pages: initial, loadScanner = defaultLoad, makeScanP
                     <div className="scan__add">
                       <label className="button" htmlFor="scan-camera">{pages.length === 0 ? 'Take a photo' : 'Take another page'}</label>
                       <label className="button button--light" htmlFor="scan-picker">Add photos already taken</label>
+                    </div>
+                  )}
+                  {sample && !full && (
+                    <div className="scan__add">
+                      <button type="button" className="button button--light" disabled={busy} onClick={() => void useSample(1)}>Use a sample page (demo)</button>
+                      <button type="button" className="button button--light" disabled={busy} onClick={() => void useSample(10)}>Use 10 sample pages (demo)</button>
                     </div>
                   )}
                   <p className="muted">If the camera does not open, allow this browser to use the camera in the phone's settings, or use Add photos already taken.</p>

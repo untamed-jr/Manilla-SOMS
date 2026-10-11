@@ -18,14 +18,21 @@ export function setFileHref(link: (path: string) => string): void {
   fileLink = link;
 }
 
-let scanOnAnyDevice = false;
+export type ScanDemo = { offered: boolean; samplePage: (() => Promise<File>) | null };
 
-/** Only the clickable demo calls this: it offers Scan with camera on a computer too, so the scan can be tried without a phone. */
-export function setScanOnAnyDevice(on: boolean) {
-  scanOnAnyDevice = on;
+let demo: ScanDemo = { offered: false, samplePage: null };
+
+/** What the scan demo offers. In the real app nothing is set and nothing extra is shown. */
+export function scanDemo(): ScanDemo {
+  return demo;
+}
+
+/** Only the clickable demo calls this: it offers Scan with camera on a computer too, and a drawn sample page to scan. */
+export function setScanDemo(next: ScanDemo): void {
+  demo = next;
 }
 
 /** Whether Add document offers Scan with camera: on a touch-first device (a phone or tablet), or in the demo. */
 export function canScanWithCamera(): boolean {
-  return scanOnAnyDevice || isTouchFirst();
+  return demo.offered || isTouchFirst();
 }

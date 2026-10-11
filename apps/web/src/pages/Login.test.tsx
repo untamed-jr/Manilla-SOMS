@@ -82,10 +82,10 @@ describe('Login page', () => {
   });
 
   it('shows the version in the footer, even before signing in', async () => {
-    useFakeApi({ version: 'Beta 0.2.0' });
+    useFakeApi({ version: 'Beta 0.3.0' });
     renderApp('/login');
     const footer = await screen.findByRole('contentinfo');
-    await waitFor(() => expect(footer).toHaveTextContent('Beta 0.2.0'));
+    await waitFor(() => expect(footer).toHaveTextContent('Beta 0.3.0'));
   });
 
   it('sends a signed-in person straight to Home', async () => {

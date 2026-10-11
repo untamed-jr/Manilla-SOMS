@@ -49,6 +49,8 @@ Every page has the top bar (the Manila name and a Home link back to the filing c
   - Receipt: vendor, payment date, amount; it goes to "Receipts waiting to be attached".
   - Other document: "What is it?" (W-9, Contract, Statement, Misc or free text) and which folder (from a folder page, that folder).
   - A duplicate number asks "This vendor already has invoice # N. File it anyway?"
+  - On a phone: **Scan with camera** replaces **Choose a file**. Scan pages: Take a photo (or Add photos already taken), then **Check page** (Use this page, Retake, Turn, Use the whole photo), then the Pages list (Turn, Retake, Move up, Remove) and **Use these pages**. Add document then says "Scan, N pages" and the rest is the same as for a chosen file. Over 50 pages the screen says "This scan will be saved as Part 1 and Part 2"; only an Other document can be saved so, as "Statement, part 1 of 2" and "Statement, part 2 of 2". Pressing Save again after a lost connection never files twice.
+  - On a phone the top bar is a **Menu** button (links, name, Sign out); in the iPhone app a **Back** button goes up one step.
 - **Questions Manila may ask while filing** (each answer is sent back to the server, which checks again):
   - "I don't know a vendor called "Permoibl". Did you mean Permobil? Or create it as a new vendor?": one button per suggestion, Create new vendor, Go back.
   - "Permobil has no folder in 2027 yet.": Create the folder, Use an existing folder (matching hand-made folders first), Cancel and go back.

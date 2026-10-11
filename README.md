@@ -8,7 +8,7 @@ First customer: Sherman Oaks Medical Supplies. Target: version 1.0.0 live on Jan
 
 ## Status
 
-Design approved. Plan 1 (core cabinet) and Plan 1b (the owner's changes after trying Plan 1) are built (0.2.0-beta): sign-in with a slowdown after repeated wrong passwords, the cabinet and its folders, one Add document flow (invoices, receipts, credit memos, other documents), Open Bills and Receipts waiting, Manila asking before it creates a vendor or folder, Edit details, bundling a receipt with its invoices and credit memos, the combined PDF, the Trash, users and the audit trail. Current version: 0.2.0-beta. Plans 2 to 7 are not built yet.
+Design approved. Plan 1 (core cabinet), Plan 1b (the owner's changes after trying Plan 1) and Plan 2 (phone layout, iPhone app and built-in scanner) are built (0.3.0-beta). Plan 1 and 1b gave: sign-in with a slowdown after repeated wrong passwords, the cabinet and its folders, one Add document flow (invoices, receipts, credit memos, other documents), Open Bills and Receipts waiting, Manila asking before it creates a vendor or folder, Edit details, bundling a receipt with its invoices and credit memos, the combined PDF, the Trash, users and the audit trail. Plan 2 added: every screen fits a phone with a Menu, Manila can be added to an iPhone's Home Screen and opens full screen with a Back button, and Add document can scan paper with the phone's camera using Manila's own scanner (it finds, straightens and trims the page and keeps its colours; one PDF per scan, up to 50 pages, longer scans in two parts), with safe retries on a poor connection. Current version: 0.3.0-beta. Plans 3 to 7 are not built yet.
 
 ## Where things are
 

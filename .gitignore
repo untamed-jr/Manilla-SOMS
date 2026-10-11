@@ -14,4 +14,4 @@ graphify-out/
 
 # Mutation testing output
 reports/
-.stryker-tmp/
+.stryker-tmp*/

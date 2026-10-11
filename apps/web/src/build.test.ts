@@ -40,6 +40,26 @@ function mainScript(dir: string): string {
 
 /** The main script stays small: about 300 KB now, so pdf-lib (about 450 KB) could never slip into it unnoticed. */
 const MAIN_SCRIPT_MAX_BYTES = 400_000;
+/** The plan's budget for the page finder (D11): about 15 to 25 KB of script expected, 40 KB at most. */
+const PAGE_FINDER_MAX_BYTES = 40 * 1024;
+
+/** A built script and every script it loads with a plain `import` (not `import()`, which waits until it is called). */
+function staticallyLoaded(file: string): string[] {
+  const seen = new Set<string>([file]);
+  const queue = [file];
+  while (queue.length > 0) {
+    const code = readFileSync(queue.pop()!, 'utf8');
+    for (const m of code.matchAll(/(?:\bimport|\bexport)\s*(?:[\w$*{}\s,]*?\bfrom\s*)?["']\.{1,2}\/([^"']+\.js)["']/g)) {
+      const path = join(file, '..', m[1]!.replace(/^.*\//, ''));
+      if (!seen.has(path)) {
+        seen.add(path);
+        queue.push(path);
+      }
+    }
+  }
+  return [...seen];
+}
+
 /** Messages found only inside pdf-lib's own code, which survive minifying (Manila's code names its parts too). */
 const PDF_LIB = /SOI not found in JPEG|Hopding\/pdf-lib/;
 
@@ -99,6 +119,31 @@ describe('built web app', () => {
       expect(readFileSync(main, 'utf8')).not.toContain(pdfLibFile);
       expect(statSync(main).size).toBeLessThanOrEqual(MAIN_SCRIPT_MAX_BYTES);
       expect(outsideAddresses(filesIn(dir))).toEqual([]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 120_000);
+
+  it('builds the page finder as its own files, under 40 KB, none of them part of the main script', async () => {
+    // Until the scanner entry loads it (plan Task 8), the page finder is built here as a second entry, as that entry
+    // will load it: none of its files may be the main script or a file the main script imports.
+    const dir = mkdtempSync(join(tmpdir(), 'manila-web-finder-'));
+    const web = (path: string) => fileURLToPath(new URL(`../${path}`, import.meta.url));
+    try {
+      await productionBuild({
+        outDir: dir,
+        emptyOutDir: true,
+        rollupOptions: { input: { index: web('index.html'), pageFinder: web('src/scan/findPage.ts') }, preserveEntrySignatures: 'exports-only' },
+      });
+      const scripts = filesIn(dir).filter((f) => f.endsWith('.js'));
+      const entry = scripts.find((f) => /\/pageFinder-[^/]+\.js$/.test(f))!;
+      expect(entry).toBeDefined();
+      const finder = staticallyLoaded(entry);
+      const main = staticallyLoaded(mainScript(dir));
+      expect(finder.filter((f) => main.includes(f))).toEqual([]);
+      const bytes = finder.reduce((n, f) => n + statSync(f).size, 0);
+      expect(bytes).toBeGreaterThan(5_000); // the finder really is in these files
+      expect(bytes).toBeLessThanOrEqual(PAGE_FINDER_MAX_BYTES);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

@@ -46,8 +46,8 @@ This plan follows the **Lighter review process** in `docs/IMPLEMENTATION_PLAN.md
 | 4. Lists on a phone: Open Bills ticks, vendor and letter strips | Sonnet, medium | One Sonnet, medium | Screens |
 | 5. Manila as an iPhone app: Home Screen icon, full screen, Back | Sonnet, medium | One Sonnet, medium | Static files and screens |
 | 6. Scan building blocks: upright photos, sizes, parts, the scan PDF | Opus, high | Two Opus, high | It makes the file that becomes the original |
-| 7. The page finder: finding the page in a photo | Opus, high | Two Opus, high | Image processing that decides what is kept of the paper |
-| 8. Straightening and trimming: from photo to page | Opus, high | Two Opus, high | Image processing that makes the file that becomes the original |
+| 7. The page finder: finding the page in a photo | Opus, high | One Opus, medium | Hard algorithm; usage budget rules apply (one reviewer) |
+| 8. Straightening and trimming: from photo to page | Sonnet, medium | One Opus, medium | Straightforward geometry; the reviewer guards what becomes the original |
 | 9. Scan pages inside Add document | Sonnet, medium | One Sonnet, medium (deliberate-break checks on the upload keys) | Screens that use Tasks 6 to 8 |
 | 10. A scan demo without a camera | Sonnet, medium | One Sonnet, medium | Demo build only |
 | 11. Phone journeys, owner checklist, release `0.3.0-beta` | Sonnet, medium | One Sonnet, medium | Tests and release work |

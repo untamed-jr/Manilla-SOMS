@@ -106,6 +106,18 @@ Follows the lighter review process below.
 
 Pass the model when spawning each subagent rather than changing the session's model. If a Sonnet implementer fails the same task twice, retry it once on Opus instead of looping. Do not use the highest effort setting or the Mythos-tier models; nothing in this project needs them. Start a fresh session for each plan so the context stays small.
 
+### Usage budget rules (owner's request, October 2026: these override the heavier wording below)
+
+Every subagent is a separate request that costs usage. To keep the total down:
+
+1. **Cheapest model that can do the job.** Sonnet for screens and ordinary server work. Haiku for mechanical chores (run a script and report, collect results, tidy docs). Opus only for work that makes or protects an original file, sign-in, or hard algorithms, and Opus reviewers only for that risky work. Effort is `medium` unless a task says `high`.
+2. **One reviewer per task.** A second reviewer only when the first reports a blocking problem, or the task changes the file store, sign-in, money rules or the closed-year rules. A reviewer reads the diff and runs only targeted tests: CI runs the whole suite, the real-PostgreSQL job and the browser journeys, and Stryker covers hand-made deliberate breaks.
+3. **Short briefs.** A brief names the task, points at the plan section and `AGENTS.md` instead of repeating their rules, lists only what is special (carry-overs, a decision, a known trap), and asks for a report of 250 words or less in plain terms. No boilerplate lists of checks that CI already runs.
+4. **Reviewers do not rebuild the world.** No new worktree with a fresh install unless the review needs a clean checkout. Prefer `git diff`, the existing checkout and targeted tests.
+5. **Resume, never restart.** After a rate limit or a fix round, resume the same agent so it keeps its context. Batch all findings from a review into one message.
+6. **No re-review of small fixes.** A fix that follows a review gets a failing test first and CI, not another reviewer, unless it changes a security rule.
+7. **Plans and reports stay lean.** A new plan aims for the fewest tasks that still carry every owner decision. Reports to the owner are short.
+
 ### Lighter review process (owner's decision, from Plan 2 onward)
 
 The owner asked to save usage after Plan 1 and Plan 1b, where most of it went on repeated checking. From Plan 2 on:

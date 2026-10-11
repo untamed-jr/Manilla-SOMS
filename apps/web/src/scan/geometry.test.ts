@@ -49,6 +49,8 @@ describe('sizes', () => {
     expect(scaledSize(1200, 900, SCAN_LONG_EDGE)).toEqual({ width: 1200, height: 900 });
     expect(scaledSize(3000, 2000, SCAN_LONG_EDGE)).toEqual({ width: 3000, height: 2000 });
     expect(scaledSize(3001, 2000, SCAN_LONG_EDGE)).toEqual({ width: 3000, height: 1999 });
+    expect(scaledSize(4000, 3001, SCAN_LONG_EDGE)).toEqual({ width: 3000, height: 2251 }); // 2250.75 rounds up
+    expect(scaledSize(3001, 4000, SCAN_LONG_EDGE)).toEqual({ width: 2251, height: 3000 });
     // Rounded, never zero: a long thin strip keeps a side of at least one pixel.
     expect(scaledSize(4033, 3025, 4032)).toEqual({ width: 4032, height: 3024 });
     expect(scaledSize(20000, 2, 640)).toEqual({ width: 640, height: 1 });

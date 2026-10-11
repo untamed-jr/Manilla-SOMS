@@ -105,6 +105,14 @@ describe('makeScanPdf', () => {
     expect((await sharp(embedded).metadata()).exif).toBeUndefined();
   });
 
+  it('accepts a JPEG with filler bytes and a stray restart marker in its headers, embedding it tidied', async () => {
+    const jpeg = await canvasJpeg(64, 48);
+    const frameAt = Buffer.from(jpeg).indexOf(Buffer.from([0xff, 0xc0]));
+    const messy = new Uint8Array([...jpeg.subarray(0, 2), 0xff, 0xd0, ...jpeg.subarray(2, frameAt), 0xff, ...jpeg.subarray(frameAt)]);
+    const doc = await PDFDocument.load(await makeScanPdf([{ jpeg: messy, width: 64, height: 48, turn: 0 }], TAKEN));
+    expect(Buffer.from(pagePicture(doc, 0).bytes).equals(Buffer.from(jpeg))).toBe(true);
+  });
+
   it('keeps a colour profile the browser wrote, so the colours read the same', async () => {
     const withProfile = new Uint8Array(await sharp({ create: { width: 40, height: 30, channels: 3, background: '#c04020' } }).jpeg().withIccProfile('srgb').toBuffer());
     const pdf = await makeScanPdf([{ jpeg: withProfile, width: 40, height: 30, turn: 0 }], TAKEN);

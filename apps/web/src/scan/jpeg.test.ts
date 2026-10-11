@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs';
 import sharp from 'sharp';
 import { describe, expect, it } from 'vitest';
-import { cleanJpeg, fitsScanAsTaken, readJpegHeader } from './jpeg.ts';
+import { cleanJpeg, readJpegHeader } from './jpeg.ts';
 import { EOI, exif, headerOnly, join, latin1, orientationEntry, segment, SOI, sof } from './testJpegs.ts';
 
 const fixture = (name: string) => new Uint8Array(readFileSync(new URL(`./fixtures/${name}`, import.meta.url)));
@@ -102,9 +102,17 @@ describe('cleanJpeg', () => {
     const second = join(segment(0xc4, [0, 1, 2]), segment(0xda, [1, 1, 0, 0, 63, 0]), [0x02, 0xff, 0x00]);
     const jpeg = join(SOI, sof(8, 8), sos, second, EOI, segment(0xe1, latin1('Exif\0\0after the end')));
     expect(cleanJpeg(jpeg)).toEqual(join(SOI, sof(8, 8), sos, second, EOI));
-    // Markers that stand alone are kept in place while a comment beside them goes.
+    // Markers that stand alone outside the picture data mean nothing there, and go.
     const standalone = join(SOI, [0xff, 0xd0], segment(0xfe, latin1('note')), [0xff, 0x01], sof(8, 8), sos, EOI);
-    expect(cleanJpeg(standalone)).toEqual(join(SOI, [0xff, 0xd0], [0xff, 0x01], sof(8, 8), sos, EOI));
+    expect(cleanJpeg(standalone)).toEqual(join(SOI, sof(8, 8), sos, EOI));
+  });
+
+  it('writes one 0xFF before each marker, dropping filler bytes and stray stand-alone markers', () => {
+    // pdf-lib reads the headers itself and cannot step over either; a bare "Invalid JPEG" would follow.
+    const sos = join(segment(0xda, [1, 1, 0, 0, 63, 0]), [0x12, 0x34]);
+    const messy = join(SOI, [0xff, 0xd0], [0xff, 0xff], sof(8, 8), [0xff, 0xff, 0xff], segment(0xc4, [0, 1]), sos, EOI);
+    expect(cleanJpeg(messy)).toEqual(join(SOI, sof(8, 8), segment(0xc4, [0, 1]), sos, EOI));
+    expect(readJpegHeader(messy)).toMatchObject({ width: 8, height: 8 });
   });
 
   it('gives back a JPEG that owns its whole buffer, even when given a view into a larger one', async () => {
@@ -202,6 +210,8 @@ describe('reading the structure', () => {
       expect(readJpegHeader(bad)).toBeNull();
       expect(() => cleanJpeg(bad)).toThrow(/not a complete JPEG/);
     }
+    // A frame header cut off at the end of the file, before its component count.
+    expect(readJpegHeader(new Uint8Array([0xff, 0xd8, 0xff, 0xc0, 0x00, 0x07, 0x08, 0x0f, 0xa0, 0x0b, 0xb8]))).toBeNull();
     // A frame header too short to hold its component count, or the three bytes of each component.
     expect(readJpegHeader(join(SOI, segment(0xc0, [8, 0, 1, 0, 1]), EOI))).toBeNull();
     expect(readJpegHeader(join(SOI, segment(0xc0, [8, 0, 1, 0, 1, 3, 1, 0x11, 0, 2, 0x11, 0, 3, 0x11]), EOI))).toBeNull();
@@ -241,32 +251,5 @@ describe('reading the structure', () => {
     expect(readJpegHeader(join(SOI, cut, frame89, EOI))!.orientation).toBe(1);
     // An explicit "upright" tag.
     expect(readJpegHeader(join(SOI, exif('II', [orientationEntry(1)]), frame89, EOI))!.orientation).toBe(1);
-  });
-});
-
-describe('fitsScanAsTaken', () => {
-  const base = { width: 3000, height: 2250, orientation: 1 as const, frame: 0xc0, precision: 8, components: 3, iccProfile: false, adobe: false };
-
-  it('keeps an upright, plain JPEG of at most 3000 pixels as it was taken', async () => {
-    expect(fitsScanAsTaken(base)).toBe(true);
-    expect(fitsScanAsTaken({ ...base, frame: 0xc2 })).toBe(true);
-    expect(fitsScanAsTaken({ ...base, frame: 0xc1 })).toBe(true);
-    expect(fitsScanAsTaken({ ...base, components: 1 })).toBe(true);
-    expect(fitsScanAsTaken({ ...base, width: 2250, height: 3000 })).toBe(true);
-    expect(fitsScanAsTaken(readJpegHeader(fixture('camera-gps.jpg'))!)).toBe(true);
-  });
-
-  it('redraws one that is turned, too large, colour-profiled, Adobe-marked or of an unusual kind', () => {
-    for (const n of [2, 3, 4, 5, 6, 7, 8] as const) expect(fitsScanAsTaken({ ...base, orientation: n }), `orientation ${n}`).toBe(false);
-    expect(fitsScanAsTaken({ ...base, width: 3001 })).toBe(false);
-    expect(fitsScanAsTaken({ ...base, width: 2250, height: 3001 })).toBe(false);
-    // A colour profile (an iPhone photo is Display P3) would be ignored inside a PDF and the colours would shift;
-    // drawing it in the browser converts it properly.
-    expect(fitsScanAsTaken({ ...base, iccProfile: true })).toBe(false);
-    expect(fitsScanAsTaken({ ...base, adobe: true })).toBe(false);
-    expect(fitsScanAsTaken({ ...base, components: 4 })).toBe(false);
-    expect(fitsScanAsTaken({ ...base, components: 2 })).toBe(false);
-    expect(fitsScanAsTaken({ ...base, precision: 12 })).toBe(false);
-    for (const frame of [0xc3, 0xc5, 0xc9, 0xca, 0xcf]) expect(fitsScanAsTaken({ ...base, frame }), frame.toString(16)).toBe(false);
   });
 });

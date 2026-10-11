@@ -3,7 +3,7 @@
 // A JPEG is a list of segments, each 0xFF, a marker byte and (for most) a two-byte length counting itself. The
 // compressed picture follows each start-of-scan segment (0xDA) up to the next real marker; inside it, 0xFF 0x00 is a
 // stuffed byte and 0xFFD0 to 0xFFD7 are restart markers, both part of the picture. The file ends at 0xFFD9.
-import { SCAN_LONG_EDGE, type Orientation } from './geometry.ts';
+import type { Orientation } from './geometry.ts';
 
 export type JpegHeader = {
   /** The stored size, from the frame header. */
@@ -21,8 +21,11 @@ export type JpegHeader = {
   adobe: boolean;
 };
 
-/** One segment: `start` is its first 0xFF (fillers included), `body` is just after its length, `end` is past it. */
-type Segment = { marker: number; start: number; body: number; end: number };
+/**
+ * One segment: `start` is its first 0xFF (filler bytes included), `mark` is the 0xFF just before its marker, `body` is
+ * just after its length, `end` is past it.
+ */
+type Segment = { marker: number; start: number; mark: number; body: number; end: number };
 
 const SOI = 0xd8;
 const EOI = 0xd9;
@@ -69,12 +72,13 @@ function walk(bytes: Uint8Array, headersOnly: boolean): { segments: Segment[]; e
     if (bytes[at] !== 0xff) return null;
     const start = at;
     while (bytes[at] === 0xff) at++; // filler before a marker
+    const mark = at - 1;
     // Past the end, the marker and its length read as nothing, and the length check below refuses it.
     const marker = bytes[at++]!;
-    if (marker === EOI) return headersOnly ? { segments, end: at } : { segments: [...segments, { marker, start, body: at, end: at }], end: at };
+    if (marker === EOI) return headersOnly ? { segments, end: at } : { segments: [...segments, { marker, start, mark, body: at, end: at }], end: at };
     if (marker === SOI || marker === 0x00) return null;
     if (isStandalone(marker)) {
-      segments.push({ marker, start, body: at, end: at });
+      segments.push({ marker, start, mark, body: at, end: at });
       continue;
     }
     const length = u16(bytes, at);
@@ -86,7 +90,7 @@ function walk(bytes: Uint8Array, headersOnly: boolean): { segments: Segment[]; e
       // With no marker after the picture data, the loop ends here without an end marker: refused below.
       at = entropyEnd(bytes, at);
     }
-    segments.push({ marker, start, body, end: at });
+    segments.push({ marker, start, mark, body, end: at });
   }
   return headersOnly ? { segments, end: at } : null;
 }
@@ -132,7 +136,7 @@ export function readJpegHeader(bytes: Uint8Array): JpegHeader | null {
     else if (seg.marker === APP14 && startsWith(bytes, body, 'Adobe')) adobe = true;
     else if (isFrame(seg.marker) && frame === null) {
       // Precision, height, width, the component count, then three bytes per component.
-      if (seg.end - body < 6 + 3 * bytes[body + 5]!) return null;
+      if (body + 5 >= seg.end || seg.end - body < 6 + 3 * bytes[body + 5]!) return null;
       frame = { frame: seg.marker, precision: bytes[body]!, height: u16(bytes, body + 1), width: u16(bytes, body + 3), components: bytes[body + 5]! };
     }
   }
@@ -143,6 +147,9 @@ export function readJpegHeader(bytes: Uint8Array): JpegHeader | null {
 /** Whether a segment is kept in a stored scan: the picture and what is needed to show its colours, nothing else. */
 function kept(bytes: Uint8Array, seg: Segment): boolean {
   const body = seg.body;
+  // Restart and TEM markers mean something only inside the picture data, where they stay; elsewhere pdf-lib, which
+  // reads the headers itself, would take them for a segment with a length and fail.
+  if (isStandalone(seg.marker)) return false;
   if (seg.marker === APP2) return startsWith(bytes, body, 'ICC_PROFILE\0'); // the colour profile; not MPF or FlashPix
   if (seg.marker === APP14) return startsWith(bytes, body, 'Adobe'); // how the colours are stored
   // Every other application block (EXIF with the GPS position, XMP, IPTC, maker notes) and every comment goes.
@@ -156,22 +163,26 @@ const own = (bytes: Uint8Array) => (bytes.byteLength === bytes.buffer.byteLength
 /**
  * The JPEG with only its picture: EXIF (and with it any GPS position, camera and time), XMP, IPTC, comments, MPF and
  * anything after the end marker (iPhones put a second picture there) are dropped; the colour profile and Adobe's colour
- * block stay, so the colours read the same. The compressed picture is copied byte for byte and never decoded, so
- * nothing is compressed again. Gives back the same array when there is nothing to drop. Throws when it is not a
- * complete JPEG.
+ * block stay, so the colours read the same. Each marker gets one 0xFF (filler bytes go) and stray stand-alone markers
+ * go, so pdf-lib can read the headers. The compressed picture is copied byte for byte and never decoded, so nothing is
+ * compressed again. Gives back the same array when there is nothing to drop. Throws when it is not a complete JPEG.
+ *
+ * Every scan page is already a JPEG the browser drew and saved again, which carries none of this (plan 2, D4); this is
+ * the second line of defence, so nothing but the picture reaches the stored original.
  */
 export function cleanJpeg(bytes: Uint8Array): Uint8Array {
   const walked = walk(bytes, false);
   if (!walked) throw new Error('This is not a complete JPEG.');
   const keep = walked.segments.filter((s) => kept(bytes, s));
-  if (keep.length === walked.segments.length && walked.end === bytes.length) return own(bytes);
-  const out = new Uint8Array(2 + keep.reduce((n, s) => n + s.end - s.start, 0));
+  const tidy = keep.length === walked.segments.length && keep.every((s) => s.mark === s.start);
+  if (tidy && walked.end === bytes.length) return own(bytes);
+  const out = new Uint8Array(2 + keep.reduce((n, s) => n + s.end - s.mark, 0));
   out[0] = 0xff;
   out[1] = SOI;
   let at = 2;
   for (const s of keep) {
-    out.set(bytes.subarray(s.start, s.end), at);
-    at += s.end - s.start;
+    out.set(bytes.subarray(s.mark, s.end), at);
+    at += s.end - s.mark;
   }
   return out;
 }
@@ -179,14 +190,4 @@ export function cleanJpeg(bytes: Uint8Array): Uint8Array {
 /** The JPEG kinds a PDF shows everywhere: 8-bit baseline, extended or progressive, in grey or colour. */
 export function isPlainJpeg(h: JpegHeader): boolean {
   return [0xc0, 0xc1, 0xc2].includes(h.frame) && h.precision === 8 && (h.components === 1 || h.components === 3);
-}
-
-/**
- * Whether a camera JPEG can become a scan page as it was taken, with only its hidden details dropped (cleanJpeg), so
- * it is not compressed a second time: upright as stored, no longer than SCAN_LONG_EDGE, a plain kind, and no colour
- * profile or Adobe block (a PDF ignores the JPEG's own profile, so an iPhone's Display P3 colours would shift; drawing
- * it in the browser converts them properly). Otherwise it must be drawn and saved again.
- */
-export function fitsScanAsTaken(h: JpegHeader): boolean {
-  return h.orientation === 1 && Math.max(h.width, h.height) <= SCAN_LONG_EDGE && isPlainJpeg(h) && !h.iccProfile && !h.adobe;
 }

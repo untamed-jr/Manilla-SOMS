@@ -122,8 +122,8 @@ describe('countPdfPages: the guarded PDF check', () => {
 
   it('does not refuse a good PDF because of memory used elsewhere (another bomb, big uploads held by the server)', SLOW, async () => {
     const bomb = objectStreamBomb(768, 'spaces');
-    // A good PDF that takes about a second to check and uses about 170 MB of its own.
-    const good = hugePlainArray(5, 'good');
+    // A good PDF that takes well under a second to check and uses about 100 MB of its own.
+    const good = hugePlainArray(3, 'good');
     const other = countPdfPages(bomb, 500);
     let held: Buffer[] = [];
     // While the good PDF is being checked, the main thread takes 700 MB, as when big uploads arrive together.

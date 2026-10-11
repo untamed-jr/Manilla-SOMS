@@ -403,22 +403,32 @@ input[type='search'] { appearance: none; }
 
 .check + .muted, .letters + .check { margin-top: 0; }
 
-/* Modal dialogs */
+/* Modal dialogs. From 600 px up a box in the middle of the page; below that a sheet the full height of the visible screen
+   (see the phone block below). The script sets --dialog-viewport-height and --dialog-viewport-top from the visual viewport
+   while a dialog is open, so on an iPhone the sheet ends just above the on-screen keyboard. */
 .dialog-backdrop {
   position: fixed;
-  inset: 0;
+  top: var(--dialog-viewport-top, 0);
+  left: 0;
+  right: 0;
+  height: var(--dialog-viewport-height, 100%);
   z-index: 20;
   display: flex;
   align-items: center;
   justify-content: center;
   padding: var(--gutter) var(--edge-right) var(--gutter) var(--edge-left);
   background: rgb(20 17 14 / 60%);
+  overscroll-behavior: none;
+  touch-action: none;
 }
 .dialog {
   width: 100%;
   max-width: 30rem;
   max-height: 100%;
   overflow-y: auto;
+  overscroll-behavior: contain;
+  /* The sheet may be dragged up and down with a finger, nothing else. */
+  touch-action: pan-y;
   padding: 1.25rem;
   background: #ffffff;
   color: var(--text);
@@ -426,9 +436,45 @@ input[type='search'] { appearance: none; }
   box-shadow: 0 8px 24px rgb(0 0 0 / 45%);
 }
 .dialog:focus { outline: none; }
-.dialog__title { margin: 0 0 0.75rem; font-size: 1.375rem; }
+.dialog__title { margin: 0 0 0.75rem; font-size: 1.375rem; overflow-wrap: anywhere; }
 .dialog__actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0.75rem; margin-top: 1rem; }
 .dialog__subtitle { margin: 0.75rem 0 0.5rem; font-size: 1rem; }
+@media (max-width: 599px) {
+  .dialog-backdrop { padding: 0; align-items: stretch; }
+  .dialog {
+    max-width: none;
+    height: 100%;
+    padding: 0;
+    border-radius: 0;
+    box-shadow: none;
+    display: flex;
+    flex-direction: column;
+  }
+  /* The title stays at the top and the buttons at the bottom; the boxes scroll between them. */
+  .dialog__title {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    margin: 0;
+    padding: calc(0.75rem + env(safe-area-inset-top)) var(--edge-right) 0.75rem var(--edge-left);
+    background: #ffffff;
+    border-bottom: 1px solid var(--ground);
+  }
+  /* A short dialog still has its buttons at the bottom of the screen: the body fills the sheet and the buttons take the
+     spare room above them. A form around the buttons (New folder, a user) does the same. */
+  .dialog__body { flex: 1 0 auto; display: flex; flex-direction: column; padding: 0.75rem var(--edge-right) 0 var(--edge-left); }
+  .dialog__body > form { flex: 1 0 auto; display: flex; flex-direction: column; }
+  .dialog__actions {
+    position: sticky;
+    bottom: 0;
+    z-index: 1;
+    margin: auto calc(-1 * var(--edge-right)) 0 calc(-1 * var(--edge-left));
+    padding: 0.75rem var(--edge-right) calc(0.75rem + env(safe-area-inset-bottom)) var(--edge-left);
+    background: #ffffff;
+    border-top: 1px solid var(--ground);
+  }
+  .dialog__actions .button { flex: 1 1 auto; }
+}
 .dropzone {
   padding: 1rem;
   border: 2px dashed var(--muted);

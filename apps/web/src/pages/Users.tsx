@@ -51,7 +51,7 @@ function UserDialog({ person, onClose }: { person: UserRow | null; onClose: () =
       <form onSubmit={submit}>
         <label className="field">
           <span>Username</span>
-          <input value={person ? person.username : username} onChange={(e) => setUsername(e.target.value)} disabled={person !== null} autoComplete="off" autoCapitalize="none" />
+          <input value={person ? person.username : username} onChange={(e) => setUsername(e.target.value)} disabled={person !== null} autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck={false} />
         </label>
         <label className="field">
           <span>Display name</span>

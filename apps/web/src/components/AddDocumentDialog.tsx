@@ -114,29 +114,32 @@ export function AddDocumentDialog({ initial = {}, onClose, onAdded }: Props) {
   if (save.dialog) return save.dialog;
   return (
     <Dialog title="Add document" onClose={onClose} locked={save.busy} onFileDrop={(dropped) => !save.busy && setFile(dropped)}>
-      <FileDrop file={file} onFile={setFile} disabled={save.busy} />
-      <fieldset className="choice">
-        <legend>What are you adding?</legend>
-        {DOC_TYPES.map(({ type: t, name }) => (
-          <label key={t} className="check">
-            <input type="radio" name="document-type" checked={type === t} disabled={save.busy} onChange={() => choose(t)} />
-            <span>{name}</span>
-          </label>
-        ))}
-      </fieldset>
-      {type && (
-        <DocumentFields
-          type={type}
-          value={fields}
-          onChange={setFields}
-          vendors={(vendors.data ?? []).map((v) => v.name)}
-          fixedFolder={initial.folder}
-          openYears={openYears}
-          year={year}
-          folders={folders.data ?? null}
-          disabled={save.busy}
-        />
-      )}
+      {/* A form only so a phone's keyboard offers Next between the boxes; Enter does nothing, and Save stays a plain button. */}
+      <form onSubmit={(e) => e.preventDefault()} noValidate>
+        <FileDrop file={file} onFile={setFile} disabled={save.busy} />
+        <fieldset className="choice">
+          <legend>What are you adding?</legend>
+          {DOC_TYPES.map(({ type: t, name }) => (
+            <label key={t} className="check">
+              <input type="radio" name="document-type" checked={type === t} disabled={save.busy} onChange={() => choose(t)} />
+              <span>{name}</span>
+            </label>
+          ))}
+        </fieldset>
+        {type && (
+          <DocumentFields
+            type={type}
+            value={fields}
+            onChange={setFields}
+            vendors={(vendors.data ?? []).map((v) => v.name)}
+            fixedFolder={initial.folder}
+            openYears={openYears}
+            year={year}
+            folders={folders.data ?? null}
+            disabled={save.busy}
+          />
+        )}
+      </form>
       {save.error && <p role="alert" className="message message--error">{save.error.message}</p>}
       <div className="dialog__actions">
         <button type="button" className="button button--light" disabled={save.busy} onClick={onClose}>Cancel</button>

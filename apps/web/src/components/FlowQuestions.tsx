@@ -184,7 +184,7 @@ function FileWithAmountQuestion(p: QuestionProps) {
       {choice === 'other' && (
         <label className="field">
           <span>Reason</span>
-          <input type="text" required maxLength={120} autoComplete="off" value={text} readOnly={p.pending} onChange={(e) => setText(e.target.value)} />
+          <input type="text" required maxLength={120} autoComplete="off" autoCapitalize="sentences" value={text} readOnly={p.pending} onChange={(e) => setText(e.target.value)} />
         </label>
       )}
     </Frame>

@@ -30,7 +30,7 @@ export function NewFolderDialog({ year, onClose }: Props) {
       <form onSubmit={submit}>
         <label className="field">
           <span>Folder name</span>
-          <input value={name} onChange={(e) => setName(e.target.value)} autoComplete="off" />
+          <input value={name} onChange={(e) => setName(e.target.value)} autoComplete="off" autoCapitalize="words" />
         </label>
         {create.error && <p role="alert" className="message message--error">{create.error.message}</p>}
         <div className="dialog__actions">

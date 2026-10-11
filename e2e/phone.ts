@@ -60,7 +60,7 @@ export async function expectPhoneFriendly(page: Page, where: string) {
       if (size < 16) found.push(`${name(el)} shows ${size}px text, under 16px`);
     }
     // Anything that sticks out past the right edge, whatever hides it.
-    for (const el of Array.from(document.querySelectorAll('main *, header *, footer *'))) {
+    for (const el of Array.from(document.querySelectorAll('main *, header *, footer *, [role=dialog] *'))) {
       if (!visible(el) || hiddenForSight(el)) continue;
       const box = el.getBoundingClientRect();
       if (box.right > window.innerWidth + 1) found.push(`${name(el)} reaches ${Math.round(box.right)}, past the ${window.innerWidth} wide window`);
@@ -68,4 +68,56 @@ export async function expectPhoneFriendly(page: Page, where: string) {
     return found;
   }, TAP_TARGETS);
   expect(problems, `${where} on a phone`).toEqual([]);
+}
+
+/**
+ * A dialog on a phone is a sheet: it fills the visible screen from edge to edge, its title is at the top, its buttons
+ * (the ones in `.dialog__actions`) are fully on screen at the bottom, and nothing in it scrolls sideways. `keyboard` says
+ * the on-screen keyboard is up, so the visible screen is shorter (see `withKeyboard`).
+ */
+export async function expectSheetFitsPhone(page: Page, name: string | RegExp, where: string) {
+  const sheet = page.getByRole('dialog', { name });
+  await expect(sheet, `${where} is open`).toBeVisible();
+  const found = await sheet.evaluate((el): Problem[] => {
+    const problems: string[] = [];
+    const vv = window.visualViewport;
+    const width = window.innerWidth;
+    const height = vv ? vv.height : window.innerHeight;
+    const box = el.getBoundingClientRect();
+    if (Math.abs(box.left) > 1 || Math.abs(box.width - width) > 1) problems.push(`the sheet is ${Math.round(box.width)} wide at ${Math.round(box.left)}, not the full ${width}`);
+    if (Math.abs(box.top) > 1 || Math.abs(box.height - height) > 1) problems.push(`the sheet is ${Math.round(box.height)} high at ${Math.round(box.top)}, not the visible ${Math.round(height)}`);
+    if (el.scrollWidth > el.clientWidth) problems.push(`the sheet scrolls sideways (${el.scrollWidth} in ${el.clientWidth})`);
+    if (document.documentElement.scrollWidth > width) problems.push('the page scrolls sideways');
+    const title = el.querySelector('.dialog__title')?.getBoundingClientRect();
+    if (!title || title.top < -1 || title.top > 1) problems.push('the title is not at the top of the screen');
+    const actions = el.querySelector('.dialog__actions');
+    if (!actions) problems.push('there is no row of buttons');
+    else {
+      for (const b of Array.from(actions.querySelectorAll('button'))) {
+        const r = b.getBoundingClientRect();
+        if (r.bottom > height + 0.5 || r.top < 0 || r.right > width + 0.5 || r.left < -0.5) problems.push(`the button "${b.textContent?.trim()}" is not fully on screen (${Math.round(r.top)} to ${Math.round(r.bottom)} of ${Math.round(height)})`);
+      }
+    }
+    const style = (node: Element, prop: string) => getComputedStyle(node).getPropertyValue(prop);
+    if (style(document.documentElement, 'overflow') !== 'hidden' || style(document.body, 'overflow') !== 'hidden') problems.push('the page behind can still scroll');
+    if (style(el, 'overscroll-behavior') !== 'contain contain' && style(el, 'overscroll-behavior') !== 'contain') problems.push('the sheet lets a drag pull the page behind it');
+    return problems;
+  });
+  expect(found, `${where}: the sheet on a phone`).toEqual([]);
+  await expectPhoneFriendly(page, where);
+}
+
+/**
+ * Makes the visible screen shorter, the way an on-screen keyboard does on an Android phone (the page is resized, which
+ * is what interactive-widget=resizes-content asks for). An iPhone's keyboard is not this: see the owner checklist.
+ */
+export async function withKeyboard(page: Page, run: () => Promise<void>) {
+  const full = page.viewportSize();
+  if (!full) throw new Error('This test needs a phone-sized browser.');
+  await page.setViewportSize({ width: full.width, height: Math.round(full.height * 0.5) });
+  try {
+    await run();
+  } finally {
+    await page.setViewportSize(full);
+  }
 }

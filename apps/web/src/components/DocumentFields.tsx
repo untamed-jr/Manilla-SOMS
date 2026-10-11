@@ -77,7 +77,7 @@ export function DocumentFields({ type, value, onChange, vendors, fixedFolder, op
       <>
         <label className="field">
           <span>What is it?</span>
-          <input type="text" list={`${ids}-what`} required maxLength={80} autoComplete="off" value={value.label} disabled={disabled} onChange={(e) => set({ label: e.target.value })} />
+          <input type="text" list={`${ids}-what`} required maxLength={80} autoComplete="off" autoCapitalize="words" autoCorrect="off" value={value.label} disabled={disabled} onChange={(e) => set({ label: e.target.value })} />
           <datalist id={`${ids}-what`}>
             {OTHER_DOCUMENT_SUGGESTIONS.map((name) => <option key={name} value={name} />)}
           </datalist>
@@ -121,7 +121,7 @@ export function DocumentFields({ type, value, onChange, vendors, fixedFolder, op
     <>
       <label className="field">
         <span>Vendor</span>
-        <input type="text" list={`${ids}-vendors`} autoComplete="off" value={value.vendor} disabled={disabled} onChange={(e) => set({ vendor: e.target.value })} />
+        <input type="text" list={`${ids}-vendors`} autoComplete="off" autoCapitalize="words" autoCorrect="off" spellCheck={false} enterKeyHint="next" value={value.vendor} disabled={disabled} onChange={(e) => set({ vendor: e.target.value })} />
         <datalist id={`${ids}-vendors`}>
           {vendors.map((name) => <option key={name} value={name} />)}
         </datalist>
@@ -129,7 +129,7 @@ export function DocumentFields({ type, value, onChange, vendors, fixedFolder, op
       {names && (
         <label className="field">
           <span>{names.number}</span>
-          <input type="text" className="mono" autoComplete="off" value={value.number} disabled={disabled} onChange={(e) => set({ number: e.target.value })} />
+          <input type="text" className="mono" autoComplete="off" inputMode="text" autoCapitalize="characters" autoCorrect="off" spellCheck={false} enterKeyHint="next" value={value.number} disabled={disabled} onChange={(e) => set({ number: e.target.value })} />
         </label>
       )}
       <label className="field">
@@ -139,7 +139,7 @@ export function DocumentFields({ type, value, onChange, vendors, fixedFolder, op
       {names && (
         <label className="field">
           <span>PO number (optional)</span>
-          <input type="text" className="mono" autoComplete="off" value={value.po} disabled={disabled} onChange={(e) => set({ po: e.target.value })} />
+          <input type="text" className="mono" autoComplete="off" inputMode="text" autoCapitalize="characters" autoCorrect="off" spellCheck={false} enterKeyHint="next" value={value.po} disabled={disabled} onChange={(e) => set({ po: e.target.value })} />
         </label>
       )}
       <label className="field">

@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, type DragEvent, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
+import { isTouchFirst } from '../touch.ts';
 
 const FOCUSABLE = 'a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])';
 
@@ -21,6 +22,7 @@ type Props = {
  */
 export function Dialog({ title, onClose, children, initialFocus, locked = false, onFileDrop }: Props) {
   const box = useRef<HTMLDivElement>(null);
+  const backdrop = useRef<HTMLDivElement>(null);
   const titleId = useId();
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
@@ -29,10 +31,44 @@ export function Dialog({ title, onClose, children, initialFocus, locked = false,
 
   useEffect(() => {
     const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    (initialFocus?.current ?? box.current?.querySelector<HTMLElement>(FOCUSABLE) ?? box.current)?.focus();
+    // On a phone, focusing a text box would open the keyboard over the dialog as it appears. Focus the dialog itself
+    // (its title is read out) and let the person tap the box they want. An explicit choice of where to start still wins.
+    const start = initialFocus?.current ?? (isTouchFirst() ? box.current : box.current?.querySelector<HTMLElement>(FOCUSABLE));
+    (start ?? box.current)?.focus();
+    // The page behind stays still: neither the page nor the body scrolls, and a finger dragging on the dark area (or on
+    // a sheet with nothing to scroll) would only pull the page behind along, so that drag is cancelled.
+    const root = document.documentElement;
     const body = document.body;
+    const rootScroll = root.style.overflow;
     const scroll = body.style.overflow;
+    root.style.overflow = 'hidden';
     body.style.overflow = 'hidden';
+    const holdPage = (e: TouchEvent) => {
+      const sheet = box.current;
+      const scrollsInside = sheet !== null && sheet.contains(e.target as Node) && sheet.scrollHeight > sheet.clientHeight;
+      if (!scrollsInside && e.cancelable) e.preventDefault();
+    };
+    const shade = backdrop.current;
+    shade?.addEventListener('touchmove', holdPage, { passive: false });
+    // The sheet follows the part of the screen the on-screen keyboard leaves free, so Save stays in sight.
+    const vv = window.visualViewport;
+    let lastHeight = vv?.height ?? 0;
+    const follow = () => {
+      if (!vv || !shade) return;
+      shade.style.setProperty('--dialog-viewport-height', `${vv.height}px`);
+      shade.style.setProperty('--dialog-viewport-top', `${vv.offsetTop}px`);
+      // The screen got smaller (the keyboard opened): keep the box being typed in in sight.
+      if (vv.height < lastHeight) {
+        const typing = document.activeElement;
+        if (typing instanceof HTMLElement && box.current?.contains(typing) && typing.matches('input, select, textarea')) {
+          typing.scrollIntoView?.({ block: 'nearest' });
+        }
+      }
+      lastHeight = vv.height;
+    };
+    follow();
+    vv?.addEventListener('resize', follow);
+    vv?.addEventListener('scroll', follow);
     // Focus that lands outside the dialog (a click behind it, say) is pulled back in.
     const pullBack = (e: FocusEvent) => {
       if (box.current && !box.current.contains(e.target as Node)) box.current.querySelector<HTMLElement>(FOCUSABLE)?.focus();
@@ -40,6 +76,10 @@ export function Dialog({ title, onClose, children, initialFocus, locked = false,
     document.addEventListener('focusin', pullBack);
     return () => {
       document.removeEventListener('focusin', pullBack);
+      vv?.removeEventListener('resize', follow);
+      vv?.removeEventListener('scroll', follow);
+      shade?.removeEventListener('touchmove', holdPage);
+      root.style.overflow = rootScroll;
       body.style.overflow = scroll;
       if (opener?.isConnected) opener.focus();
       else document.getElementById('main')?.focus();
@@ -86,10 +126,10 @@ export function Dialog({ title, onClose, children, initialFocus, locked = false,
       }
     : {};
   return createPortal(
-    <div className="dialog-backdrop" {...dropProps}>
+    <div ref={backdrop} className="dialog-backdrop" {...dropProps}>
       <div ref={box} role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1} className="dialog" onKeyDown={onKeyDown}>
         <h2 id={titleId} className="dialog__title">{title}</h2>
-        {children}
+        <div className="dialog__body">{children}</div>
       </div>
     </div>,
     document.body,

@@ -125,7 +125,7 @@ export function OpenBills() {
 
       <label className="field">
         <span>Find an open bill</span>
-        <input type="search" value={text} onChange={(e) => setText(e.target.value)} autoComplete="off" />
+        <input type="search" value={text} onChange={(e) => setText(e.target.value)} autoComplete="off" enterKeyHint="search" autoCapitalize="none" autoCorrect="off" spellCheck={false} />
       </label>
 
       {!data && <p role="status">Loading open bills…</p>}

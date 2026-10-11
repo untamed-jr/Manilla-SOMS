@@ -42,3 +42,20 @@ The owner has basic AI knowledge and almost no coding knowledge. Report in plain
 4. When you stop, update "Where things stand" above, commit and push, so the next session (in either tool) can continue.
 
 The tools do not share conversation memory. Everything they need is in these files and in the plan; if something important is only in your head, write it into the plan's carry-overs or this file.
+
+## Limit handoff procedure (either direction: Claude Code to Codex, or Codex to Claude Code)
+
+No tool can see the owner's account usage meter. A tool finds out in one of two ways: a request fails with a usage-limit message (it usually names the time the limit resets), or the owner says they are near the limit ("handoff"). The moment either happens, do this, in this order, and do not start new work:
+
+1. **Stop starting new helpers or tasks.** Let anything finished report; do not wait for anything that is stuck.
+2. **Save unfinished work safely.** Do not leave it only in the working folder. From the repository folder: add the unfinished files (never temporary folders such as `.stryker-tmp*` or `node_modules`), commit them as `wip: <task name>, not finished: <what remains>`, and push that commit to the branch `wip/handoff` (`git push origin HEAD:wip/handoff --force-with-lease`). Finished, checked work is committed on the normal branch and pushed as usual.
+3. **Update "Where things stand" above** with the exact next step, commit it on the normal branch and push it.
+4. **Tell the owner in plain English**, in a short message: (a) which limit was hit and when it resets, if known; (b) that everything is saved on GitHub; (c) the exact text to paste into the other tool (below); (d) what they will see when they come back.
+
+**Text to paste into the other tool:** "Read AGENTS.md, CLAUDE.md and docs/HANDOFF.md. If the branch `wip/handoff` exists on GitHub, fetch it and finish that unfinished work first (merge it into the working branch, then delete `wip/handoff`). Then continue with the next task in the current plan. Report in plain English."
+
+**The tool that picks up** does step 1 of that text, finishes and commits the unfinished task properly (test first still applies: do not trust unfinished code), pushes, and deletes the `wip/handoff` branch (`git push origin --delete wip/handoff`).
+
+**Going back** (Codex to Claude Code) is the same procedure, and the pasted text is the same. Claude Code also reads `CLAUDE.md` by itself.
+
+**Claude Code specifically:** when any helper returns a usage-limit error, the coordinator immediately tells the owner the reset time and offers this handoff, saves the helper's unfinished files as in step 2, and resumes the same helper after the reset if the owner prefers to wait.

@@ -111,8 +111,17 @@ export async function preparePhoto(file: File, choice?: PhotoChoice): Promise<Sc
 
     let result: HTMLCanvasElement;
     if (use === 'page' && corners) {
-      const size = outputSize(corners);
-      const page = await warpInStrips(photo, corners, size);
+      source.width = 0; // the pixels are copied out; free the big surface before the page is built
+      source.height = 0;
+      let size: Size;
+      let page: RgbaImage;
+      try {
+        size = outputSize(corners);
+        page = await warpInStrips(photo, corners, size);
+      } catch (e) {
+        if (e instanceof RangeError) throw new PhotoError(CANNOT_OPEN); // corners that make no page
+        throw e;
+      }
       result = make(size.width, size.height);
       context(result).putImageData(new ImageData(page.data as Uint8ClampedArray<ArrayBuffer>, page.width, page.height), 0, 0);
     } else {

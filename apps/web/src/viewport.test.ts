@@ -42,4 +42,16 @@ describe('the stylesheet', () => {
     expect(css).toContain('env(safe-area-inset-left)');
     expect(css).toContain('env(safe-area-inset-right)');
   });
+  it('keeps the sticky Open Bills folder below the status bar', () => {
+    const rule = /\.open-bills-folder\s*\{([^}]*)\}/.exec(css)?.[1] ?? '';
+    expect(/top:\s*([^;]*);/.exec(rule)?.[1] ?? '').toContain('env(safe-area-inset-top)');
+  });
+  it('keeps the bottom bar of ticked bills above the home bar and clear of the notch', () => {
+    const phone = /@media \(max-width: 719px\) \{\s*\.attach-bar\[data-ticked='true'\]\s*\{([^}]*)\}/.exec(css)?.[1] ?? '';
+    expect(phone).toMatch(/position:\s*fixed/);
+    expect(phone).toMatch(/bottom:\s*0/);
+    expect(phone).toContain('env(safe-area-inset-bottom)');
+    expect(phone).toContain('var(--edge-left)');
+    expect(phone).toContain('var(--edge-right)');
+  });
 });

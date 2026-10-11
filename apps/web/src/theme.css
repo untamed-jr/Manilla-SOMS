@@ -216,7 +216,9 @@ a { color: inherit; }
 
 .open-bills-folder {
   position: sticky;
-  top: 1rem;
+  /* Below the status bar of the full-screen iPhone app. The top bar scrolls away, so this is the only thing stuck at the top. */
+  top: calc(1rem + env(safe-area-inset-top));
+  z-index: 1;
   display: flex;
   flex-direction: column;
   justify-content: center;
@@ -314,11 +316,11 @@ input[type='search'] { appearance: none; }
   font-weight: 700;
   cursor: pointer;
 }
-.letters__button[aria-pressed='true'] { background: var(--steel-body); color: var(--text-on-steel); }
+.letters__button[aria-pressed='true'] { background: var(--steel-body); color: var(--text-on-steel); box-shadow: inset 0 -4px 0 var(--manila-tab); }
 .letters__button:disabled { border-color: #8d8a82; background: transparent; color: #6b665d; cursor: not-allowed; }
 
 /* Manila folders in a drawer (design D): tab #E3C87F, body #EBD59C. Hovering lifts a folder. */
-.folders { list-style: none; margin: 1rem 0 0; padding: 0; align-items: start; display: grid; grid-template-columns: 1fr; gap: 1.5rem 1rem; }
+.folders { list-style: none; margin: 1rem 0 0; padding: 0; align-items: start; display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.5rem 1rem; }
 .folder { position: relative; }
 .folder__link {
   display: block;
@@ -355,10 +357,10 @@ input[type='search'] { appearance: none; }
   .folder:hover, .folder:focus-within { transform: translateY(-4px); }
 }
 @media (min-width: 640px) {
-  .folders { grid-template-columns: repeat(2, 1fr); }
+  .folders { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (min-width: 900px) {
-  .folders { grid-template-columns: repeat(3, 1fr); }
+  .folders { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 
 /* The menu button on a folder */
@@ -380,6 +382,7 @@ input[type='search'] { appearance: none; }
   right: 0;
   bottom: calc(100% + 0.25rem);
   min-width: 10rem;
+  max-width: calc(100vw - var(--edge-left) - var(--edge-right));
   display: flex;
   flex-direction: column;
   background: #ffffff;
@@ -546,7 +549,7 @@ input[type='search'] { appearance: none; }
   text-align: left;
   overflow-wrap: anywhere;
 }
-.vendor-button[aria-pressed='true'] { background: var(--steel-body); color: var(--text-on-steel); }
+.vendor-button[aria-pressed='true'] { background: var(--steel-body); color: var(--text-on-steel); box-shadow: inset 0 -4px 0 var(--manila-tab); }
 .vendor-button__count { font-family: var(--font-mono); font-weight: 700; }
 
 .bill-group { margin: 1.25rem 0; }
@@ -566,6 +569,7 @@ input[type='search'] { appearance: none; }
 .bill__tick { display: inline-flex; align-items: center; justify-content: center; min-width: var(--target); min-height: var(--target); cursor: pointer; }
 .bill__tick input { width: 1.5rem; height: 1.5rem; accent-color: var(--bar); }
 .bill__main { min-width: 0; padding-top: 0.5rem; }
+.bill__main--tick { cursor: pointer; }
 .bill__number { display: block; font-size: 1.125rem; font-weight: 700; overflow-wrap: anywhere; }
 .bill__actions { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1rem; }
 .bill__link { display: inline-flex; align-items: center; min-height: var(--target); font-weight: 600; }
@@ -643,3 +647,63 @@ input[type='search'] { appearance: none; }
 .dropzone__choose { margin-top: 0.75rem; }
 .dropzone:focus-within .dropzone__choose { outline: 3px solid var(--bar); outline-offset: 2px; }
 .fixed-folder { margin: 0 0 1rem; overflow-wrap: anywhere; }
+
+/* Lists on a phone (below 720 px): the bar of ticked bills, and the rows of buttons that scroll sideways inside themselves. */
+
+/* Attach receipt, with the count of ticked bills. In the page head until a phone has bills ticked. */
+.attach-bar { display: contents; }
+.attach-bar__text { order: 2; flex: 1 0 100%; margin: 0; }
+@media (max-width: 719px) {
+  .attach-bar[data-ticked='true'] {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 0.375rem 0.75rem;
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 5;
+    padding: 0.625rem var(--edge-right) calc(0.625rem + env(safe-area-inset-bottom)) var(--edge-left);
+    background: #ffffff;
+    border-top: 2px solid var(--bar);
+    box-shadow: 0 -2px 8px rgb(0 0 0 / 25%);
+  }
+  /* A short count ("2 bills ticked") shares the row with the button; a long sentence takes the row to itself and the button goes below. */
+  .attach-bar[data-ticked='true'] .attach-bar__text { order: 0; flex: 1 1 auto; min-width: 0; color: var(--text); font-size: 1rem; font-weight: 600; }
+  .attach-bar[data-ticked='true'] .button { flex: none; }
+  /* While the Menu is open the bar steps aside, so it never covers the Menu's last links. */
+  .page:has(.app-bar__panel[data-open='true']) .attach-bar[data-ticked='true'] { display: none; }
+  /* Room under the last row (and the footer) for the bar. OpenBills measures the bar and sets this. */
+  .page { padding-bottom: var(--attach-bar-room, 0px); }
+
+  /* One row that scrolls sideways inside itself and never moves the page. The row reaches the screen's edges so the
+     next button peeks in, and a little room above and below keeps the focus ring from being clipped. */
+  .strip {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    overflow-y: hidden;
+    overscroll-behavior-x: contain;
+    -webkit-overflow-scrolling: touch;
+    scroll-snap-type: x proximity;
+    scrollbar-width: thin;
+    margin: -5px calc(-1 * var(--edge-right)) calc(0.75rem - 5px) calc(-1 * var(--edge-left));
+    padding: 5px var(--edge-right) 5px var(--edge-left);
+    scroll-padding-inline: var(--edge-left) var(--edge-right);
+  }
+  .strip > * { flex: none; scroll-snap-align: start; }
+  .strip .vendor-button { max-width: min(18rem, 80vw); }
+}
+
+/* Home on a phone: the Open Bills folder is one short strip, so it takes little of the screen while it stays in view. On a
+   short screen (a phone turned sideways) it does not stay: it would hide the drawers beneath it at the end of the page. */
+@media (max-width: 759px) {
+  .open-bills-folder { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 0 0.75rem; padding: 0.5rem 1rem; border-radius: 10px; }
+  .open-bills-folder__tab { align-self: auto; margin: 0; padding: 0 0.625rem; border-radius: 8px; }
+  .open-bills-folder__count { font-size: 1.25rem; }
+  .open-bills-folder__waiting { margin-top: 0; }
+}
+@media (max-height: 480px) {
+  .open-bills-folder { position: static; }
+}

@@ -59,9 +59,16 @@ export async function expectPhoneFriendly(page: Page, where: string) {
       const size = parseFloat(getComputedStyle(el).fontSize);
       if (size < 16) found.push(`${name(el)} shows ${size}px text, under 16px`);
     }
+    // A sideways-scrolling row (vendor buttons, A to Z) is allowed to be wider than the screen inside itself, so its
+    // contents are not measured against the window; the row itself must fit, and scroll on its own.
+    for (const strip of Array.from(document.querySelectorAll('.strip'))) {
+      const box = strip.getBoundingClientRect();
+      if (box.left < -0.5 || box.right > window.innerWidth + 1) found.push(`${name(strip)} (sideways row) is ${Math.round(box.left)} to ${Math.round(box.right)} in a ${window.innerWidth} wide window`);
+      if (getComputedStyle(strip).overflowX !== 'auto') found.push(`${name(strip)} (sideways row) does not scroll by itself`);
+    }
     // Anything that sticks out past the right edge, whatever hides it.
     for (const el of Array.from(document.querySelectorAll('main *, header *, footer *, [role=dialog] *'))) {
-      if (!visible(el) || hiddenForSight(el)) continue;
+      if (!visible(el) || hiddenForSight(el) || el.closest('.strip')) continue;
       const box = el.getBoundingClientRect();
       if (box.right > window.innerWidth + 1) found.push(`${name(el)} reaches ${Math.round(box.right)}, past the ${window.innerWidth} wide window`);
     }

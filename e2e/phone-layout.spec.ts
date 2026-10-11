@@ -312,3 +312,302 @@ test.describe('dialogs on a phone', () => {
     await expect(page.getByRole('dialog', { name: 'Add document' })).toBeVisible();
   });
 });
+
+/* ---------------------------------------------------------------------------------------------------------------
+   Lists on a phone: Open Bills ticks, the vendor row, the A to Z strip, the folder menu, receipts waiting, Home.
+   The documents are put in through the server (the dialogs are tested above), so this stays quick. */
+
+const LONG_VENDORS = [
+  'Alder Ridge Surgical Instruments and Supplies Company',
+  'Birchwood Rehabilitation Products Incorporated',
+  'Cedar Point Wheelchair Parts and Repair Distributors',
+  'Dunmore Orthopedic Bracing Wholesale Group',
+  'Elmhurst Home Care Disposables',
+  'Fairview Mobility Aids',
+  'Garnet Valley Respiratory Equipment Suppliers',
+  'Harbor Light Diagnostics',
+];
+const longVendor = (i: number) => `${LONG_VENDORS[i]} ${project()}`;
+const FOLDERS = ['Alder Ridge', 'Birchwood', 'Cedar Point', 'Quarry Hill Medical Wholesale Distribution', 'Zephyr Respiratory Care'];
+
+async function post(page: Page, title: string, meta: object) {
+  const res = await page.request.post('/api/documents', { multipart: { file: await pdf(title), meta: JSON.stringify(meta) } });
+  expect(res.ok(), `${title}: ${await res.text()}`).toBe(true);
+}
+
+test.describe('lists on a phone', () => {
+  test('set up a long list, two receipts waiting and a drawer of folders', async ({ page }) => {
+    await signInOnPhone(page, 'filer');
+    // Alder has ten bills, so the list is long; every other vendor has one.
+    for (let n = 1; n <= 10; n++) {
+      await post(page, `Long ${n}`, { kind: 'invoice', vendorName: longVendor(0), invoiceNumber: `${tag()}-L${n}`, invoiceDate: '2026-12-18', totalCents: 12500 + n, destination: 'open_bills', confirmNewVendor: true });
+    }
+    for (let v = 1; v < LONG_VENDORS.length; v++) {
+      await post(page, `Vendor ${v}`, { kind: 'invoice', vendorName: longVendor(v), invoiceNumber: `${tag()}-V${v}`, invoiceDate: '2026-12-19', totalCents: 9900, destination: 'open_bills', confirmNewVendor: true });
+    }
+    for (let r = 1; r <= 2; r++) {
+      await post(page, `Waiting ${r}`, { kind: 'receipt', vendorName: longVendor(0), paymentDate: '2027-01-14', totalCents: 5000 * r, confirmNewVendor: true });
+    }
+    for (const title of FOLDERS) {
+      const res = await page.request.post('/api/folders', { data: { year: 2027, title: `${title} ${tag()}` } });
+      expect(res.ok(), await res.text()).toBe(true);
+    }
+  });
+
+  test('Attach receipt is in reach at the bottom while bills are ticked far down the list', async ({ page }) => {
+    await signInOnPhone(page, 'filer');
+    await goTo(page, 'Open Bills', 'Open Bills');
+    const bar = page.locator('.attach-bar');
+    const attach = page.getByRole('button', { name: 'Attach receipt' });
+    await expect(bar).toHaveAttribute('data-ticked', 'false');
+
+    // The last bill of the whole list, a long way down. A tap on its 44 by 44 tick area ticks it.
+    const lastRow = page.locator('li.bill').last();
+    await lastRow.scrollIntoViewIfNeeded();
+    expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(1500);
+    await lastRow.locator('.bill__tick').tap();
+    await expect(bar).toHaveAttribute('data-ticked', 'true');
+    await expect(bar).toContainText('1 bill ticked');
+
+    // The bar sits on the bottom edge of the screen, with Attach receipt fully in view, while the list is still far down.
+    const vh = page.viewportSize()!.height;
+    const box = (await bar.boundingBox())!;
+    expect(Math.abs(box.y + box.height - vh)).toBeLessThanOrEqual(1);
+    expect(box.x).toBeLessThanOrEqual(0.5);
+    expect(box.width).toBeGreaterThanOrEqual(page.viewportSize()!.width - 1);
+    await expect(attach).toBeInViewport({ ratio: 1 });
+    await expectPhoneFriendly(page, 'Open Bills, a bill ticked');
+
+    // At the very end of the page the bar does not hide the last row.
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    const row = (await lastRow.boundingBox())!;
+    const bar2 = (await bar.boundingBox())!;
+    expect(row.y + row.height, 'the last row ends above the bar').toBeLessThanOrEqual(bar2.y + 0.5);
+    // A bill of another vendor: the bar says why Attach receipt is off, still on the bottom edge, with room for its words.
+    await page.locator('li.bill').nth(-2).locator('.bill__tick').tap();
+    await expect(bar).toContainText('Tick bills from one vendor to attach a receipt.');
+    await expect(attach).toBeDisabled();
+    const why = (await bar.boundingBox())!;
+    expect(Math.abs(why.y + why.height - vh)).toBeLessThanOrEqual(1);
+    await expectPhoneFriendly(page, 'Open Bills, bills of two vendors ticked');
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    expect((await page.locator('li.bill').last().boundingBox())!.y + (await page.locator('li.bill').last().boundingBox())!.height).toBeLessThanOrEqual((await bar.boundingBox())!.y + 0.5);
+    await page.locator('li.bill').nth(-2).locator('.bill__tick').tap();
+    await expect(bar).toContainText('1 bill ticked');
+
+    // The Menu is not hidden behind the bar: while it is open the bar steps aside.
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await openMenu(page);
+    await expect(bar).toBeHidden();
+    await expect(page.getByRole('button', { name: 'Sign out' })).toBeInViewport({ ratio: 1 });
+    await page.keyboard.press('Escape');
+    await expect(bar).toBeVisible();
+
+    // With the on-screen keyboard up (the screen is half as tall) the bar rides above it and the button is still there.
+    await withKeyboard(page, async () => {
+      await page.getByLabel('Find an open bill').tap();
+      await expect(page.getByLabel('Find an open bill')).toBeFocused();
+      const kb = page.viewportSize()!.height;
+      const small = (await bar.boundingBox())!;
+      expect(Math.abs(small.y + small.height - kb)).toBeLessThanOrEqual(1);
+      await expect(attach).toBeInViewport({ ratio: 1 });
+      await expect(page.getByLabel('Find an open bill')).toBeInViewport({ ratio: 1 });
+    });
+
+    // And it works: tapping it opens the Attach receipt sheet.
+    await attach.tap();
+    await expect(page.getByRole('dialog', { name: 'Attach receipt' })).toBeVisible();
+    await page.getByRole('dialog', { name: 'Attach receipt' }).getByRole('button', { name: 'Cancel' }).tap();
+    await expect(page.getByRole('dialog')).toBeHidden();
+    // Nothing ticked: the bar goes back into the page.
+    await page.locator('li.bill').last().locator('.bill__tick').tap();
+    await expect(bar).toHaveAttribute('data-ticked', 'false');
+    await page.evaluate(() => window.scrollTo(0, 0));
+    expect((await attach.boundingBox())!.y).toBeLessThan(vh / 2);
+  });
+
+  test('the whole detail area of a bill ticks it, and its own link and buttons do not', async ({ page }) => {
+    await signInOnPhone(page, 'filer');
+    await goTo(page, 'Open Bills', 'Open Bills');
+    const row = page.locator('li.bill').filter({ hasText: `${tag()}-V1` });
+    const box = row.getByRole('checkbox');
+    await row.locator('.bill__main').tap();
+    await expect(box).toBeChecked();
+    await row.locator('.bill__main').tap();
+    await expect(box).not.toBeChecked();
+    await row.getByRole('button', { name: /^Edit details/ }).tap();
+    await expect(page.getByRole('dialog', { name: 'Edit details' })).toBeVisible();
+    await page.getByRole('dialog', { name: 'Edit details' }).getByRole('button', { name: 'Cancel' }).tap();
+    await expect(box).not.toBeChecked();
+  });
+
+  test('the vendor row scrolls sideways and the page does not', async ({ page }) => {
+    await signInOnPhone(page, 'filer');
+    await goTo(page, 'Open Bills', 'Open Bills');
+    const strip = page.getByRole('group', { name: 'Vendors' });
+    await expect(strip.getByRole('button').first()).toHaveText('All vendors');
+    await expect(strip.getByRole('button')).toHaveCount(LONG_VENDORS.length + 2, { timeout: 5000 }).catch(() => undefined);
+    const buttons = strip.getByRole('button');
+    expect(await buttons.count()).toBeGreaterThanOrEqual(LONG_VENDORS.length + 1);
+
+    const measure = () => strip.evaluate((el) => ({
+      wide: el.scrollWidth > el.clientWidth,
+      left: el.scrollLeft,
+      overflowX: getComputedStyle(el).overflowX,
+      snap: getComputedStyle(el).scrollSnapType,
+      pageX: window.scrollX,
+      pageWide: document.documentElement.scrollWidth - window.innerWidth,
+      rowTops: Array.from(el.children).map((c) => Math.round(c.getBoundingClientRect().top)),
+    }));
+    const before = await measure();
+    expect(before.wide).toBe(true);
+    expect(before.overflowX).toBe('auto');
+    expect(before.snap).toContain('x');
+    expect(before.pageWide).toBeLessThanOrEqual(0);
+    // One row: every button starts at the same height.
+    expect(new Set(before.rowTops).size).toBe(1);
+
+    // A sideways scroll over the row moves the row and nothing else (a finger swipe is the same scroll; the headless browser cannot send one).
+    await strip.scrollIntoViewIfNeeded();
+    const at = (await strip.boundingBox())!;
+    await page.mouse.move(at.x + at.width - 30, at.y + at.height / 2);
+    await page.mouse.wheel(300, 0);
+    await expect.poll(async () => (await measure()).left).toBeGreaterThan(0);
+    const after = await measure();
+    expect(after.pageX).toBe(0);
+    expect(after.pageWide).toBeLessThanOrEqual(0);
+
+    // Choosing the last vendor keeps it in view inside the row.
+    const lastButton = buttons.last();
+    await lastButton.tap();
+    await expect(lastButton).toHaveAttribute('aria-pressed', 'true');
+    const lastBox = (await lastButton.boundingBox())!;
+    const stripBox = (await strip.boundingBox())!;
+    expect(lastBox.x).toBeGreaterThanOrEqual(stripBox.x - 0.5);
+    expect(lastBox.x + lastBox.width).toBeLessThanOrEqual(stripBox.x + stripBox.width + 0.5);
+    await expect(page.getByText(/^Showing \d+ of \d+ open bills$/)).toBeVisible();
+    await expectPhoneFriendly(page, 'Open Bills, a vendor chosen');
+
+    // The row can be reached from the keyboard: a button, then the next one, each scrolled into view by the browser.
+    await buttons.first().focus();
+    await page.keyboard.press('Tab');
+    await expect(buttons.nth(1)).toBeFocused();
+    // Back to all vendors, and the row goes back to its start.
+    await buttons.first().tap();
+    await expect(buttons.first()).toHaveAttribute('aria-pressed', 'true');
+    await expect.poll(async () => (await measure()).left).toBe(0);
+  });
+
+  test('the receipts waiting rows and the Showing line fit', async ({ page }) => {
+    await signInOnPhone(page, 'filer');
+    await goTo(page, 'Open Bills', 'Open Bills');
+    const section = page.getByRole('region', { name: 'Receipts waiting to be attached' });
+    // Both phone projects file two receipts for the same cabinet, so there are two or more.
+    await expect(section.locator('li').first()).toBeVisible();
+    expect(await section.locator('li').count()).toBeGreaterThanOrEqual(2);
+    await expect(page.getByText(/^Showing \d+ of \d+ open bills$/)).toBeVisible();
+    await expectPhoneFriendly(page, 'Open Bills with receipts waiting');
+    // Each waiting row is a card that is not wider than the screen, with its buttons inside it.
+    const width = page.viewportSize()!.width;
+    for (const li of await section.locator('li').all()) {
+      const r = (await li.boundingBox())!;
+      expect(r.x).toBeGreaterThanOrEqual(0);
+      expect(r.x + r.width).toBeLessThanOrEqual(width + 0.5);
+    }
+  });
+
+  test('the A to Z strip scrolls by itself and the folder menu stays on screen', async ({ page }) => {
+    await signInOnPhone(page, 'filer');
+    await page.getByRole('link', { name: /^2027/ }).tap();
+    await expect(page.getByRole('heading', { level: 1, name: '2027' })).toBeVisible();
+    const strip = page.getByRole('group', { name: 'Filter by first letter' });
+    await expect(page.locator('ul.folders li').first()).toBeVisible();
+    const m = await strip.evaluate((el) => ({
+      wide: el.scrollWidth > el.clientWidth,
+      overflowX: getComputedStyle(el).overflowX,
+      snap: getComputedStyle(el).scrollSnapType,
+      pageWide: document.documentElement.scrollWidth - window.innerWidth,
+      tops: new Set(Array.from(el.children).map((c) => Math.round(c.getBoundingClientRect().top))).size,
+    }));
+    expect(m).toMatchObject({ wide: true, overflowX: 'auto' });
+    expect(m.snap).toContain('x');
+    expect(m.pageWide).toBeLessThanOrEqual(0);
+    expect(m.tops, 'one row').toBe(1);
+    await expectPhoneFriendly(page, 'a drawer');
+
+    // Z is far along the row; choosing it narrows the list and keeps the pressed letter in view.
+    const z = strip.getByRole('button', { name: 'Z', exact: true });
+    await z.tap();
+    await expect(z).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByText(/^Showing \d+ of \d+ folders$/)).toBeVisible();
+    const zBox = (await z.boundingBox())!;
+    const sBox = (await strip.boundingBox())!;
+    expect(zBox.x).toBeGreaterThanOrEqual(sBox.x - 0.5);
+    expect(zBox.x + zBox.width).toBeLessThanOrEqual(sBox.x + sBox.width + 0.5);
+    expect(await page.evaluate(() => window.scrollX)).toBe(0);
+    await strip.getByRole('button', { name: 'All', exact: true }).tap();
+    await expect.poll(() => strip.evaluate((el) => el.scrollLeft)).toBe(0);
+
+    // The folder menu opens inside the screen, for the first folder and the last.
+    for (const which of ['first', 'last'] as const) {
+      const folder = which === 'first' ? page.locator('ul.folders li').first() : page.locator('ul.folders li').last();
+      await folder.scrollIntoViewIfNeeded();
+      await folder.getByRole('button', { name: /^Options for/ }).tap();
+      const list = folder.locator('.folder-menu__list');
+      await expect(list).toBeVisible();
+      const r = (await list.boundingBox())!;
+      const w = page.viewportSize()!;
+      expect(r.x, `${which} folder menu, left edge`).toBeGreaterThanOrEqual(0);
+      expect(r.x + r.width, `${which} folder menu, right edge`).toBeLessThanOrEqual(w.width);
+      expect(r.y, `${which} folder menu, top edge`).toBeGreaterThanOrEqual(0);
+      await expectPhoneFriendly(page, `a drawer, ${which} folder menu open`);
+      await page.keyboard.press('Escape');
+      await expect(list).toBeHidden();
+    }
+  });
+
+  test('on Home the Open Bills folder stays in view, and never hides a drawer', async ({ page }) => {
+    await signInOnPhone(page, 'filer');
+    const folder = page.locator('.open-bills-folder');
+    await expect(folder).toBeVisible();
+    const full = page.viewportSize()!;
+    const coveredDrawers = () => page.evaluate(() => {
+      const bad: string[] = [];
+      for (const a of Array.from(document.querySelectorAll('a.drawer'))) {
+        const r = a.getBoundingClientRect();
+        if (r.bottom < 0 || r.top > window.innerHeight) continue;
+        const top = document.elementFromPoint(r.left + r.width / 2, Math.min(Math.max(r.top + r.height / 2, 0), window.innerHeight - 1));
+        if (top && !a.contains(top)) bad.push(a.textContent ?? '');
+      }
+      return bad;
+    });
+
+    // A phone upright, with a page long enough to scroll: the folder stays at the top, is a short strip, and at the end
+    // of the page no drawer is under it.
+    await page.setViewportSize({ width: full.width, height: 420 });
+    try {
+      await page.evaluate(() => window.scrollTo(0, 120));
+      await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+      const stuck = (await folder.boundingBox())!;
+      expect(stuck.y, 'the folder stays on screen while the page is scrolled').toBeGreaterThanOrEqual(0);
+      expect(stuck.y).toBeLessThan(40);
+      expect(stuck.height, 'a short strip, not a tall card').toBeLessThan(110);
+      await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+      expect(await coveredDrawers(), 'drawers covered at the end of the page').toEqual([]);
+    } finally {
+      await page.setViewportSize(full);
+    }
+
+    // A phone turned sideways (a short screen): the folder does not stay, so it cannot cover anything.
+    await page.setViewportSize({ width: full.width, height: 300 });
+    try {
+      expect(await folder.evaluate((el) => getComputedStyle(el).position)).toBe('static');
+      await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+      expect(await coveredDrawers(), 'drawers covered at the end of a short page').toEqual([]);
+    } finally {
+      await page.setViewportSize(full);
+    }
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await expectPhoneFriendly(page, 'Home with drawers');
+  });
+});

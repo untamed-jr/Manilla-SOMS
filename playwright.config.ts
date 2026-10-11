@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs';
-import { defineConfig } from '@playwright/test';
+import { defineConfig, devices } from '@playwright/test';
 
 /** The preinstalled Chromium, when this machine has one; otherwise Playwright's own browser. */
 const CANDIDATES = ['/opt/pw-browsers/chromium', '/opt/pw-browsers/chromium-1194/chrome-linux/chrome'];
@@ -24,6 +24,22 @@ export default defineConfig({
     launchOptions: executablePath ? { executablePath, args: ['--no-sandbox'] } : {},
     trace: 'retain-on-failure',
   },
+  // The order matters: the computer journeys run first, against an empty database, and the phone ones add to it afterwards.
+  // Every project uses the Chromium that is already here. An iPhone descriptor is not used: it would switch to WebKit.
+  projects: [
+    { name: 'computer', testIgnore: /phone-.*\.spec\.ts/ },
+    {
+      name: 'phone',
+      testMatch: /phone-.*\.spec\.ts/,
+      // Phone emulation (touch, mobile browser) at the width of a current iPhone.
+      use: { ...devices['Pixel 7'], viewport: { width: 390, height: 844 } },
+    },
+    {
+      name: 'small-phone',
+      testMatch: /phone-layout\.spec\.ts/,
+      use: { viewport: { width: 320, height: 568 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 },
+    },
+  ],
   webServer: {
     command: 'pnpm --filter @manila/server exec tsx ../../e2e/server.ts',
     url: `http://127.0.0.1:${PORT}/api/health`,

@@ -42,6 +42,10 @@ function mainScript(dir: string): string {
 const MAIN_SCRIPT_MAX_BYTES = 400_000;
 /** The plan's budget for the page finder (D11): about 15 to 25 KB of script expected, 40 KB at most. */
 const PAGE_FINDER_MAX_BYTES = 40 * 1024;
+/** The plan's budget for the whole scanner (Task 8): 40 KB at most, the page finder included. */
+const SCANNER_MAX_BYTES = 40 * 1024;
+/** The plain string scan/scanner.ts exports to tell its built file apart. */
+const SCANNER_MARK = 'manila-scanner-1';
 
 /** A built script and every script it loads with a plain `import` (not `import()`, which waits until it is called). */
 function staticallyLoaded(file: string): string[] {
@@ -144,6 +148,33 @@ describe('built web app', () => {
       const bytes = finder.reduce((n, f) => n + statSync(f).size, 0);
       expect(bytes).toBeGreaterThan(5_000); // the finder really is in these files
       expect(bytes).toBeLessThanOrEqual(PAGE_FINDER_MAX_BYTES);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 120_000);
+
+  it('builds the scanner as its own files, under 40 KB, apart from the main script and pdf-lib', async () => {
+    // Until the Scan pages screen loads it with import() (plan Task 9), the scanner is built here as a second entry.
+    const dir = mkdtempSync(join(tmpdir(), 'manila-web-scanner-'));
+    const web = (path: string) => fileURLToPath(new URL(`../${path}`, import.meta.url));
+    try {
+      await productionBuild({
+        outDir: dir,
+        emptyOutDir: true,
+        rollupOptions: { input: { index: web('index.html'), scanner: web('src/scan/scanner.ts') }, preserveEntrySignatures: 'exports-only' },
+      });
+      const scripts = filesIn(dir).filter((f) => f.endsWith('.js'));
+      const main = mainScript(dir);
+      const scannerFiles = scripts.filter((f) => readFileSync(f, 'utf8').includes(SCANNER_MARK));
+      expect(scannerFiles).toHaveLength(1);
+      expect(scannerFiles[0]).not.toBe(main);
+      const loaded = staticallyLoaded(scannerFiles[0]!);
+      expect(loaded.filter((f) => staticallyLoaded(main).includes(f))).toEqual([]);
+      expect(loaded.reduce((n, f) => n + statSync(f).size, 0)).toBeLessThanOrEqual(SCANNER_MAX_BYTES);
+      expect(readFileSync(main, 'utf8')).not.toContain(SCANNER_MARK);
+      expect(readFileSync(main, 'utf8')).not.toMatch(PDF_LIB);
+      for (const f of loaded) expect(readFileSync(f, 'utf8')).not.toMatch(PDF_LIB);
+      expect(outsideAddresses(filesIn(dir))).toEqual([]);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

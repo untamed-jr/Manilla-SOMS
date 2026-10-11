@@ -39,7 +39,7 @@ The same site in a small-screen layout. Every control is at least 44 px tall and
 - **Sheets:** a window (Add document, Edit details, Attach receipt, the questions Manila asks) fills the phone screen. The title is at the top and the buttons stay in view at the bottom, also with the keyboard up. Each box asks the phone for the right keyboard (numbers for amounts, and so on).
 - **Bills ticked:** in Open Bills a bar at the bottom of the screen says how many are ticked and has **Attach receipt**.
 - **The iPhone app:** added to the Home Screen (Share, Add to Home Screen) Manila opens full screen with a **Back** button next to the name; the name goes Home. A document opens in the same window; swipe from the left edge to come back. The app keeps its own sign-in, separate from Safari.
-- **Scan pages:** **Scan with camera** inside Add document. **Take a photo** (or **Add photos already taken**) shows **Check page**: the page straightened and trimmed, with **Use this page**, **Retake**, **Turn** and, when the page is not found, **Use the whole photo**. The Pages list can Turn, Retake, Move up, Remove and enlarge each page. **Use these pages** goes back to Add document, which says "Scan, 2 pages". More than 50 pages says it will be saved as Part 1 and Part 2 (Other document only).
+- **Scan pages:** **Scan with camera** inside Add document. **Take a photo** (or **Add photos already taken**) shows **Check page**: the page straightened and trimmed, with **Use this page**, **Retake** and **Use the whole photo**. The Pages list can Turn, Retake, Move up, Remove and enlarge each page. **Use these pages** goes back to Add document, which says "Scan, 2 pages". More than 50 pages says it will be saved as Part 1 and Part 2 (Other document only).
 
 ## Wording
 

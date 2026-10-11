@@ -209,12 +209,15 @@ test.describe('the iPhone app (full screen)', () => {
     await expect(link).not.toHaveAttribute('target', /./);
     await expect(link).toHaveAttribute('rel', 'noopener noreferrer');
     const opened = context.waitForEvent('page', { timeout: 1500 }).then(() => true, () => false);
+    // CI's headless Chromium has no PDF viewer, so it downloads the file and the navigation aborts: wait for the
+    // request itself, which is the same window's own navigation in both browsers.
+    const asked = page.waitForRequest((r) => r.isNavigationRequest() && r.frame() === page.mainFrame() && /\/api\/bundles\/[^/]+\/pdf/.test(r.url()));
     await link.tap();
-    await page.waitForURL(/\/api\/bundles\/[^/]+\/pdf/);
+    await asked;
     expect(await opened, 'no new tab').toBe(false);
     expect(context.pages()).toHaveLength(1);
     // The browser's own Back (the iPhone swipes from the left edge) returns to the folder, still signed in.
-    await page.goBack();
+    if (/\/api\/bundles\//.test(page.url())) await page.goBack(); // with no PDF viewer the page never left the folder
     await expect(page.getByRole('heading', { level: 1, name: vendor() })).toBeVisible();
   });
 });

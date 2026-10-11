@@ -17,7 +17,7 @@ Manila now works on a phone and can scan paper with the phone's camera. Not yet 
 - **Home screen:** the Open Bills folder now sits on the left of the filing cabinet. On a phone it sits above the drawers.
 - **Dollar boxes tidy themselves when you leave them**, never while you type: 11 becomes 11.00, 11.1 becomes 11.10, .5 becomes 0.50, 1,234.5 becomes 1,234.50. A credit memo amount typed as 250 becomes -250.00. Anything that is not an amount is left as typed so the usual message appears. This applies to every amount box (Add document, Edit details, and the receipt windows).
 - **Demo only:** editing a filed receipt's date now behaves like the real thing: a date in a closed year is refused with the plain message, and a date in an open year moves the whole bundle to that year (asking about the folder first when the vendor has none). The demo also asks about duplicate invoice numbers when you edit.
-- Checked in a real browser at phone sizes (390 and 320 pixels wide, touch) as well as computer size, against a test copy of Manila. Things only a real iPhone can show are in `docs/checklists/plan-2-owner-checklist.md`.
+- Checked in a real browser at phone sizes (390 and 320 pixels wide, touch) as well as computer size, against a test copy of Manila. Things only a real iPhone can show are in the owner checklist (`docs/checklists`).
 
 Coming later: the live camera scanner (a camera view that outlines the page and takes the photo by itself) and installing Manila as an app on a computer or an Android phone need the secure address that comes with Plan 7, so they come after it.
 

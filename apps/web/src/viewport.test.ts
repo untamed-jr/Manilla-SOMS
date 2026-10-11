@@ -1,0 +1,38 @@
+// @vitest-environment node
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+
+/**
+ * Chromium reports env(safe-area-inset-*) as 0, so the browser journeys cannot see these. A real iPhone is the only
+ * place they matter, so the words are checked here instead.
+ */
+const web = join(__dirname, '..');
+const read = (path: string) => readFileSync(join(web, path), 'utf8');
+const viewportOf = (html: string) => /<meta\s+name="viewport"\s+content="([^"]*)"/.exec(html)?.[1] ?? '';
+
+describe.each(['index.html', 'demo.html'])('%s viewport', (page) => {
+  const content = viewportOf(read(page));
+  it('asks for the whole screen and a screen that shrinks with the keyboard', () => {
+    expect(content).toContain('width=device-width');
+    expect(content).toContain('initial-scale=1');
+    expect(content).toContain('viewport-fit=cover');
+    expect(content).toContain('interactive-widget=resizes-content');
+  });
+  it('never stops a person pinching to zoom', () => {
+    expect(content).not.toMatch(/user-scalable/);
+    expect(content).not.toMatch(/maximum-scale/);
+  });
+});
+
+describe('the stylesheet', () => {
+  const css = read('src/theme.css');
+  it('keeps the top bar below the status bar and the footer above the home bar', () => {
+    expect(css).toMatch(/padding:[^;]*env\(safe-area-inset-top\)/);
+    expect(css).toMatch(/padding:[^;]*env\(safe-area-inset-bottom\)/);
+  });
+  it('keeps the sides clear of the notch', () => {
+    expect(css).toContain('env(safe-area-inset-left)');
+    expect(css).toContain('env(safe-area-inset-right)');
+  });
+});

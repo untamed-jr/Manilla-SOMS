@@ -1,0 +1,83 @@
+# The automatic checks that run on GitHub, outside any Claude session.
+# Runs on every push and every pull request: types, all tests, the build, and the browser journeys.
+name: CI
+
+on:
+  push:
+  pull_request:
+
+# A newer run on the same branch cancels the older one.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    name: Types, tests, build, browser journeys
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      # The pnpm version comes from "packageManager" in package.json.
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      - run: pnpm -r test
+      - run: pnpm build
+
+      # In CI Playwright downloads its own Chromium (the "never install" rule is only for the Claude sandbox).
+      - run: pnpm exec playwright install --with-deps chromium
+      - run: pnpm e2e
+
+      # Kept only when something failed, so the cause can be looked at.
+      - name: Keep the browser report and traces
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-report
+          path: |
+            playwright-report/
+            test-results/
+          if-no-files-found: ignore
+          retention-days: 14
+
+  # The same server tests again, against a real PostgreSQL 16 instead of the in-memory one,
+  # so the race and lock tests are proven on the database the server really uses.
+  server-tests-postgres:
+    name: Server tests on PostgreSQL 16
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: ci-only-password # a throwaway database that lives only for this run
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      # Each test creates and drops its own database on this server (see apps/server/src/test/real-postgres.ts).
+      MANILA_TEST_PG_URL: postgres://postgres:ci-only-password@localhost:5432/postgres
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @manila/server test

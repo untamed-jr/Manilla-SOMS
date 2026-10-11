@@ -1,5 +1,6 @@
 import { fileHref } from '../config.ts';
-import { useState } from 'react';
+import { fileLinkNote, fileLinkTarget } from '../standalone.ts';
+import { useState, type MouseEvent } from 'react';
 import type { DocumentDto } from '@manila/shared';
 import { api } from '../api.ts';
 import { useRefreshCabinet } from '../folders.ts';
@@ -37,6 +38,13 @@ export function BillRow({ bill, canFile, ticked, onTick, onFiled, onSaved }: Pro
   const number = bill.invoiceNumber ?? '';
   const name = billName(bill);
   const credit = bill.type === 'credit_memo';
+  // A tap anywhere on the details ticks the bill, as a bigger target on a phone. The row's own link and buttons keep their
+  // own jobs, and selecting text to copy it does not tick. The tick box stays the way a keyboard and a screen reader tick it.
+  const tapDetails = (e: MouseEvent) => {
+    if ((e.target as HTMLElement).closest('a, button, input, label, select, textarea')) return;
+    if (window.getSelection()?.toString()) return;
+    onTick(!ticked);
+  };
   return (
     <li className={canFile ? 'bill' : 'bill bill--plain'}>
       {canFile && (
@@ -44,7 +52,8 @@ export function BillRow({ bill, canFile, ticked, onTick, onFiled, onSaved }: Pro
           <input type="checkbox" aria-label={`Select ${name}`} checked={ticked} onChange={(e) => onTick(e.target.checked)} />
         </label>
       )}
-      <div className="bill__main">
+      {/* A click handler for convenience only: the tick box beside it does the same for keyboards and screen readers. */}
+      <div className={canFile ? 'bill__main bill__main--tick' : 'bill__main'} onClick={canFile ? tapDetails : undefined}>
         {credit ? <span className="tag">Credit memo</span> : <span className="bill__number mono">{number}</span>}
         <dl className="facts">
           {credit && bill.invoiceNumber && (
@@ -62,8 +71,8 @@ export function BillRow({ bill, canFile, ticked, onTick, onFiled, onSaved }: Pro
         </dl>
       </div>
       <div className="bill__actions">
-        <a href={fileHref(`/api/documents/${bill.id}/file`)} target="_blank" rel="noopener noreferrer" className="bill__link">
-          Open original<span className="sr-only"> of {name} (opens in a new tab)</span>
+        <a href={fileHref(`/api/documents/${bill.id}/file`)} target={fileLinkTarget()} rel="noopener noreferrer" className="bill__link">
+          Open original<span className="sr-only"> of {name} {fileLinkNote()}</span>
         </a>
         {canFile && (
           <>

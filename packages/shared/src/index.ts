@@ -14,9 +14,18 @@ export {
   multipleReceiptsMessage,
   noTotalMessage,
   plural,
+  SCAN_NOT_PDF_MESSAGE,
+  SCAN_PART_LABEL_TOO_LONG_MESSAGE,
+  SCAN_PART_NOT_SCAN_MESSAGE,
+  SCAN_PARTS_OTHER_ONLY_MESSAGE,
+  SCAN_TOO_MANY_PAGES_MESSAGE,
+  SCAN_UNREADABLE_MESSAGE,
+  UPLOAD_KEY_REUSED_MESSAGE,
   vendorNotFoundMessage,
   type AmountMismatchDetails,
 } from './messages.ts';
 export { bundleAmounts, type BundleAmounts } from './amounts.ts';
-export type { ApiErrorBody, FolderDetail, FolderListItem, SessionUser, YearSummary } from './api-types.ts';
+export type { ApiErrorBody, FolderDetail, FolderListItem, SessionUser, UploadResult, YearSummary } from './api-types.ts';
+export { MAX_PHOTO_PIXELS, MAX_SCAN_PAGES, MAX_SCAN_PARTS, MAX_UPLOAD_BYTES } from './limits.ts';
+export { MAX_PART_LABEL_LENGTH, partLabel } from './scan-parts.ts';
 export { DOCUMENT_TYPES, OTHER_DOCUMENT_SUGGESTIONS, type DocumentType } from './document-types.ts';

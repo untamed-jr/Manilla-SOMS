@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import react from '@vitejs/plugin-react';
 import type { Plugin } from 'vite';
 import { defineConfig } from 'vitest/config';
@@ -39,10 +40,26 @@ function singleFileDemo(): Plugin {
   };
 }
 
+/**
+ * The demo is one file with no folder beside it, so its Home Screen icon goes inside it as a data address. (The real
+ * app links the icon file from index.html and serves it from the public folder.)
+ */
+function demoHomeScreenIcon(): Plugin {
+  return {
+    name: 'manila-demo-home-screen-icon',
+    transformIndexHtml() {
+      const png = readFileSync(new URL('./public/icons/apple-touch-icon.png', import.meta.url)).toString('base64');
+      return [{ tag: 'link', attrs: { rel: 'apple-touch-icon', href: `data:image/png;base64,${png}` }, injectTo: 'head' }];
+    },
+  };
+}
+
 export default defineConfig(({ mode }) => {
   const demo = mode === 'demo';
   return {
-    plugins: [react(), ...(demo ? [singleFileDemo()] : [])],
+    plugins: [react(), ...(demo ? [demoHomeScreenIcon(), singleFileDemo()] : [])],
+    // The demo is one file: the manifest and icons of the real app are not copied beside it.
+    publicDir: demo ? false : 'public',
     server: { proxy: { '/api': 'http://localhost:3000' } },
     ...(demo
       ? {
@@ -52,7 +69,8 @@ export default defineConfig(({ mode }) => {
             assetsInlineLimit: Number.MAX_SAFE_INTEGER,
             cssCodeSplit: false,
             modulePreload: false,
-            rollupOptions: { input: 'demo.html' },
+            // One file: the Scan pages screen, the scanner and pdf-lib are folded in rather than fetched later.
+            rollupOptions: { input: 'demo.html', output: { inlineDynamicImports: true } },
           },
         }
       : {}),

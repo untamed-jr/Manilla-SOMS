@@ -3,15 +3,18 @@ import { readdir, readFile, rm, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { decodePDFRawStream, PDFDocument, PDFName, PDFRawStream } from 'pdf-lib';
+import { decodePDFRawStream, degrees, PDFDocument, PDFName, PDFRawStream } from 'pdf-lib';
 import sharp from 'sharp';
-import { normalizeVendorName } from '@manila/shared';
+import { MAX_PHOTO_PIXELS, MAX_SCAN_PAGES, normalizeVendorName } from '@manila/shared';
 import { auditEntries, documents, organizations, users, vendors } from '../../db/schema.ts';
 import { createTestApp, TEST_ORG_ID } from '../../test/helpers.ts';
 import { SESSION_COOKIE } from '../auth/routes.ts';
 import { hashPassword } from '../auth/service.ts';
 import { putFile } from '../files/store.ts';
-import { buildBundlePdf, fitInsideMargins, MAX_BUNDLE_PAGES, MAX_IMAGE_PIXELS } from './pdf.ts';
+import { BUNDLE_CHECK_BUDGET_MS, buildBundlePdf, fitInsideMargins, MAX_BUNDLE_PAGES, MAX_IMAGE_PIXELS } from './pdf.ts';
+import { PDF_CHECK_TIMEOUT_MS } from '../files/pdf-guard.ts';
+import { checkScan } from '../documents/scan.ts';
+import { hugePlainArray, manyTinyObjects, objectStreamBomb, pdfWithDeclaredCount, selfRepeatingPageTree } from '../../test/hostile-pdfs.ts';
 
 const fixture = (name: string) => readFile(fileURLToPath(new URL(`../../test/fixtures/${name}`, import.meta.url)));
 
@@ -219,6 +222,121 @@ describe('buildBundlePdf', () => {
   it('wraps a very long file name instead of running off the page', async () => {
     const bad = await store(BROKEN_PDF, `${'long'.repeat(100)}.pdf`);
     expect(await pagesOf(await buildBundlePdf(t.dataDir, [bad]))).toEqual([LETTER]);
+  });
+
+  it('puts a scan\'s pages into the combined PDF in order, keeping a turned page turned', async () => {
+    // A scan as the phone makes it: one JPEG per page, the second page turned with Turn (its /Rotate, not redrawn).
+    const scan = await PDFDocument.create();
+    const photo = await scan.embedJpg(await fixture('photo.jpg'));
+    for (const [i, size] of ([[400, 500], [410, 510], [420, 520]] as const).entries()) {
+      const page = scan.addPage([...size]);
+      page.drawImage(photo, { x: 0, y: 0, width: size[0], height: size[1] });
+      if (i === 1) page.setRotation(degrees(90));
+    }
+    const scanBytes = Buffer.from(await scan.save());
+    const receipt = await store(scanBytes, 'Scan 2027-01-14 10.32.pdf');
+    const invoice = await store(await makePdf([[700, 800]]));
+    const before = await snapshot(join(t.dataDir, 'files'));
+    const out = await PDFDocument.load(await buildBundlePdf(t.dataDir, [receipt, invoice]));
+    expect(out.getPages().map((p) => p.getSize())).toEqual([
+      { width: 400, height: 500 },
+      { width: 410, height: 510 },
+      { width: 420, height: 520 },
+      { width: 700, height: 800 },
+    ]);
+    expect(out.getPages().map((p) => p.getRotation().angle)).toEqual([0, 90, 0, 0]);
+    // The stored scan is only read.
+    expect(await snapshot(join(t.dataDir, 'files'))).toEqual(before);
+  });
+
+  it('counts every scan page toward the 500-page limit', async () => {
+    const full = () => makePdf(Array.from({ length: MAX_SCAN_PAGES }, () => [100, 100] as [number, number]));
+    const scans = [];
+    for (let i = 0; i < 10; i++) scans.push(await store(Buffer.concat([await full(), Buffer.from(`\n% scan ${i}`)])));
+    expect(await pagesOf(await buildBundlePdf(t.dataDir, scans))).toHaveLength(500);
+    const onePage = await store(await makePdf([[100, 100]]));
+    await expect(buildBundlePdf(t.dataDir, [...scans, onePage])).rejects.toMatchObject({ code: 'VALIDATION' });
+  });
+
+  it('uses the same picture limit as the phone', () => {
+    expect(MAX_IMAGE_PIXELS).toBe(MAX_PHOTO_PIXELS);
+  });
+
+  it('puts a placeholder page for a hostile PDF added with Choose a file, keeps the rest, and never freezes the server', { timeout: 60_000 }, async () => {
+    const receipt = await store(await makePdf([[300, 400]]));
+    const tree = await store(selfRepeatingPageTree(25), 'tree.pdf');
+    const bomb = await store(objectStreamBomb(60), 'bomb.pdf');
+    const objects = await store(manyTinyObjects(400_000), 'objects.pdf');
+    const invoice = await store(await makePdf([[700, 800]]));
+    let last = performance.now();
+    let longest = 0;
+    const timer = setInterval(() => {
+      const now = performance.now();
+      longest = Math.max(longest, now - last);
+      last = now;
+    }, 10);
+    const t0 = performance.now();
+    const out = await buildBundlePdf(t.dataDir, [receipt, tree, bomb, objects, invoice]).finally(() => clearInterval(timer));
+    const ms = performance.now() - t0;
+    expect(await pagesOf(out)).toEqual([{ width: 300, height: 400 }, LETTER, LETTER, LETTER, { width: 700, height: 800 }]);
+    const text = await textOf(out);
+    expect(text[1]).toContain('Could not include tree.pdf:');
+    expect(text[2]).toContain('Could not include bomb.pdf:');
+    expect(text[3]).toContain('Could not include objects.pdf:');
+    // The slow ones cost at most the bundle's checking budget, then the rest is built.
+    expect(ms).toBeLessThan(BUNDLE_CHECK_BUDGET_MS + 3000);
+    expect(longest).toBeLessThan(250);
+  });
+
+  it('spends at most its checking budget on slow PDFs: ten slow parts cost about two time limits, not ten', { timeout: 60_000 }, async () => {
+    expect(BUNDLE_CHECK_BUDGET_MS).toBe(2 * PDF_CHECK_TIMEOUT_MS);
+    const receipt = await store(await makePdf([[300, 400]]));
+    const slow = [];
+    for (let i = 0; i < 10; i++) slow.push(await store(hugePlainArray(30, `budget ${i} ${Math.random()}`), `slow-${i}.pdf`));
+    const t0 = performance.now();
+    const out = await buildBundlePdf(t.dataDir, [receipt, ...slow]);
+    const ms = performance.now() - t0;
+    expect(await pagesOf(out)).toEqual([{ width: 300, height: 400 }, ...slow.map(() => LETTER)]);
+    expect((await textOf(out)).slice(1).every((p, i) => p.includes(`Could not include slow-${i}.pdf:`))).toBe(true);
+    expect(ms).toBeLessThan(BUNDLE_CHECK_BUDGET_MS + 3000);
+  });
+
+  it('remembers a PDF it had to stop, so the next download of the bundle does not repeat the work', { timeout: 30_000 }, async () => {
+    const slow = await store(hugePlainArray(30, `remember ${Math.random()}`), 'slow.pdf');
+    const invoice = await store(await makePdf([[700, 800]]));
+    let t0 = performance.now();
+    await buildBundlePdf(t.dataDir, [slow, invoice]);
+    expect(performance.now() - t0).toBeGreaterThan(PDF_CHECK_TIMEOUT_MS - 200);
+    t0 = performance.now();
+    const again = await buildBundlePdf(t.dataDir, [slow, invoice]);
+    expect(performance.now() - t0).toBeLessThan(1500);
+    expect((await textOf(again))[0]).toContain('Could not include slow.pdf:');
+  });
+
+  it('lets a scan be checked while two slow bundle downloads are running', { timeout: 60_000 }, async () => {
+    const bundle = async (tag: string) => {
+      const parts = [];
+      for (let i = 0; i < 3; i++) parts.push(await store(hugePlainArray(30, `${tag} ${i} ${Math.random()}`), `${tag}-${i}.pdf`));
+      return parts;
+    };
+    const [a, b] = [await bundle('a'), await bundle('b')];
+    const scanDoc = await PDFDocument.create();
+    scanDoc.addPage([612, 792]);
+    const scan = Buffer.from(await scanDoc.save({ useObjectStreams: false }));
+    const downloads = [buildBundlePdf(t.dataDir, a), buildBundlePdf(t.dataDir, b)];
+    await new Promise((r) => setTimeout(r, 300));
+    const t0 = performance.now();
+    expect(await checkScan(scan)).toEqual({ pages: 1 });
+    // It waits at most for one slow check to end, never for whole bundles.
+    expect(performance.now() - t0).toBeLessThan(PDF_CHECK_TIMEOUT_MS + 1500);
+    await Promise.all(downloads);
+  });
+
+  it('counts the pages really in a PDF toward the 500-page limit, not the number it declares', async () => {
+    const liar = await store(pdfWithDeclaredCount(501, 1));
+    await expect(buildBundlePdf(t.dataDir, [liar])).rejects.toMatchObject({ code: 'VALIDATION' });
+    const small = await store(pdfWithDeclaredCount(2, 999));
+    expect(await pagesOf(await buildBundlePdf(t.dataDir, [small]))).toHaveLength(2);
   });
 
   it('refuses a bundle with too many pages', async () => {

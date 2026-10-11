@@ -72,3 +72,25 @@ export const FOLDER_ARCHIVED_MESSAGE = 'That folder is archived. Bring it back?'
 export function fileWithAmountMessage(type: 'invoice' | 'credit_memo'): string {
   return `Are you sure you want to file away ${type === 'credit_memo' ? 'a credit memo' : 'an invoice'} with a dollar amount?`;
 }
+
+// Scans, scan parts and upload keys (Plan 2).
+
+/** A scanned document holds at most MAX_SCAN_PAGES pages. */
+export const SCAN_TOO_MANY_PAGES_MESSAGE = 'A scan can have at most 50 pages.';
+
+/** A scan that does not open, is locked with a password, or has no pages. */
+export const SCAN_UNREADABLE_MESSAGE = 'This scan could not be read. Please scan the pages again.';
+
+export const SCAN_NOT_PDF_MESSAGE = 'A scan must be sent as a PDF.';
+
+export const SCAN_PART_NOT_SCAN_MESSAGE = 'Only a scan can be saved in parts.';
+
+/** MAX_PART_LABEL_LENGTH characters, so ", part 1 of 2" still fits in 80. */
+export const SCAN_PART_LABEL_TOO_LONG_MESSAGE = 'Keep it to 67 characters or fewer, so the part number fits.';
+
+/** Said by the screen before it sends a long scan as an invoice, credit memo or receipt (Task 9). */
+export const SCAN_PARTS_OTHER_ONLY_MESSAGE =
+  'An invoice, credit memo or receipt can have at most 50 pages. Remove pages with Change pages, or choose Other document to save this scan as Part 1 and Part 2.';
+
+/** An upload key that already has a document, sent again with a different file or by another person. */
+export const UPLOAD_KEY_REUSED_MESSAGE = 'This upload was already used for a different file. Close the window and add the document again.';

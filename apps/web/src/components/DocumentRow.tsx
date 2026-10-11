@@ -1,4 +1,5 @@
 import { fileHref } from '../config.ts';
+import { fileLinkNote, fileLinkTarget } from '../standalone.ts';
 import { useMutation } from '@tanstack/react-query';
 import { useRef, useState, type ReactNode } from 'react';
 import type { DocumentDto } from '@manila/shared';
@@ -38,7 +39,7 @@ type Props = {
   onSaved?: (message: string) => void;
 };
 
-/** One document: its name opens the original in a new tab, with its details, tags and (for a filer) its actions. */
+/** One document: its name opens the original (in a new tab, or the same window in the iPhone app), with its details, tags and (for a filer) its actions. */
 export function DocumentRow({ document: d, canFile, inBundle = false, actions, canEdit = false, onSaved }: Props) {
   const refresh = useRefreshCabinet();
   const [asking, setAsking] = useState(false);
@@ -60,9 +61,9 @@ export function DocumentRow({ document: d, canFile, inBundle = false, actions, c
   return (
     <li className="doc">
       <div className="doc__head">
-        <a href={fileHref(`/api/documents/${d.id}/file`)} target="_blank" rel="noopener noreferrer" className="doc__name">
+        <a href={fileHref(`/api/documents/${d.id}/file`)} target={fileLinkTarget()} rel="noopener noreferrer" className="doc__name">
           {displayName(d)}
-          <span className="sr-only"> (opens in a new tab)</span>
+          <span className="sr-only"> {fileLinkNote()}</span>
         </a>
         {d.permanent && <span className="tag">Permanent</span>}
         {d.noPayment && <span className="tag">{noPaymentText(d)}</span>}

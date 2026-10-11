@@ -204,9 +204,14 @@ export const documents = pgTable(
     createdBy: uuid('created_by')
       .notNull()
       .references(() => users.id),
+    /** The random key a screen sends with an upload, so a repeated request returns this document instead of saving it twice. Never shown. */
+    uploadKey: uuid('upload_key'),
   },
   (t) => [
     index('documents_org_location_idx').on(t.organizationId, t.location),
+    uniqueIndex('documents_org_upload_key_idx')
+      .on(t.organizationId, t.uploadKey)
+      .where(sql`${t.uploadKey} is not null`),
     index('documents_org_bundle_idx').on(t.organizationId, t.bundleId),
     index('documents_org_folder_idx').on(t.organizationId, t.folderId),
     index('documents_org_vendor_invoice_key_idx').on(

@@ -2,11 +2,26 @@
 
 What changed in each version, in plain English. Versions use x.y.z. Releases before go-live are `0.y.z-beta`.
 
-## Unreleased
+## 0.3.0-beta
 
+Manila now works on a phone and can scan paper with the phone's camera. Not yet installed on the office server.
+
+- **Every screen fits a phone.** The links at the top are under a **Menu** button, windows fill the phone screen with their buttons at the bottom, lists fit without sideways scrolling, and in Open Bills a bar at the bottom says how many bills are ticked and has **Attach receipt**. Each box asks the phone for the right keyboard.
+- **The iPhone app.** On an iPhone, Manila can be added to the Home Screen. It then opens full screen with a **Back** button at the top, and documents open in the same window. The app keeps its own sign-in: sign in once inside it (and again after 30 minutes without use, as in Safari).
+- **Scan with camera**, inside Add document. Take a photo of each page, or add photos already taken. Manila's own scanner finds the page, straightens it and trims the background, keeping the paper's colours. When it cannot find the page, it says so and you can **Use the whole photo** or retake it. Pages can be turned, retaken, moved up or removed.
+- **One PDF per scan**, one page per photo, filed exactly like a file you chose (an invoice, receipt, credit memo or other document). The audit trail says "(scanned, 2 pages)".
+- **Up to 50 pages per document.** A longer scan is saved in one Save as Part 1 and Part 2, as an Other document (for example "Statement, part 1 of 2").
+- **Safe retries.** If the phone loses its connection while saving, pressing **Save** again never files a second copy; Manila says "This was already saved before the connection dropped. Nothing was added twice."
+- **Protection for the server:** a PDF is now opened only in a guarded background worker with time and memory limits, so a damaged or hostile file cannot freeze Manila.
+- A private demo page now includes sample pages so the scan screens can be tried without a camera.
 - **Home screen:** the Open Bills folder now sits on the left of the filing cabinet. On a phone it sits above the drawers.
 - **Dollar boxes tidy themselves when you leave them**, never while you type: 11 becomes 11.00, 11.1 becomes 11.10, .5 becomes 0.50, 1,234.5 becomes 1,234.50. A credit memo amount typed as 250 becomes -250.00. Anything that is not an amount is left as typed so the usual message appears. This applies to every amount box (Add document, Edit details, and the receipt windows).
 - **Demo only:** editing a filed receipt's date now behaves like the real thing: a date in a closed year is refused with the plain message, and a date in an open year moves the whole bundle to that year (asking about the folder first when the vendor has none). The demo also asks about duplicate invoice numbers when you edit.
+- Checked in a real browser at phone sizes (390 and 320 pixels wide, touch) as well as computer size, against a test copy of Manila. Things only a real iPhone can show are in the owner checklist (`docs/checklists`).
+
+Coming later: the live camera scanner (a camera view that outlines the page and takes the photo by itself) and installing Manila as an app on a computer or an Android phone need the secure address that comes with Plan 7, so they come after it.
+
+Still open for the owner: after Part 1 of a two-part scan has saved, changing the label or the pages before pressing Save again is not guarded (Part 2 would get a different label, or Part 1 would be saved twice). It is rare and does not block anything.
 
 ## 0.2.0-beta
 

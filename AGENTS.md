@@ -1,5 +1,7 @@
 # Worker and reviewer roles
 
+**Start here if you are not Claude Code** (for example Codex or another coding assistant): this file is read by many tools, but the standing project rules are in `CLAUDE.md` in the repository root, which only Claude Code loads by itself. Read `CLAUDE.md` first, every time, then `docs/HANDOFF.md` for where the work stands and what to do next. The rules in `CLAUDE.md` (originals never modified, the server enforces every rule, audit entries in the same transaction, money in whole cents, calendar dates as `YYYY-MM-DD` text, `organization_id` on every query, nothing leaves the server, no secrets in the repository, test first, plain English to the owner) apply to every tool. Where this file says "subagent", a tool without subagents does the same roles one after another in separate sessions, or in one session with a clear break between building and reviewing.
+
 Used when a plan is run with subagent-driven development: the main session coordinates, and fresh subagents build and check one task at a time. The standing rules are in `CLAUDE.md`. The spec (`docs/superpowers/specs/2026-10-06-manila-design.md`) wins over everything here.
 
 Models and effort for each role are in `docs/IMPLEMENTATION_PLAN.md` under "Models and effort". Pass the model when spawning each subagent.
@@ -59,3 +61,21 @@ At the end of a plan, one reviewer reads the whole branch against the spec and t
 ## Coordinator
 
 Runs the loop, keeps the plan's checkboxes current, and is the only role that talks to the owner. Reports what now works, what was checked, and what is needed from them. Never asks the owner to read code, run a command or fix git without step-by-step instructions.
+
+## Automatic checks (GitHub)
+
+Run outside the Claude session; see "Lighter review process" in `docs/IMPLEMENTATION_PLAN.md` and the README section "Automatic checks".
+
+- **Coordinator:** after pushing, read the check results on the pushed commit instead of re-running the whole suite locally. When `CI` is green (all of its jobs, including `server-tests-postgres`), the run counts as the full typecheck, test, build and end-to-end run. If anything is red, open the failed step, fix it, and push again. A green `CI` run on the final commit is required before a milestone merge into `main`.
+- **Race and lock behaviour** is proven by the `server-tests-postgres` job. To reproduce locally, start a throwaway PostgreSQL 16 and set `MANILA_TEST_PG_URL` to an admin connection; each test then makes and drops its own database. Without the variable the tests use the in-memory database.
+- **Reviewers use the mutation report instead of hand-made breaks.** Run `pnpm mutation:server`, `pnpm mutation:shared` or `pnpm mutation:web` locally (add `--mutate path/to/file.ts` for one file), or download the `mutation-report-*` artifact from the weekly `Mutation testing` run and open `mutation.html`. Each **Survived** mutant (and each **NoCoverage** one) is a finding: a change to the code that no test noticed. For a file touched by the task, either the implementer adds a test that kills it, or the reviewer explains in plain words why the change is harmless (for example, a log message). A score under the package's `break` number in its `stryker.config.json` fails the run. Only the modules listed in each `stryker.config.json` are covered; a hand-made break is still fine for a rule outside that list.
+- **CodeQL** findings are under the repository's Security tab (Code scanning) when the feature is available. Treat an open finding on code touched by the task as a review finding.
+
+## Finding code fast (optional): Graphify
+
+Graphify (https://github.com/Graphify-Labs/graphify, Apache-2.0) maps the code into a graph that answers "who calls this?" without reading many files. It is a helper for implementers and reviewers, never a source of truth: the code, the spec and the plan win.
+
+- **Only the code-only mode is allowed.** It parses locally with no model and nothing leaves the machine. Do not run it on documents, PDFs or images (that sends them to a model, which breaks the rule that nothing leaves the server), and never run it on real invoices, receipts or card details.
+- **Not in the project.** Install it in a throwaway environment (`python3 -m venv`, `pip install graphifyy`), copy only the source folders (`apps`, `packages`, `e2e`) there, run `graphify extract . --code-only`, then ask with `graphify query "<question>"` or `graphify explain "<name>"`. Remove the environment afterwards.
+- `graphify-out/` is in `.gitignore` and is never committed.
+- **Where it helps:** tracing lock order (who takes which lock), finding every caller of a function before changing it, and finding every query that must filter by `organization_id`. It does not read SQL migrations and does not replace the tests.

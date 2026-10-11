@@ -1,4 +1,5 @@
 import type { Role } from './roles.ts';
+import type { DocumentDto } from './schemas.ts';
 
 /** Who is signed in, as the server reports it from sign-in and /api/auth/me. */
 export type SessionUser = { id: string; displayName: string; role: Role };
@@ -22,3 +23,6 @@ export type FolderDetail = Omit<FolderListItem, 'lastFiledOn'> & { year: number 
 
 /** What every failed API call sends back: { error: { code, message, details } }. */
 export type ApiErrorBody = { error: { code: string; message: string; details: unknown } };
+
+/** What POST /api/documents answers. `alreadySaved` is true when the upload key already had a document: nothing new was saved. */
+export type UploadResult = { document: DocumentDto; alreadySaved?: true };

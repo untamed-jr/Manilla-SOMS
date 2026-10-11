@@ -2,10 +2,12 @@ import { createHash, randomBytes } from 'node:crypto';
 import { createReadStream, existsSync, type ReadStream } from 'node:fs';
 import { chmod, link, mkdir, open, readFile, unlink } from 'node:fs/promises';
 import { join } from 'node:path';
+import { MAX_UPLOAD_BYTES } from '@manila/shared';
 import { AppError } from '../../lib/errors.ts';
 import { sniffMime, type StoredMime } from './sniff.ts';
 
-export const MAX_UPLOAD_BYTES = 50 * 1024 * 1024;
+// One number for the phone and the server (packages/shared/src/limits.ts).
+export { MAX_UPLOAD_BYTES };
 
 const SHA256 = /^[0-9a-f]{64}$/;
 
@@ -73,6 +75,15 @@ async function assertUnchanged(path: string, sha256: string): Promise<void> {
   if (actual !== sha256) {
     throw new Error(`Stored file ${sha256} no longer matches its fingerprint. It was not replaced.`);
   }
+}
+
+/**
+ * Where a stored file lives on disk, for a worker that reads it itself (it may be missing). Only a 64-character
+ * lowercase hex fingerprint is accepted, so nothing outside the files folder can be named.
+ */
+export function storedPath(dataDir: string, sha256: string): string {
+  if (!SHA256.test(sha256)) throw new AppError('NOT_FOUND', 'That file could not be found.');
+  return pathFor(dataDir, sha256).path;
 }
 
 /** Opens a stored file for reading. Only a 64-character lowercase hex fingerprint is accepted. */

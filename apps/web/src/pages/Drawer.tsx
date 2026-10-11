@@ -119,7 +119,7 @@ export function Drawer() {
         <>
           <label className="field">
             <span>Find a vendor folder</span>
-            <input type="search" value={text} onChange={(e) => setText(e.target.value)} autoComplete="off" />
+            <input type="search" value={text} onChange={(e) => setText(e.target.value)} autoComplete="off" enterKeyHint="search" autoCapitalize="none" autoCorrect="off" spellCheck={false} />
           </label>
           <LetterStrip available={available} selected={letter} onSelect={setLetter} />
           <label className="check">

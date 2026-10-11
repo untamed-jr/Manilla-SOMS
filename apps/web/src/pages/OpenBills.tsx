@@ -4,6 +4,7 @@ import { useSession } from '../auth.tsx';
 import { AddDocumentDialog } from '../components/AddDocumentDialog.tsx';
 import { AttachWaitingReceiptDialog } from '../components/AttachWaitingReceiptDialog.tsx';
 import { AttachReceiptDialog } from '../components/AttachReceiptDialog.tsx';
+import { useStripScroll } from '../components/strip.ts';
 import { BillRow } from '../components/BillRow.tsx';
 import { ReceiptsWaiting } from '../components/ReceiptsWaiting.tsx';
 import { useOpenBills, useReceiptsWaiting } from '../openBills.ts';
@@ -29,6 +30,20 @@ export function OpenBills() {
   const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set());
   const [dialog, setDialog] = useState<Dialog>(null);
   const [notice, setNotice] = useState<string | null>(null);
+
+  // The bar of ticked bills is fixed to the bottom on a phone, so the page keeps room under the last row for it.
+  const [barElement, setBarElement] = useState<HTMLDivElement | null>(null);
+  useEffect(() => {
+    if (!barElement || typeof ResizeObserver === 'undefined') return;
+    const root = document.documentElement;
+    const watch = new ResizeObserver(() => root.style.setProperty('--attach-bar-room', `${barElement.getBoundingClientRect().height}px`));
+    watch.observe(barElement);
+    return () => {
+      watch.disconnect();
+      root.style.removeProperty('--attach-bar-room');
+    };
+  }, [barElement]);
+  const vendorRow = useStripScroll<HTMLDivElement>(vendorId);
 
   const list = useOpenBills({ q, vendorId });
   // Only admins and filers ask: the server refuses a viewer, and a viewer is never told about waiting receipts.
@@ -103,13 +118,16 @@ export function OpenBills() {
         {canFile && (
           <>
             <button type="button" className="button page-head__action" onClick={() => open({ kind: 'add' })}>Add document</button>
-            <button type="button" className="button" disabled={!canAttach} aria-describedby={`${headings}-hint`} onClick={openAttach}>
-              Attach receipt
-            </button>
+            {/* Below 720 px this is the bar fixed to the bottom of the screen while bills are ticked; above, it sits in the page head. */}
+            <div ref={setBarElement} className="attach-bar" data-ticked={picked.length > 0}>
+              <p id={`${headings}-hint`} className="muted attach-bar__text" role="status">{attachHint}</p>
+              <button type="button" className="button" disabled={!canAttach} aria-describedby={`${headings}-hint`} onClick={openAttach}>
+                Attach receipt
+              </button>
+            </div>
           </>
         )}
       </div>
-      {canFile && <p id={`${headings}-hint`} className="muted" role="status">{attachHint}</p>}
       {notice && <p role="status" className="message message--ok">{notice}</p>}
       {list.isError && (
         <p role="alert" className="message message--error">{list.error.message}</p>
@@ -125,13 +143,13 @@ export function OpenBills() {
 
       <label className="field">
         <span>Find an open bill</span>
-        <input type="search" value={text} onChange={(e) => setText(e.target.value)} autoComplete="off" />
+        <input type="search" value={text} onChange={(e) => setText(e.target.value)} autoComplete="off" enterKeyHint="search" autoCapitalize="none" autoCorrect="off" spellCheck={false} />
       </label>
 
       {!data && <p role="status">Loading open bills…</p>}
       {data && (
         <>
-          <div role="group" aria-label="Vendors" className="vendor-buttons">
+          <div ref={vendorRow} role="group" aria-label="Vendors" className="vendor-buttons strip">
             <button type="button" className="vendor-button" aria-pressed={vendorId === null} onClick={() => setVendorId(null)}>All vendors</button>
             {data.vendors.map((v) => (
               <button key={v.vendorId} type="button" className="vendor-button" aria-pressed={vendorId === v.vendorId} onClick={() => setVendorId(v.vendorId)}>

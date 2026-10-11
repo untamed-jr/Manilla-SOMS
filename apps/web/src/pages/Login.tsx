@@ -4,6 +4,7 @@ import { ApiError } from '../api.ts';
 import { useSession } from '../auth.tsx';
 import { usePageTitle } from '../usePageTitle.ts';
 import { PRODUCT_NAME } from '../config.ts';
+import { isAppleSafari, isStandalone } from '../standalone.ts';
 
 export function Login() {
   const { user, signIn } = useSession();
@@ -59,6 +60,9 @@ export function Login() {
       <button type="submit" className="button" disabled={submitting}>
         {submitting ? 'Signing in…' : 'Sign in'}
       </button>
+      {isAppleSafari() && !isStandalone() && (
+        <p className="muted login__tip">Tip: add {PRODUCT_NAME} to your Home Screen to open it like an app. In Safari, tap the Share button, then Add to Home Screen.</p>
+      )}
     </form>
   );
 }

@@ -1,0 +1,32 @@
+# CodeQL: GitHub's code scanner, looking for security mistakes in the TypeScript.
+# On a private repository this needs GitHub Advanced Security. If it is not available the scan fails, but because the
+# job has "continue-on-error" the failure is shown as a pass-with-warning and never turns the checks on a commit red.
+name: CodeQL
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "41 4 * * 2" # Tuesdays, 04:41 UTC
+
+permissions:
+  contents: read
+
+jobs:
+  analyze:
+    name: Scan the code
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    continue-on-error: true
+    permissions:
+      contents: read
+      security-events: write # lets the scan post its results to the repository's Security tab
+    steps:
+      - uses: actions/checkout@v4
+      - uses: github/codeql-action/init@v3
+        with:
+          languages: javascript-typescript
+      - uses: github/codeql-action/analyze@v3
+        with:
+          category: "/language:javascript-typescript"

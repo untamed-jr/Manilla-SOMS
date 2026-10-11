@@ -8,7 +8,7 @@ First customer: Sherman Oaks Medical Supplies. Target: version 1.0.0 live on Jan
 
 ## Status
 
-Design approved. Plan 1 (core cabinet) and Plan 1b (the owner's changes after trying Plan 1) are built (0.2.0-beta): sign-in with a slowdown after repeated wrong passwords, the cabinet and its folders, one Add document flow (invoices, receipts, credit memos, other documents), Open Bills and Receipts waiting, Manila asking before it creates a vendor or folder, Edit details, bundling a receipt with its invoices and credit memos, the combined PDF, the Trash, users and the audit trail. Current version: 0.2.0-beta. Plans 2 to 7 are not built yet.
+Design approved. Plan 1 (core cabinet), Plan 1b (the owner's changes after trying Plan 1) and Plan 2 (phone layout, iPhone app and built-in scanner) are built (0.3.0-beta). Plan 1 and 1b gave: sign-in with a slowdown after repeated wrong passwords, the cabinet and its folders, one Add document flow (invoices, receipts, credit memos, other documents), Open Bills and Receipts waiting, Manila asking before it creates a vendor or folder, Edit details, bundling a receipt with its invoices and credit memos, the combined PDF, the Trash, users and the audit trail. Plan 2 added: every screen fits a phone with a Menu, Manila can be added to an iPhone's Home Screen and opens full screen with a Back button, and Add document can scan paper with the phone's camera using Manila's own scanner (it finds, straightens and trims the page and keeps its colours; one PDF per scan, up to 50 pages, longer scans in two parts), with safe retries on a poor connection. Current version: 0.3.0-beta. Plans 3 to 7 are not built yet.
 
 ## Where things are
 
@@ -31,7 +31,7 @@ Two documents are written later, with the plan that builds what they describe: t
 
 ## Running it
 
-Needs Node.js 22 and pnpm 10. Install once with `pnpm install`.
+Needs Node.js 22.18 or later and pnpm 10. (Manila checks PDFs in separate worker threads, which Node.js runs directly from TypeScript only from 22.18 on.) Install once with `pnpm install`.
 
 - Run all tests: `pnpm -r test`
 - Check the code for type errors: `pnpm typecheck`
@@ -64,6 +64,17 @@ Set in the server's environment, never in the repository.
 | `ORGANIZATION_NAME` | Company name used by `create-admin` the first time it runs. Default "My Company". |
 
 Sign-in slowdown (not a setting; fixed): 5 wrong passwords for one username, or 20 from one network address, make sign-in wait 30 seconds; each further wrong password doubles the wait, up to 15 minutes. There is never a permanent lock-out. Counts are forgotten after an hour without a wrong password. Manila counts by the network address it sees. Behind a proxy (Tailscale Serve and the like) the real client address must be passed through (Fastify's `trustProxy` set to match the proxy), or everyone shares one address count and 20 wrong passwords from anyone pause sign-in for the whole office. The Admin sees "Sign-ins from an address are paused" on the Users screen and can press **Reset all sign-in waits**. Manila must run as a single server process, because the check-then-count step is locked inside the process.
+
+## Automatic checks
+
+Every time work is saved to GitHub, GitHub checks it by itself, with no one running anything. A green tick next to a save means these all passed; a red cross means something broke, and the run page says which step.
+
+- **Everyday checks (CI).** Checks the types, runs every test, builds the screens and drives a real browser through the main journeys. A second run repeats the server tests on a real PostgreSQL 16 database, the same kind the server uses for real, which is where timing and locking problems would show.
+- **Deliberate-break testing (Mutation testing).** Once a week, and whenever someone presses the button, a tool makes small deliberate mistakes in the money, amount, upload and sign-in code and checks that a test notices each one. A mistake no test notices points at a missing test. This is slow, so it is not part of the everyday checks.
+- **Security scan (CodeQL).** Looks through the code for common security mistakes. On a private repository this only works with GitHub's paid Advanced Security; if it is not available the scan quietly does nothing and never turns the everyday checks red.
+- **Package updates (Dependabot).** Once a week it opens a few pull requests that update out-of-date packages, so security fixes do not pile up. Nothing changes until a pull request is merged.
+
+Results are in the repository on GitHub under the **Actions** tab (everyday checks, mutation testing, CodeQL) and under **Security** then **Code scanning** (CodeQL findings).
 
 ## Versions
 

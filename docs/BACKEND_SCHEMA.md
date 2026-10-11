@@ -28,6 +28,14 @@ Every table has `id uuid` primary key and `created_at`. Every table except `orga
 
 Migrations `0006_credit_memos_and_labels` and `0007_sign_in_throttles` are additive.
 
+## Plan 2 columns
+
+| Table | Column | Notes |
+|---|---|---|
+| `documents` | `upload_key` (uuid, nullable) | A random key the screen sends with an upload, so a repeated request returns the document already saved; unique per organization (index `documents_org_upload_key_idx`, only where it is set); never shown, never in the audit trail. A scan has `source` `scan`; a part of a long scan keeps its part in the label ("Statement, part 1 of 2") and the audit entry, with no column of its own. |
+
+Migration `0008_upload_keys` is additive: existing rows keep `upload_key` null.
+
 ## Tables later plans add
 
 | Plan | Table | Holds |

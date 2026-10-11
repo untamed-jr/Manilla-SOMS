@@ -12,12 +12,19 @@ import { documents, vendors } from '../../db/schema.ts';
 import type { Ctx } from '../../lib/context.ts';
 import { AppError } from '../../lib/errors.ts';
 import { recordAudit } from '../audit/service.ts';
-import type { putFile } from '../files/store.ts';
+import type { StoredOriginal } from '../files/store-original.ts';
 import { bringBackIfArchived, lockFolderRow, requireYearOpen, resolveVendor, resolveVendorFolder } from '../folders/service.ts';
 import { reasonColumns, reasonInWords, requireNoPaymentAnswers } from './no-payment.ts';
+import { scanAudit, storedLabel } from './scan.ts';
 
-/** What the file store hands back after saving an original. */
-export type StoredFile = Awaited<ReturnType<typeof putFile>>;
+/**
+ * Where a document's file came from. A scan carries its page count and, for a long scan, which part it is. The upload
+ * key is kept on the row (never shown) so a repeated request finds it. `email` is for the Inbox tray (Plan 4).
+ */
+export type DocumentOrigin =
+  | { source: 'upload'; uploadKey?: string }
+  | { source: 'scan'; pages: number; part?: { index: number; of: number }; uploadKey?: string }
+  | { source: 'email' };
 
 type DocRow = typeof documents.$inferSelect;
 
@@ -145,25 +152,30 @@ export async function checkDuplicate(tx: Tx, ctx: Ctx, vendorId: string, type: '
 
 /**
  * Records a stored file as a document and writes the audit entry, in the caller's transaction.
- * The file must already be saved with putFile while holding lockContent for its fingerprint in this same transaction
- * (see files/lock.ts), so a permanent delete from the Trash cannot remove it before this row exists.
- * If this transaction fails the stored file stays (harmless) but no row exists.
+ * The file must come from storeOriginal in this same transaction (it holds the content lock, see files/lock.ts), so a
+ * permanent delete from the Trash cannot remove it before this row exists. If this transaction fails the stored file
+ * stays (harmless) but no row exists. `meta.source`, `meta.uploadKey` and `meta.scanPart` are read by the route into
+ * `origin`, never here.
  */
 export async function createDocument(
   tx: Tx,
   ctx: Ctx,
-  file: StoredFile,
+  file: StoredOriginal,
   originalName: string,
   meta: UploadMeta,
+  origin: DocumentOrigin = { source: 'upload' },
 ): Promise<DocumentDto> {
   requireFiler(ctx);
+  // A part of a long scan is an Other document only; checked before any question.
+  const label = storedLabel(meta.kind, meta.kind === 'misc' ? checkLabel(meta.label) : '', origin);
   const base = {
     organizationId: ctx.orgId,
     sha256: file.sha256,
     mime: file.mime,
     sizeBytes: file.sizeBytes,
     originalName: cleanFileName(originalName),
-    source: 'upload' as const,
+    source: origin.source,
+    uploadKey: origin.source === 'email' ? null : (origin.uploadKey ?? null),
     createdBy: ctx.user.id,
   };
 
@@ -227,18 +239,21 @@ export async function createDocument(
     const folder = await bringBackIfArchived(tx, ctx, found, meta.confirmUnarchive);
     [row] = await tx
       .insert(documents)
-      .values({ ...base, type: 'misc', label: checkLabel(meta.label), location: 'folder', folderId: folder.id })
+      .values({ ...base, type: 'misc', label, location: 'folder', folderId: folder.id })
       .returning();
   }
 
   const dto = await loadDto(tx, ctx, row!.id);
+  const done = filedDirectly === null ? `added ${describe(dto)}` : `filed ${describe(dto)}${filedDirectly}`;
+  // A scan ends with " (scanned, 3 pages)"; its pages and part go in `after`.
+  const scan = scanAudit(origin);
   await recordAudit(tx, ctx, {
     action: 'document.create',
     vendorId: dto.vendorId,
     entityType: 'document',
     entityId: dto.id,
-    summary: filedDirectly === null ? `${ctx.user.name} added ${describe(dto)}` : `${ctx.user.name} filed ${describe(dto)}${filedDirectly}`,
-    after: auditView(dto),
+    summary: `${ctx.user.name} ${done}${scan.suffix}`,
+    after: { ...auditView(dto), ...scan.after },
   });
   return dto;
 }

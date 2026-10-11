@@ -8,7 +8,7 @@ The build is seven plans, plus Plan 1b for the owner's changes after trying Plan
 |---|---|---|---|
 | 1. Core cabinet | 3, 4.1 to 4.4, 4.6, 5 (except reading), 9, 12 | 1, 2, 3 | Built, `0.1.0-beta` |
 | 1b. Owner changes | Spec amendments of October 8, 2026 (3, 4.1 to 4.3, 4.6, 5.1 to 5.7, 9, 11.4) | 1, 2, 3 | Built, `0.2.0-beta` (Task 13, the clickable demo, comes after the final review) |
-| 2. Phone layout and camera scan | 5.1 sources, 10 phones | 4 | To write after Plan 1b |
+| 2. Phone layout, iPhone app and built-in scanner | 5.1 sources, 10 phones, 11.2 installable web app | 4 | Built, `0.3.0-beta` (awaiting the final whole-branch review and the merge); 11 tasks, amended with the owner's decisions of October 10, including long scans (option A: over 50 pages only for an Other document, saved as Part 1 and Part 2 in one Save) (`docs/superpowers/plans/2026-10-10-plan-2-phone-and-camera.md`) |
 | 3. Reader | 7, 5.4 suggestions by amount and number | 5 | To write |
 | 4. Inbox tray | 6 | 6 | To write |
 | 5. Search, Close the year, archives, settings | 4.4 close, 4.5, 8 | 7 | To write |
@@ -35,7 +35,7 @@ If time runs short, the first thing reduced is automatic reading of scanned or u
 
 ## Versions
 
-Plan 1 ended at `0.1.0-beta`; Plan 1b ends at `0.2.0-beta`. Each later plan adds a minor beta release, with a plain-English `CHANGELOG.md` entry and a git tag. Go-live is `1.0.0`.
+Plan 1 ended at `0.1.0-beta`; Plan 1b ends at `0.2.0-beta`; Plan 2 ends at `0.3.0-beta`. Each later plan adds a minor beta release, with a plain-English `CHANGELOG.md` entry and a git tag. Go-live is `1.0.0`.
 
 ## What is needed from the owner
 
@@ -85,6 +85,19 @@ The rule of thumb: bundle-rule changes get an Opus implementer; work on bundles,
 | Reviewers, Tasks 4, 5, 6, 8, 12, 13 | Sonnet | Medium | Screens and release work |
 | Final whole-branch review (after Task 12, before the demo) | Opus | High | |
 
+**Plan 2 (phone layout, iPhone app and built-in scanner)**
+
+Follows the lighter review process below.
+
+| Work | Model | Effort | Why |
+|---|---|---|---|
+| Coordinating the plan (the main session) | Sonnet | Medium | The plan carries the decisions |
+| Implementers, Tasks 1 (scans, scan parts and safe retries on the upload route, migration), 6 (the scan PDF that becomes the original), 7 (the page finder) and 8 (straightening and trimming) | Opus | High | The documents upload route, and the image processing that makes the original |
+| Reviewers, Tasks 1, 6, 7 and 8: two each (one for the plan and spec, one for bugs and risk) | Opus | High | Originals and the upload route |
+| Implementers, Tasks 2, 3, 4, 5 (iPhone app), 9 (Scan pages screen), 10 (demo), 11 (release) | Sonnet | Medium | Screens, static files, demo and release work |
+| Reviewers, Tasks 2, 3, 4, 5, 9, 10, 11: one each | Sonnet | Medium | Lighter process; Task 9's reviewer also runs deliberate-break checks on the upload keys |
+| Final whole-branch review (after Task 11) | Opus | High | |
+
 **Later**
 
 | Work | Model | Effort |
@@ -92,6 +105,34 @@ The rule of thumb: bundle-rule changes get an Opus implementer; work on bundles,
 | Writing Plans 2 to 7 | Opus | High |
 
 Pass the model when spawning each subagent rather than changing the session's model. If a Sonnet implementer fails the same task twice, retry it once on Opus instead of looping. Do not use the highest effort setting or the Mythos-tier models; nothing in this project needs them. Start a fresh session for each plan so the context stays small.
+
+### Usage budget rules (owner's request, October 2026: these override the heavier wording below)
+
+Every subagent is a separate request that costs usage. To keep the total down:
+
+1. **Cheapest model that can do the job.** Sonnet for screens and ordinary server work. Haiku for mechanical chores (run a script and report, collect results, tidy docs). Opus only for work that makes or protects an original file, sign-in, or hard algorithms, and Opus reviewers only for that risky work. Effort is `medium` unless a task says `high`.
+2. **One reviewer per task.** A second reviewer only when the first reports a blocking problem, or the task changes the file store, sign-in, money rules or the closed-year rules. A reviewer reads the diff and runs only targeted tests: CI runs the whole suite, the real-PostgreSQL job and the browser journeys, and Stryker covers hand-made deliberate breaks.
+3. **Short briefs.** A brief names the task, points at the plan section and `AGENTS.md` instead of repeating their rules, lists only what is special (carry-overs, a decision, a known trap), and asks for a report of 250 words or less in plain terms. No boilerplate lists of checks that CI already runs.
+4. **Reviewers do not rebuild the world.** No new worktree with a fresh install unless the review needs a clean checkout. Prefer `git diff`, the existing checkout and targeted tests.
+5. **Resume, never restart.** After a rate limit or a fix round, resume the same agent so it keeps its context. Batch all findings from a review into one message.
+6. **No re-review of small fixes.** A fix that follows a review gets a failing test first and CI, not another reviewer, unless it changes a security rule.
+7. **Plans and reports stay lean.** A new plan aims for the fewest tasks that still carry every owner decision. Reports to the owner are short.
+
+### Lighter review process (owner's decision, from Plan 2 onward)
+
+The owner asked to save usage after Plan 1 and Plan 1b, where most of it went on repeated checking. From Plan 2 on:
+
+- **Full process only for risky work:** anything touching money, sign-in, the file store and originals, bundles, the audit trail, or the closed-year rules gets an Opus implementer, two Opus reviewers (one for the plan and spec, one for bugs and risk), deliberate-break checks on its delicate rules, and a run on a real PostgreSQL for anything that locks or races.
+- **Screen-only tasks:** one Sonnet implementer and one Sonnet reviewer. Deliberate-break checks only on money, permission and locking rules.
+- **Coordinator checks:** run the full set (typecheck, all tests, build, end-to-end) once before each push. Do not re-run it after every builder when the builder's report is clean. **Once CI exists, CI replaces that local run:** push, then read the checks on the pushed commit (GitHub's Actions tab, or the commit's check marks). When the `CI` run is green, including `server-tests-postgres`, do not re-run the whole suite locally; only re-run locally to reproduce a failure. A green CI run on the final commit is required before any milestone merge into `main`.
+- **Automatic checks, and where their results are:**
+  - `CI` (every push and pull request): types, all tests, build, browser journeys (failed runs keep a `browser-report` download), and the job `server-tests-postgres` (the server tests on a real PostgreSQL 16; locally the same thing is `MANILA_TEST_PG_URL=<admin connection> pnpm --filter @manila/server test`). Anything that locks or races is proven by that job, not by a hand-made run.
+  - `Mutation testing` (Actions tab, weekly and on request): replaces hand-made deliberate-break checks on money, amounts, document edits, upload keys and the sign-in throttle. Surviving mutants in its `mutation-report-*` download are the findings; see `AGENTS.md`.
+  - `CodeQL` (Actions tab, and Security then Code scanning): security findings. It may be inactive on a private repository without GitHub Advanced Security; that is not a failure.
+  - Dependabot opens weekly update pull requests; the coordinator mentions them to the owner but does not merge them without a green CI run.
+- **Small fixes** from a review do not get a second review; the builder writes a failing test first and shows it passes.
+- **Merging:** the owner has asked for the branch to be merged into `main` through a pull request after every finished plan or milestone, with the owner told afterwards. After a merge, restart the branch from `main`.
+- **Always kept:** test first, one task per commit, the final whole-branch review at the end of each plan, and the plain-English report to the owner.
 
 ## Decisions that are easy to get wrong
 
@@ -104,6 +145,7 @@ Pass the model when spawning each subagent rather than changing the session's mo
 
 ## Still open
 
+- **Handed to Plan 7 from Plan 2:** the live camera scanner (Stage 2: live page outline and automatic capture) and installing Manila as an app on a computer both need the secure (HTTPS) address; see Plan 2's "Notes for later plans".
 - **Owner questions from Plan 1b:** keep or remove the Admin button **Reset all sign-in waits** (kept, the default; it goes a little beyond spec section 3), and whether to remember a corrected vendor spelling (not built, the default).
 - **The product name.** "Manila" is a working name. The owner has rejected Manila, TabFile, FileDrawer, FolderClerk, Paid & Filed, eVendorFile, eBillFolder, eManilaFolder, Filed Away, Kraftfile and TopTab, and likes an "e-" prefix in principle. Names containing "cabinet" with an e- prefix are too close to the existing company eFileCabinet. Do not spend more time on this unless the owner raises it; the name is one setting.
 - **Needed from the owner:** sample invoices and receipts from several vendors, including a rehab invoice and a $0 invoice (needed for Plan 3); the Windows Server version and access, and a test mailbox at Rackspace (early November); the accounting@ mailbox login and a backup drive (December).

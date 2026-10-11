@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import multipart from '@fastify/multipart';
 import { z } from 'zod';
-import { fileDirectlyInput, patchDocumentInput, setPermanentInput, uploadMeta } from '@manila/shared';
+import { fileDirectlyInput, patchDocumentInput, setPermanentInput, uploadMeta, type UploadResult } from '@manila/shared';
 import type { Db } from '../../db/client.ts';
 import { AppError } from '../../lib/errors.ts';
 import { MAX_UPLOAD_BYTES, openFile, putFile } from '../files/store.ts';
@@ -10,7 +10,9 @@ import { moveToTrash } from '../trash/service.ts';
 import { fileDirectly } from './file-directly.ts';
 import { updateDocument } from './edit.ts';
 import { setPermanent } from './permanent.ts';
+import { checkScan, checkScanPart, originOf } from './scan.ts';
 import { createDocument, getDocumentFile } from './service.ts';
+import { earlierUpload } from './upload-key.ts';
 
 const idParams = z.object({ id: z.uuid() });
 
@@ -27,7 +29,7 @@ export async function registerDocuments(app: FastifyInstance, db: Db, dataDir: s
     limits: { fileSize: MAX_UPLOAD_BYTES, files: 1, fields: 5, parts: 8, fieldSize: 64 * 1024 },
   });
 
-  app.post('/api/documents', async (req) => {
+  app.post('/api/documents', async (req): Promise<UploadResult> => {
     const ctx = app.requireRole(req, 'admin', 'filer');
     if (!req.isMultipart()) throw new AppError('VALIDATION', 'Send the file and its details as a form upload.');
 
@@ -50,16 +52,25 @@ export async function registerDocuments(app: FastifyInstance, db: Db, dataDir: s
       throw new AppError('VALIDATION', 'The details of this document could not be read.');
     }
     const meta = uploadMeta.parse(raw);
+    checkScanPart(meta);
+    // A scan is checked before anything is stored: a PDF that opens, not locked, 1 to 50 pages.
+    const pages = meta.source === 'scan' ? (await checkScan(file.buffer)).pages : null;
+    const origin = originOf(meta, pages);
 
     // The file is saved first, so a bad file is refused before anything else happens. If the transaction below
     // fails the stored copy stays, which is harmless (it is named by its fingerprint), but no document row is made.
-    await putFile(dataDir, file.buffer); // early refusal of a bad file; storeOriginal below saves it for real
-    const document = await db.transaction(async (tx) => {
+    const { sha256 } = await putFile(dataDir, file.buffer); // early refusal of a bad file; storeOriginal below saves it for real
+    return db.transaction(async (tx): Promise<UploadResult> => {
+      // A repeat of an upload that was already saved (its reply was lost) gets that document back and saves nothing.
+      // The upload-key lock comes first, before the content lock that storeOriginal takes.
+      if (meta.uploadKey) {
+        const earlier = await earlierUpload(tx, ctx, meta.uploadKey, sha256);
+        if (earlier) return { document: earlier, alreadySaved: true };
+      }
       // Locks the content, then saves the file again, so a permanent delete in the Trash cannot remove it from under this row.
       const stored = await storeOriginal(tx, dataDir, file.buffer);
-      return createDocument(tx, ctx, stored, file.name, meta);
+      return { document: await createDocument(tx, ctx, stored, file.name, meta, origin) };
     });
-    return { document };
   });
 
   app.patch('/api/documents/:id', async (req) => {

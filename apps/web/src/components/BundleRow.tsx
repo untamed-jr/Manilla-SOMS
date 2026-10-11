@@ -1,4 +1,5 @@
 import { fileHref } from '../config.ts';
+import { fileLinkNote, fileLinkTarget } from '../standalone.ts';
 import { useId, useState } from 'react';
 import { plural, type BundleDto, type DocumentDto } from '@manila/shared';
 import { api } from '../api.ts';
@@ -45,8 +46,8 @@ export function BundleRow({ bundle, canFile, canEdit, onSaved }: Props) {
       </button>
       <div className="bundle__actions">
         <a href={fileHref(`${pdf}?download=1`)} className="button button--light" download>Download bundle</a>
-        <a href={fileHref(pdf)} target="_blank" rel="noopener noreferrer" className="button button--light">
-          Print or open<span className="sr-only"> (opens in a new tab)</span>
+        <a href={fileHref(pdf)} target={fileLinkTarget()} rel="noopener noreferrer" className="button button--light">
+          Print or open<span className="sr-only"> {fileLinkNote()}</span>
         </a>
         {canFile && <button type="button" className="button button--light" onClick={() => { setLeft(false); setAdding(true); }}>Add another receipt</button>}
         {canFile && <button type="button" className="button button--light" onClick={() => setAsking(true)}>Unfile</button>}

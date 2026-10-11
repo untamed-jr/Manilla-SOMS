@@ -152,73 +152,80 @@ export function EditDetailsDialog({ document: d, onClose, onSaved }: Props) {
   const shown = problem ?? save.error?.message ?? null;
   return (
     <Dialog title="Edit details" onClose={onClose} locked={save.busy}>
-      {d.type === 'misc' ? (
-        <label className="field">
-          <span>What is it?</span>
-          <input type="text" required maxLength={80} autoComplete="off" value={fields.label} disabled={save.busy} onChange={(e) => set({ label: e.target.value })} />
-        </label>
-      ) : (
-        names && (
-          <>
-            <label className="field">
-              <span>Vendor</span>
-              <input
-                type="text"
-                list={`${ids}-vendors`}
-                autoComplete="off"
-                value={fields.vendor}
-                readOnly={inBundle}
-                aria-describedby={inBundle ? `${ids}-locked` : undefined}
-                disabled={save.busy}
-                onChange={(e) => !inBundle && set({ vendor: e.target.value })}
-              />
-              <datalist id={`${ids}-vendors`}>
-                {(vendors.data ?? []).map((v) => <option key={v.id} value={v.name} />)}
-              </datalist>
-            </label>
-            {inBundle && <p id={`${ids}-locked`} className="muted">To change the vendor, unfile the bundle first.</p>}
-            {d.type !== 'receipt' && (
+      {/* A form only so a phone's keyboard offers Next between the boxes; Enter does nothing, and Save stays a plain button. */}
+      <form onSubmit={(e) => e.preventDefault()} noValidate>
+        {d.type === 'misc' ? (
+          <label className="field">
+            <span>What is it?</span>
+            <input type="text" required maxLength={80} autoComplete="off" autoCapitalize="words" autoCorrect="off" value={fields.label} disabled={save.busy} onChange={(e) => set({ label: e.target.value })} />
+          </label>
+        ) : (
+          names && (
+            <>
               <label className="field">
-                <span>{names.number}</span>
-                <input type="text" className="mono" autoComplete="off" value={fields.number} disabled={save.busy} onChange={(e) => set({ number: e.target.value })} />
+                <span>Vendor</span>
+                <input
+                  type="text"
+                  list={`${ids}-vendors`}
+                  autoComplete="off"
+                  autoCapitalize="words"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  enterKeyHint="next"
+                  value={fields.vendor}
+                  readOnly={inBundle}
+                  aria-describedby={inBundle ? `${ids}-locked` : undefined}
+                  disabled={save.busy}
+                  onChange={(e) => !inBundle && set({ vendor: e.target.value })}
+                />
+                <datalist id={`${ids}-vendors`}>
+                  {(vendors.data ?? []).map((v) => <option key={v.id} value={v.name} />)}
+                </datalist>
               </label>
-            )}
-            <label className="field">
-              <span>{names.date}</span>
-              <input type="date" value={fields.date} disabled={save.busy} onChange={(e) => set({ date: e.target.value })} />
-            </label>
-            {d.type !== 'receipt' && (
+              {inBundle && <p id={`${ids}-locked`} className="muted">To change the vendor, unfile the bundle first.</p>}
+              {d.type !== 'receipt' && (
+                <label className="field">
+                  <span>{names.number}</span>
+                  <input type="text" className="mono" autoComplete="off" inputMode="text" autoCapitalize="characters" autoCorrect="off" spellCheck={false} enterKeyHint="next" value={fields.number} disabled={save.busy} onChange={(e) => set({ number: e.target.value })} />
+                </label>
+              )}
               <label className="field">
-                <span>PO number (optional)</span>
-                <input type="text" className="mono" autoComplete="off" value={fields.po} disabled={save.busy} onChange={(e) => set({ po: e.target.value })} />
+                <span>{names.date}</span>
+                <input type="date" value={fields.date} disabled={save.busy} onChange={(e) => set({ date: e.target.value })} />
               </label>
-            )}
-            <label className="field">
-              <span>{names.amount}</span>
-              <MoneyInput className="mono" creditMemo={d.type === 'credit_memo'} value={fields.amount} disabled={save.busy} onValueChange={(text) => set({ amount: text })} />
-            </label>
-            {hasReason(d) && (
-              <fieldset className="choice">
-                <legend>Why is there no payment?</legend>
-                <label className="check">
-                  <input type="radio" name={`${ids}-reason`} checked={fields.reason === 'card_refund'} disabled={save.busy} onChange={() => set({ reason: 'card_refund' })} />
-                  <span>A refund was issued to our credit card</span>
+              {d.type !== 'receipt' && (
+                <label className="field">
+                  <span>PO number (optional)</span>
+                  <input type="text" className="mono" autoComplete="off" inputMode="text" autoCapitalize="characters" autoCorrect="off" spellCheck={false} enterKeyHint="next" value={fields.po} disabled={save.busy} onChange={(e) => set({ po: e.target.value })} />
                 </label>
-                <label className="check">
-                  <input type="radio" name={`${ids}-reason`} checked={fields.reason === 'other'} disabled={save.busy} onChange={() => set({ reason: 'other' })} />
-                  <span>Other</span>
-                </label>
-                {fields.reason === 'other' && (
-                  <label className="field">
-                    <span>Reason</span>
-                    <input type="text" maxLength={120} autoComplete="off" value={fields.reasonText} disabled={save.busy} onChange={(e) => set({ reasonText: e.target.value })} />
+              )}
+              <label className="field">
+                <span>{names.amount}</span>
+                <MoneyInput className="mono" creditMemo={d.type === 'credit_memo'} value={fields.amount} disabled={save.busy} onValueChange={(text) => set({ amount: text })} />
+              </label>
+              {hasReason(d) && (
+                <fieldset className="choice">
+                  <legend>Why is there no payment?</legend>
+                  <label className="check">
+                    <input type="radio" name={`${ids}-reason`} checked={fields.reason === 'card_refund'} disabled={save.busy} onChange={() => set({ reason: 'card_refund' })} />
+                    <span>A refund was issued to our credit card</span>
                   </label>
-                )}
-              </fieldset>
-            )}
-          </>
-        )
-      )}
+                  <label className="check">
+                    <input type="radio" name={`${ids}-reason`} checked={fields.reason === 'other'} disabled={save.busy} onChange={() => set({ reason: 'other' })} />
+                    <span>Other</span>
+                  </label>
+                  {fields.reason === 'other' && (
+                    <label className="field">
+                      <span>Reason</span>
+                      <input type="text" maxLength={120} autoComplete="off" autoCapitalize="sentences" value={fields.reasonText} disabled={save.busy} onChange={(e) => set({ reasonText: e.target.value })} />
+                    </label>
+                  )}
+                </fieldset>
+              )}
+            </>
+          )
+        )}
+      </form>
       {shown && <p role="alert" className="message message--error">{shown}</p>}
       <div className="dialog__actions">
         <button type="button" className="button button--light" disabled={save.busy} onClick={onClose}>Cancel</button>

@@ -22,10 +22,15 @@ export function App() {
   const main = useRef<HTMLElement>(null);
   const { pathname } = useLocation();
   const first = useRef(true);
-  // Moving to another screen puts the keyboard and screen reader at the top of the new page.
+  // Moving to another screen puts the keyboard and screen reader at the top of the new page, and the page itself too:
+  // focus() alone would scroll the page to the main area and clip the top of the demo banner.
   useEffect(() => {
-    if (first.current) first.current = false;
-    else main.current?.focus();
+    if (first.current) {
+      first.current = false;
+      return;
+    }
+    main.current?.focus({ preventScroll: true });
+    window.scrollTo(0, 0);
   }, [pathname]);
 
   return (

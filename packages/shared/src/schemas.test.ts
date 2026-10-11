@@ -193,3 +193,41 @@ describe('the answers to the ask-first questions', () => {
     expect(noPaymentReason.safeParse({ code: 'other', text: 'x'.repeat(121) }).success).toBe(false);
   });
 });
+
+describe('uploadMeta: scans, parts and upload keys', () => {
+  const KEY = '3f1c2b9a-7d4e-4c1a-9b2e-5a6f7c8d9e0f';
+  const FOLDER = '00000000-0000-4000-8000-000000000009';
+  const kinds = [
+    { kind: 'invoice', vendorName: 'A', invoiceNumber: '1', invoiceDate: '2027-01-14', totalCents: 100, destination: 'open_bills' },
+    { kind: 'credit_memo', vendorName: 'A', creditMemoNumber: '1', creditMemoDate: '2027-01-14', totalCents: -100, destination: 'open_bills' },
+    { kind: 'receipt', vendorName: 'A', paymentDate: '2027-01-14', totalCents: 100 },
+    { kind: 'misc', folderId: FOLDER, label: 'Statement' },
+  ];
+
+  it('accepts source and uploadKey on every kind and refuses source "email"', () => {
+    for (const k of kinds) {
+      for (const source of ['upload', 'scan']) {
+        const m = uploadMeta.parse({ ...k, source, uploadKey: KEY });
+        expect(m).toMatchObject({ source, uploadKey: KEY });
+      }
+      expect(uploadMeta.parse(k).source).toBeUndefined();
+      expect(uploadMeta.safeParse({ ...k, source: 'email' }).success).toBe(false);
+      expect(uploadMeta.safeParse({ ...k, source: 'fax' }).success).toBe(false);
+      expect(uploadMeta.safeParse({ ...k, uploadKey: 'not-a-key' }).success).toBe(false);
+      // Capitals are the same key: it is lower-cased once, before anything else uses it.
+      expect(uploadMeta.parse({ ...k, uploadKey: KEY.toUpperCase() }).uploadKey).toBe(KEY);
+    }
+  });
+
+  it('accepts scanPart only on an Other document, with index at most of, and of at most 2', () => {
+    const misc = kinds[3]!;
+    expect(uploadMeta.parse({ ...misc, source: 'scan', scanPart: { index: 1, of: 2 } })).toMatchObject({ scanPart: { index: 1, of: 2 } });
+    expect(uploadMeta.safeParse({ ...misc, source: 'scan', scanPart: { index: 2, of: 2 } }).success).toBe(true);
+    for (const scanPart of [{ index: 3, of: 2 }, { index: 1, of: 3 }, { index: 0, of: 2 }, { index: 1, of: 1 }, { index: 1.5, of: 2 }, { index: 1 }, { index: 1, of: 2, extra: 1 }]) {
+      expect(uploadMeta.safeParse({ ...misc, source: 'scan', scanPart }).success).toBe(false);
+    }
+    for (const k of kinds.slice(0, 3)) {
+      expect(uploadMeta.safeParse({ ...k, source: 'scan', scanPart: { index: 1, of: 2 } }).success).toBe(false);
+    }
+  });
+});

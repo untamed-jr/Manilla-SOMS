@@ -804,3 +804,79 @@ describe('Open Bills while a request is running', () => {
     expect(dialog().getByRole('button', { name: 'Remove receipt.pdf' })).toBeDisabled();
   });
 });
+
+describe('Open Bills on a phone: the ticked bar and the whole row', () => {
+  const credit = (): FakeBill[] => [
+    ...bills(),
+    { vendorName: 'Permobil', invoiceNumber: 'CM-7', type: 'credit_memo', docDate: '2027-01-02', poNumber: 'PO-5', totalCents: -12500 },
+  ];
+
+  it('says how many bills are ticked next to Attach receipt, and has one Attach receipt button', async () => {
+    const { user } = await openPage();
+    await tick(user, 'INV-100', 'Permobil');
+    expect(screen.getByText('1 bill ticked')).toBeInTheDocument();
+    await tick(user, 'INV-200', 'Permobil');
+    const attach = screen.getByRole('button', { name: 'Attach receipt' });
+    const bar = attach.closest('.attach-bar') as HTMLElement;
+    expect(bar).not.toBeNull();
+    expect(within(bar).getByText('2 bills ticked')).toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: 'Attach receipt' })).toHaveLength(1);
+    expect(bar).toHaveAttribute('data-ticked', 'true');
+    expect(attach).toHaveAccessibleDescription('2 bills ticked');
+  });
+
+  it('counts a ticked credit memo with the bills', async () => {
+    const { user } = await openPage('filer', { openBills: credit() });
+    await tick(user, 'INV-100', 'Permobil');
+    await user.click(screen.getByRole('checkbox', { name: 'Select credit memo CM-7 from Permobil' }));
+    expect(screen.getByText('2 bills ticked')).toBeInTheDocument();
+  });
+
+  it('shows no ticked line when nothing is ticked, and the bar is not raised', async () => {
+    const { user } = await openPage();
+    const attach = screen.getByRole('button', { name: 'Attach receipt' });
+    expect(screen.queryByText(/bills? ticked/)).not.toBeInTheDocument();
+    expect(attach.closest('.attach-bar')).toHaveAttribute('data-ticked', 'false');
+    await tick(user, 'INV-100', 'Permobil');
+    await tick(user, 'INV-100', 'Permobil');
+    expect(screen.queryByText(/bills? ticked/)).not.toBeInTheDocument();
+    expect(attach.closest('.attach-bar')).toHaveAttribute('data-ticked', 'false');
+  });
+
+  it('ticks a bill when its details are tapped, but not when its own link or buttons are', async () => {
+    const { user } = await openPage();
+    const box = screen.getByRole('checkbox', { name: 'Select invoice INV-300 from Invacare' });
+    const row = box.closest('li') as HTMLElement;
+    await user.click(within(row).getByText('INV-300'));
+    expect(box).toBeChecked();
+    await user.click(within(row).getByText('INV-300'));
+    expect(box).not.toBeChecked();
+    // The row's own link and buttons do their own work and leave the tick alone.
+    const link = within(row).getByRole('link', { name: /Open original/ });
+    link.addEventListener('click', (e) => e.preventDefault());
+    await user.click(link);
+    await user.click(within(row).getByRole('button', { name: /^Edit details/ }));
+    expect(box).not.toBeChecked();
+  });
+
+  it('does not tick a bill when the person is selecting its text', async () => {
+    await openPage();
+    const box = screen.getByRole('checkbox', { name: 'Select invoice INV-300 from Invacare' });
+    const number = within(box.closest('li') as HTMLElement).getByText('INV-300');
+    const range = document.createRange();
+    range.selectNodeContents(number);
+    window.getSelection()?.removeAllRanges();
+    window.getSelection()?.addRange(range);
+    // A drag that selects text ends in a click with the text still selected; no mouse press is made here, which would clear it.
+    fireEvent.click(number);
+    expect(box).not.toBeChecked();
+    window.getSelection()?.removeAllRanges();
+    fireEvent.click(number);
+    expect(box).toBeChecked();
+  });
+
+  it('puts the vendor buttons in the sideways strip', async () => {
+    await openPage();
+    expect(screen.getByRole('group', { name: 'Vendors' })).toHaveClass('strip');
+  });
+});

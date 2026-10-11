@@ -2,12 +2,15 @@ import { useRef, useState, type ChangeEvent } from 'react';
 import type { DocumentDto } from '@manila/shared';
 import { api, ApiError } from '../api.ts';
 import { PICKER_HINT } from '../fileTypes.ts';
+import { newUploadKey } from '../uploadKey.ts';
 import { parseDollars } from '../format.ts';
 import { MoneyInput } from './MoneyInput.tsx';
 
 export type ReceiptEntry = {
   key: number;
   file: File;
+  /** Made when the file was chosen and sent with every attempt, so a repeat never files the receipt twice. */
+  uploadKey: string;
   /** YYYY-MM-DD as the date box gives it. It is never turned into a Date. */
   paymentDate: string;
   /** What was typed, in dollars. Required: every receipt has its amount. */
@@ -59,7 +62,7 @@ export function useReceiptUploads(vendorName: string, multiple: boolean): Receip
       if (files.length === 0) return;
       // A saved receipt in a one-receipt box stays: it is the receipt that will be used.
       if (!multiple && latest.current[0]?.documentId) return;
-      const fresh = files.map((file): ReceiptEntry => ({ key: ++nextKey, file, paymentDate: '', amountText: '', documentId: null }));
+      const fresh = files.map((file): ReceiptEntry => ({ key: ++nextKey, file, uploadKey: newUploadKey(), paymentDate: '', amountText: '', documentId: null }));
       commit(multiple ? [...latest.current, ...fresh] : fresh.slice(0, 1));
     },
     remove: (key) => commit(latest.current.filter((e) => e.key !== key)),
@@ -89,6 +92,7 @@ export function useReceiptUploads(vendorName: string, multiple: boolean): Receip
             paymentDate: e.paymentDate,
             // check() has made sure every receipt not yet saved has an amount; the server refuses one without.
             totalCents: amount.ok ? amount.cents : null,
+            uploadKey: e.uploadKey,
           }),
         );
         const { document } = await api.postForm<{ document: DocumentDto }>('/api/documents', form);

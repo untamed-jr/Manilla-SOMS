@@ -1,8 +1,10 @@
 import { getResponse } from 'msw';
-import { useLocation } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { App } from '../App.tsx';
-import { setFileHref } from '../config.ts';
+import { setFileHref, setScanDemo } from '../config.ts';
+import { hasEarlierPageInApp, isStandalone } from '../standalone.ts';
 import { buildFakeApi } from '../test/fakeApi.ts';
+import { drawSamplePage } from './samplePage.ts';
 import { DEMO_PASSWORD, demoOptions } from './sample-data.ts';
 
 export const DEMO_BANNER = 'Demo with invented data. Nothing is saved, and files cannot be opened.';
@@ -16,6 +18,7 @@ export function installDemoApi(): () => void {
   const realFetch = globalThis.fetch;
   const { handlers } = buildFakeApi(demoOptions());
   setFileHref(() => `#${FILE_PAGE}`);
+  setScanDemo({ offered: true, samplePage: drawSamplePage });
   globalThis.fetch = async (input, init) => {
     const request = new Request(new URL(input instanceof Request ? input.url : String(input), document.baseURI), init);
     const response = await getResponse(handlers, request);
@@ -26,14 +29,21 @@ export function installDemoApi(): () => void {
   };
   return () => {
     globalThis.fetch = realFetch;
+    setScanDemo({ offered: false, samplePage: null });
   };
 }
 
 function FileUnavailable() {
+  const navigate = useNavigate();
+  // In the full-screen iPhone app a file opens in the same window, and this page has no top bar, so it has its own Back.
+  const inApp = isStandalone();
   return (
     <main className="main">
       <h1>Files cannot be opened in the demo</h1>
-      <p>The demo has invented data only, so there are no real files to show. You can close this tab.</p>
+      <p>The demo has invented data only, so there are no real files to show.{inApp ? '' : ' You can close this tab.'}</p>
+      {inApp && (
+        <button type="button" className="button" onClick={() => (hasEarlierPageInApp() ? navigate(-1) : navigate('/', { replace: true }))}>Back</button>
+      )}
     </main>
   );
 }
@@ -55,6 +65,7 @@ export function DemoApp() {
                 three is <strong className="mono">{DEMO_PASSWORD}</strong>.
               </p>
               <p>To see the "Which vendor?" question, bundle a bill with a receipt, or file a new document, and type Brightwatr as the vendor.</p>
+              <p>On a computer, try Add document, then Scan with camera and Use a sample page.</p>
             </div>
           )}
           <App />

@@ -1,5 +1,5 @@
 import { http, HttpResponse } from 'msw';
-import { FOLDER_ARCHIVED_MESSAGE, naturalCompare, type BundleDto, DocumentDto, FolderDetail, FolderItem, FolderListItem, Role, SessionUser, YearSummary } from '@manila/shared';
+import { FOLDER_ARCHIVED_MESSAGE, MAX_PART_LABEL_LENGTH, naturalCompare, partLabel, SCAN_PART_LABEL_TOO_LONG_MESSAGE, SCAN_PART_NOT_SCAN_MESSAGE, UPLOAD_KEY_REUSED_MESSAGE, type BundleDto, DocumentDto, FolderDetail, FolderItem, FolderListItem, Role, SessionUser, YearSummary } from '@manila/shared';
 import type { billsModel } from './bills.ts';
 import { errorBody } from './errors.ts';
 
@@ -23,6 +23,8 @@ export type CabinetSent = {
   patched: { id: string; body: Record<string, unknown> }[];
   deleted: string[];
   uploads: { name: string; meta: Record<string, unknown> }[];
+  /** What each upload said about where it came from, in the same order as `uploads` (kept apart from `meta`). */
+  origins: { uploadKey?: string; source?: string; scanPart?: { index: number; of: number } }[];
   documentsPatched: { id: string; body: Record<string, unknown> }[];
   /** Every request to the Permanent tag route, with its body exactly as sent. */
   permanentPosted: { id: string; body: Record<string, unknown> }[];
@@ -104,10 +106,14 @@ export function cabinetHandlers(opts: {
   getUser: () => SessionUser | null;
   /** Holds every upload reply until released. */
   holdUpload?: Promise<void>;
+  /** How many upload replies to lose (the upload is saved, the answer never arrives), to look at a retry. */
+  dropUploadReplies?: number;
+  /** Which upload requests (counting from 1) never reach the server, as when the connection is down. */
+  lostUploads?: number[];
   /** Open bills, receipts and bundles: invoice and receipt uploads and the Trash for an open bill go here. */
   bills: ReturnType<typeof billsModel>;
 }) {
-  const sent: CabinetSent = { created: [], patched: [], deleted: [], uploads: [], documentsPatched: [], permanentPosted: [], trashed: [], unfiled: [], listRequests: [] };
+  const sent: CabinetSent = { created: [], patched: [], deleted: [], uploads: [], origins: [], documentsPatched: [], permanentPosted: [], trashed: [], unfiled: [], listRequests: [] };
   // The caller's own objects, so a test can change the cabinet behind the screen's back (as another person would).
   const folders = opts.folders;
   for (const f of folders) f.items ??= [];
@@ -130,6 +136,33 @@ export function cabinetHandlers(opts: {
   };
   const find = (id: string | readonly string[] | undefined) => folders.find((f) => f.id === id);
   const folderOfDocument = (id: string) => folders.find((f) => f.items!.some((i) => docsOf(i).some((d) => d.id === id)));
+
+  // Upload key to the document saved with it, so a repeat answers with the same document and stores nothing more.
+  const savedByKey = new Map<string, { document: DocumentDto; name: string; size: number }>();
+  let requests = 0;
+  let dropReplies = opts.dropUploadReplies ?? 0;
+  type Meta = Record<string, unknown> & { kind: string; folderId: string; label?: unknown; confirmUnarchive?: boolean };
+  /** Files one upload (its upload details already taken off). A part of a long scan is stored with its part number in the label. */
+  async function filed(meta: Meta, name: string, part: { index: number; of: number } | undefined): Promise<Response> {
+    if (meta.kind !== 'misc') return opts.bills.upload(meta, name);
+    // The server requires the "What is it?" label (trimmed, 1 to 80 characters) and takes nothing but folderId and label.
+    const label = typeof meta.label === 'string' ? meta.label.trim() : '';
+    if (label === '' || label.length > 80 || Object.keys(meta).some((k) => !['kind', 'folderId', 'label', 'confirmUnarchive'].includes(k))) {
+      return errorBody('VALIDATION', 'Some of the information is missing or not valid.', 400);
+    }
+    const f = find(meta.folderId);
+    if (!f) return NOT_FOUND();
+    if (isClosed(f.year)) return closed(f.year);
+    if (f.archived) {
+      if (meta.confirmUnarchive !== true) {
+        return errorBody('FOLDER_ARCHIVED', FOLDER_ARCHIVED_MESSAGE, 409, { folderId: f.id, title: f.title, year: f.year });
+      }
+      f.archived = false;
+    }
+    const document = makeDocument({ folderId: f.id, originalName: name, label: part ? partLabel(label, part) : label });
+    f.items!.unshift({ kind: 'document', sortDate: '2026-10-07', document });
+    return HttpResponse.json({ document });
+  }
 
   const handlers = [
     http.get('/api/years/:year/folders', ({ request, params }) => {
@@ -226,36 +259,43 @@ export function cabinetHandlers(opts: {
     http.post('/api/documents', async ({ request }) => {
       if (!mayFile()) return FORBIDDEN();
       if (opts.holdUpload) await opts.holdUpload;
+      requests += 1;
+      if (opts.lostUploads?.includes(requests)) return HttpResponse.error();
       const form = await request.formData();
       const file = form.get('file');
-      const meta = JSON.parse(String(form.get('meta'))) as { kind: string; folderId: string; label?: unknown; confirmUnarchive?: boolean };
+      const posted = JSON.parse(String(form.get('meta'))) as Meta & { uploadKey?: string; source?: string; scanPart?: { index: number; of: number } };
+      const { uploadKey, source, scanPart, ...meta } = posted;
       // Not `instanceof Blob`: the request's file is Node's own kind, not the jsdom one this test world calls Blob.
       if (file === null || typeof file === 'string') return errorBody('VALIDATION', 'Choose a file to upload.', 400);
       const name = file.name;
       sent.uploads.push({ name, meta });
+      sent.origins.push({ uploadKey, source, scanPart });
+      // The same refusals as the server (the screens never cause them, so a test that sends one is checking the screen).
+      const invalid = () => errorBody('VALIDATION', 'Some of the information is missing or not valid.', 400);
+      if (source !== undefined && source !== 'upload' && source !== 'scan') return invalid();
+      if (scanPart !== undefined && meta.kind !== 'misc') return invalid();
+      if (scanPart !== undefined && source !== 'scan') return errorBody('VALIDATION', SCAN_PART_NOT_SCAN_MESSAGE, 400);
+      if (scanPart !== undefined && String(meta.label ?? '').trim().length > MAX_PART_LABEL_LENGTH) return errorBody('VALIDATION', SCAN_PART_LABEL_TOO_LONG_MESSAGE, 400);
       if (file.size === 0) return errorBody('UNSUPPORTED_FILE', 'That file is empty.', 400);
       if (!/\.(pdf|jpe?g|png|heic)$/i.test(name)) {
         return errorBody('UNSUPPORTED_FILE', 'Only PDF, JPG, PNG and HEIC files can be stored.', 400);
       }
       if (file.size > 50 * 1024 * 1024) return errorBody('FILE_TOO_LARGE', 'That file is too large (limit 50 MB).', 413);
-      if (meta.kind !== 'misc') return opts.bills.upload(meta, name);
-      // The server requires the "What is it?" label (trimmed, 1 to 80 characters) and takes nothing but folderId and label.
-      const label = typeof meta.label === 'string' ? meta.label.trim() : '';
-      if (label === '' || label.length > 80 || Object.keys(meta).some((k) => !['kind', 'folderId', 'label', 'confirmUnarchive'].includes(k))) {
-        return errorBody('VALIDATION', 'Some of the information is missing or not valid.', 400);
+      // A repeat of an upload already saved gets that document back, and nothing is stored again.
+      const key = uploadKey === undefined ? null : uploadKey.toLowerCase();
+      const earlier = key === null ? undefined : savedByKey.get(key);
+      if (earlier) {
+        if (earlier.name !== name || earlier.size !== file.size) return errorBody('VALIDATION', UPLOAD_KEY_REUSED_MESSAGE, 400);
+        return HttpResponse.json({ document: earlier.document, alreadySaved: true });
       }
-      const f = find(meta.folderId);
-      if (!f) return NOT_FOUND();
-      if (isClosed(f.year)) return closed(f.year);
-      if (f.archived) {
-        if (meta.confirmUnarchive !== true) {
-          return errorBody('FOLDER_ARCHIVED', FOLDER_ARCHIVED_MESSAGE, 409, { folderId: f.id, title: f.title, year: f.year });
-        }
-        f.archived = false;
+      const answer = await filed(meta, name, source === 'scan' ? scanPart : undefined);
+      if (!answer.ok) return answer;
+      if (key !== null) savedByKey.set(key, { document: ((await answer.clone().json()) as { document: DocumentDto }).document, name, size: file.size });
+      if (dropReplies > 0) {
+        dropReplies -= 1;
+        return HttpResponse.error();
       }
-      const document = makeDocument({ folderId: f.id, originalName: name, label });
-      f.items!.unshift({ kind: 'document', sortDate: '2026-10-07', document });
-      return HttpResponse.json({ document });
+      return answer;
     }),
 
     http.patch('/api/documents/:id', async ({ request, params }) => {

@@ -19,6 +19,7 @@ export function FolderMenu({ folderTitle, archived, canEdit, canRename, canDelet
   const [open, setOpen] = useState(false);
   const wrapper = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
+  const list = useRef<HTMLDivElement>(null);
   const listId = useId();
 
   useEffect(() => {
@@ -37,6 +38,11 @@ export function FolderMenu({ folderTitle, archived, canEdit, canRename, canDelet
       document.removeEventListener('mousedown', away);
       document.removeEventListener('keydown', escape);
     };
+  }, [open]);
+
+  // A folder near the top edge of a phone: bring the list fully into view (it opens upwards). jsdom cannot scroll.
+  useEffect(() => {
+    if (open) list.current?.scrollIntoView?.({ block: 'nearest' });
   }, [open]);
 
   if (!canEdit && !canDelete) return null;
@@ -66,7 +72,7 @@ export function FolderMenu({ folderTitle, archived, canEdit, canRename, canDelet
         <span aria-hidden="true">⋯</span>
       </button>
       {open && (
-        <div id={listId} className="folder-menu__list">
+        <div id={listId} ref={list} className="folder-menu__list">
           {canEdit && canRename && <button type="button" className="folder-menu__item" onClick={choose(onRename)}>Rename</button>}
           {canEdit && (
             <button type="button" className="folder-menu__item" onClick={choose(onToggleArchive)}>

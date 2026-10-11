@@ -1,5 +1,7 @@
 # Worker and reviewer roles
 
+**Start here if you are not Claude Code** (for example Codex or another coding assistant): this file is read by many tools, but the standing project rules are in `CLAUDE.md` in the repository root, which only Claude Code loads by itself. Read `CLAUDE.md` first, every time, then `docs/HANDOFF.md` for where the work stands and what to do next. The rules in `CLAUDE.md` (originals never modified, the server enforces every rule, audit entries in the same transaction, money in whole cents, calendar dates as `YYYY-MM-DD` text, `organization_id` on every query, nothing leaves the server, no secrets in the repository, test first, plain English to the owner) apply to every tool. Where this file says "subagent", a tool without subagents does the same roles one after another in separate sessions, or in one session with a clear break between building and reviewing.
+
 Used when a plan is run with subagent-driven development: the main session coordinates, and fresh subagents build and check one task at a time. The standing rules are in `CLAUDE.md`. The spec (`docs/superpowers/specs/2026-10-06-manila-design.md`) wins over everything here.
 
 Models and effort for each role are in `docs/IMPLEMENTATION_PLAN.md` under "Models and effort". Pass the model when spawning each subagent.

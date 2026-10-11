@@ -44,11 +44,18 @@ const MAIN_SCRIPT_MAX_BYTES = 400_000;
 const PDF_LIB = /SOI not found in JPEG|Hopding\/pdf-lib/;
 
 /**
- * Builds as `pnpm build` does. Vitest sets NODE_ENV to "test", which would bundle React's larger development build,
- * so the production one is asked for by name.
+ * Builds as `pnpm build` does. Vitest sets NODE_ENV to "test", which makes the React plugin compile JSX in its
+ * development form (with each file's full path written in), so the main script would grow with the folder the code
+ * sits in. NODE_ENV is "production" while the build runs, so the test measures what ships.
  */
-function productionBuild(build: NonNullable<Parameters<typeof viteBuild>[0]>['build']) {
-  return viteBuild({ logLevel: 'silent', define: { 'process.env.NODE_ENV': JSON.stringify('production') }, build });
+async function productionBuild(build: NonNullable<Parameters<typeof viteBuild>[0]>['build'], mode?: 'demo') {
+  const before = process.env.NODE_ENV;
+  process.env.NODE_ENV = 'production';
+  try {
+    await viteBuild({ logLevel: 'silent', mode, build });
+  } finally {
+    process.env.NODE_ENV = before;
+  }
 }
 
 describe('built web app', () => {
@@ -117,7 +124,7 @@ describe('built web app', () => {
   it('builds the demo as one file with nothing from the public folder beside it', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'manila-demo-'));
     try {
-      await viteBuild({ logLevel: 'silent', mode: 'demo', build: { outDir: dir, emptyOutDir: true } });
+      await productionBuild({ outDir: dir, emptyOutDir: true }, 'demo');
       expect(filesIn(dir).map((f) => f.slice(dir.length + 1))).toEqual(['index.html']);
       // The plan's cap for the one-file demo (Task 10 adds the scanner and pdf-lib to it).
       expect(statSync(join(dir, 'index.html')).size).toBeLessThan(2 * 1024 * 1024);

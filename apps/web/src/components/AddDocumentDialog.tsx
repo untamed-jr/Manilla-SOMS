@@ -1,13 +1,23 @@
 import { useQuery } from '@tanstack/react-query';
-import { useState } from 'react';
-import type { DocumentDto, FolderListItem, YearSummary } from '@manila/shared';
+import { lazy, Suspense, useRef, useState } from 'react';
+import { MAX_PART_LABEL_LENGTH, partLabel, type DocumentDto, SCAN_PARTS_OTHER_ONLY_MESSAGE, type FolderListItem, type UploadResult, type YearSummary } from '@manila/shared';
 import { api } from '../api.ts';
+import { canScanWithCamera } from '../config.ts';
+import type { ScanPage } from '../scan/makePdf.ts';
+import { newUploadKey } from '../uploadKey.ts';
 import { useRefreshCabinet } from '../folders.ts';
 import { parseCreditMemoAmount, parseDollars } from '../format.ts';
 import { useConfirmFlow, type ConfirmFlags } from './ConfirmFlow.tsx';
 import { Dialog } from './Dialog.tsx';
 import { DOC_TYPES, DocumentFields, EMPTY_FIELDS, withAmount, type DocType, type Fields, type FolderRef } from './DocumentFields.tsx';
 import { FileDrop } from './FileDrop.tsx';
+import { sendScanParts, type UploadPart } from './sendScanParts.ts';
+import type { ScanUpload } from './ScanPages.tsx';
+
+// The scan screen (and, through it, the scanner and pdf-lib) is fetched only when Scan with camera is chosen.
+const ScanPages = lazy(() => import('./ScanPages.tsx').then((m) => ({ default: m.ScanPages })));
+
+const ALREADY_SAVED = 'This was already saved before the connection dropped. Nothing was added twice.';
 
 export type AddDocumentStart = {
   type?: DocType;
@@ -25,7 +35,16 @@ type Props = {
 };
 
 /** What a request is about: kept and resent unchanged for every answer the person gives. */
-type Snapshot = { file: File; type: DocType; fields: Fields };
+type Snapshot = { uploads: UploadPart[]; scanned: boolean; type: DocType; fields: Fields };
+
+const megabytes = (bytes: number) => `${Math.max(0.1, Number((bytes / (1024 * 1024)).toFixed(1)))} MB`;
+const pagesOf = (n: number) => `${n} ${n === 1 ? 'page' : 'pages'}`;
+
+/** "Scan, 3 pages (2.4 MB)", or "Scan in two parts: Part 1, 50 pages (38 MB); Part 2, 12 pages (9 MB)". */
+function scanSummary(uploads: ScanUpload[]): string {
+  if (uploads.length === 1) return `Scan, ${pagesOf(uploads[0]!.pages)} (${megabytes(uploads[0]!.file.size)})`;
+  return `Scan in two parts: ${uploads.map((u, i) => `Part ${i + 1}, ${pagesOf(u.pages)} (${megabytes(u.file.size)})`).join('; ')}`;
+}
 
 const need = (text: string, message: string): string => {
   if (text === '') throw new Error(message);
@@ -71,7 +90,21 @@ function metaFor(type: DocType, f: Fields, vendorName: string | undefined, fixed
 /** Adds one document of any type (spec 5.1). The server decides; this asks for the details and shows what it says. */
 export function AddDocumentDialog({ initial = {}, onClose, onAdded }: Props) {
   const refresh = useRefreshCabinet();
-  const [file, setFile] = useState<File | null>(initial.file ?? null);
+  // What will be sent: a chosen file, or the PDFs made from scanned pages. Each has its own upload key, made when it was
+  // chosen or made (never at Save), so every Save and every answer to a question sends the same bytes with the same key.
+  const [uploads, setUploads] = useState<(UploadPart & { pages?: number })[]>(() => (initial.file ? [{ file: initial.file, uploadKey: newUploadKey() }] : []));
+  const [scanned, setScanned] = useState(false);
+  const [pages, setPages] = useState<ScanPage[]>([]);
+  const [step, setStep] = useState<'details' | 'scan'>('details');
+  // Keys the server has confirmed saved, so a part that was saved is not sent again.
+  const savedKeys = useRef(new Set<string>());
+  const file = uploads[0]?.file ?? null;
+  const inParts = uploads.length > 1;
+  const chooseFile = (chosen: File) => {
+    setUploads([{ file: chosen, uploadKey: newUploadKey() }]);
+    setScanned(false);
+    setPages([]);
+  };
   const [type, setType] = useState<DocType | null>(initial.type ?? null);
   const [fields, setFields] = useState<Fields>(EMPTY_FIELDS);
 
@@ -88,12 +121,23 @@ export function AddDocumentDialog({ initial = {}, onClose, onAdded }: Props) {
   /** Sends the document with the answers given so far. A question the server asks is the flow's business; any other refusal is thrown. */
   async function send({ vendorName: suggested, ...answers }: ConfirmFlags, snap: Snapshot): Promise<string> {
     const meta = metaFor(snap.type, snap.fields, suggested, initial.folder);
-    const form = new FormData();
-    form.append('file', snap.file);
-    form.append('meta', JSON.stringify({ ...meta, ...answers }));
-    const { document } = await api.postForm<{ document: DocumentDto }>('/api/documents', form);
-    await refresh();
-    return saidAbout(snap, document, initial.folder);
+    const sendOne = async (part: UploadPart): Promise<UploadResult> => {
+      const form = new FormData();
+      form.append('file', part.file);
+      form.append(
+        'meta',
+        JSON.stringify({ ...meta, ...answers, ...(snap.scanned ? { source: 'scan' } : {}), uploadKey: part.uploadKey, ...(part.scanPart ? { scanPart: part.scanPart } : {}) }),
+      );
+      const result = await api.postForm<UploadResult>('/api/documents', form);
+      await refresh();
+      return result;
+    };
+    if (snap.uploads.length === 1) {
+      const result = await sendOne(snap.uploads[0]!);
+      return result.alreadySaved ? ALREADY_SAVED : saidAbout(snap, result.document, initial.folder);
+    }
+    const { alreadySaved } = await sendScanParts(snap.uploads, savedKeys.current, sendOne);
+    return alreadySaved ? ALREADY_SAVED : 'Saved as Part 1 and Part 2.';
   }
   const save = useConfirmFlow(send, (message) => {
     onAdded?.(message);
@@ -109,14 +153,41 @@ export function AddDocumentDialog({ initial = {}, onClose, onAdded }: Props) {
     const leavingCredit = type === 'credit_memo' && next !== 'credit_memo';
     setFields((now) => withAmount(now, next, leavingCredit ? now.amount.replace(/^\s*-\s*/, '') : now.amount));
   };
-  const ready = file !== null && type !== null && !save.busy && (type !== 'misc' || (fields.label.trim() !== '' && (initial.folder !== undefined || fields.folder !== null)));
+  const ready = file !== null && type !== null && !save.busy && !(inParts && type !== 'misc') && (type !== 'misc' || (fields.label.trim() !== '' && (initial.folder !== undefined || fields.folder !== null)));
 
   if (save.dialog) return save.dialog;
+  if (step === 'scan') {
+    return (
+      <Dialog title="Scan pages" onClose={onClose}>
+        <Suspense fallback={<p role="status">Getting the scanner ready…</p>}>
+          <ScanPages
+            pages={pages}
+            onBack={(kept) => {
+              setPages(kept);
+              setStep('details');
+            }}
+            onUse={(kept, made) => {
+              setPages(kept);
+              setUploads(made);
+              setScanned(true);
+              setStep('details');
+            }}
+          />
+        </Suspense>
+      </Dialog>
+    );
+  }
+  const names = inParts && type === 'misc' && fields.label.trim() !== '' ? [1, 2].map((index) => `"${partLabel(fields.label, { index, of: 2 })}"`).join(' and ') : null;
   return (
-    <Dialog title="Add document" onClose={onClose} locked={save.busy} onFileDrop={(dropped) => !save.busy && setFile(dropped)}>
+    <Dialog title="Add document" onClose={onClose} locked={save.busy} onFileDrop={(dropped) => !save.busy && chooseFile(dropped)}>
       {/* A form only so a phone's keyboard offers Next between the boxes; Enter does nothing, and Save stays a plain button. */}
       <form onSubmit={(e) => e.preventDefault()} noValidate>
-        <FileDrop file={file} onFile={setFile} disabled={save.busy} />
+        <FileDrop
+          file={file}
+          onFile={chooseFile}
+          disabled={save.busy}
+          scan={{ offered: canScanWithCamera(), summary: scanned ? scanSummary(uploads as ScanUpload[]) : null, onScan: () => setStep('scan') }}
+        />
         <fieldset className="choice">
           <legend>What are you adding?</legend>
           {DOC_TYPES.map(({ type: t, name }) => (
@@ -126,6 +197,7 @@ export function AddDocumentDialog({ initial = {}, onClose, onAdded }: Props) {
             </label>
           ))}
         </fieldset>
+        {inParts && type !== null && type !== 'misc' && <p role="alert" className="message message--error">{SCAN_PARTS_OTHER_ONLY_MESSAGE}</p>}
         {type && (
           <DocumentFields
             type={type}
@@ -137,13 +209,14 @@ export function AddDocumentDialog({ initial = {}, onClose, onAdded }: Props) {
             year={year}
             folders={folders.data ?? null}
             disabled={save.busy}
+            parts={inParts ? { labelMaxLength: MAX_PART_LABEL_LENGTH, names: names && `Saved as ${names}.` } : undefined}
           />
         )}
       </form>
       {save.error && <p role="alert" className="message message--error">{save.error.message}</p>}
       <div className="dialog__actions">
         <button type="button" className="button button--light" disabled={save.busy} onClick={onClose}>Cancel</button>
-        <button type="button" className="button" disabled={!ready} onClick={() => file && type && ready && save.start({ file, type, fields })}>
+        <button type="button" className="button" disabled={!ready} onClick={() => type && ready && save.start({ uploads, scanned, type, fields })}>
           {save.busy ? 'Saving…' : 'Save'}
         </button>
       </div>

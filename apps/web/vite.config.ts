@@ -69,7 +69,8 @@ export default defineConfig(({ mode }) => {
             assetsInlineLimit: Number.MAX_SAFE_INTEGER,
             cssCodeSplit: false,
             modulePreload: false,
-            rollupOptions: { input: 'demo.html' },
+            // One file: the Scan pages screen, the scanner and pdf-lib are folded in rather than fetched later.
+            rollupOptions: { input: 'demo.html', output: { inlineDynamicImports: true } },
           },
         }
       : {}),

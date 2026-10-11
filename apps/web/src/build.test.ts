@@ -96,26 +96,22 @@ describe('built web app', () => {
   }, 120_000);
 
   it('loads pdf-lib as its own file, only when the scan PDF is made, and keeps it out of the main script', async () => {
-    // Until the Scan pages screen uses it (plan Task 9), the scan PDF maker is built here as a second entry, the way
-    // that screen will load it: pdf-lib must still come out as a separate file fetched on demand.
+    // The app itself: the Scan pages screen is fetched when Scan with camera is chosen, and fetches pdf-lib only when
+    // the pages are made into a PDF.
     const dir = mkdtempSync(join(tmpdir(), 'manila-web-pdf-'));
-    const web = (path: string) => fileURLToPath(new URL(`../${path}`, import.meta.url));
     try {
-      await productionBuild({
-        outDir: dir,
-        emptyOutDir: true,
-        // Keep the second entry's exports, as an app build would otherwise drop an entry nothing calls.
-        rollupOptions: { input: { index: web('index.html'), scanPdf: web('src/scan/makePdf.ts') }, preserveEntrySignatures: 'exports-only' },
-      });
+      await productionBuild({ outDir: dir, emptyOutDir: true });
       const scripts = filesIn(dir).filter((f) => f.endsWith('.js'));
       const main = mainScript(dir);
-      const entry = scripts.find((f) => /\/scanPdf-[^/]+\.js$/.test(f))!;
+      const entry = scripts.find((f) => /\/ScanPages-[^/]+\.js$/.test(f))!;
       expect(entry).toBeDefined();
       const withPdfLib = scripts.filter((f) => PDF_LIB.test(readFileSync(f, 'utf8')));
       expect(withPdfLib).toHaveLength(1);
       expect(withPdfLib[0]).not.toBe(main);
       expect(withPdfLib[0]).not.toBe(entry);
-      // The maker fetches it with import() when called, not when the maker itself is loaded.
+      // The screen fetches it with import() when the PDF is made, not when the screen itself is loaded, and the main
+      // script loads neither pdf-lib nor the screen until they are asked for.
+      expect(staticallyLoaded(main).some((f) => f === entry)).toBe(false);
       const pdfLibFile = withPdfLib[0]!.slice(withPdfLib[0]!.lastIndexOf('/') + 1);
       expect(readFileSync(entry, 'utf8')).toMatch(new RegExp(`import\\([^)]*${pdfLibFile.replace('.', '\\.')}`));
       expect(readFileSync(entry, 'utf8')).not.toMatch(new RegExp(`^import[^(]*${pdfLibFile.replace('.', '\\.')}`, 'm'));

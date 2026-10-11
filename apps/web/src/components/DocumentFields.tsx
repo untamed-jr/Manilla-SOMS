@@ -59,6 +59,8 @@ type Props = {
   /** That year's folders, or null while they are being read. */
   folders: FolderListItem[] | null;
   disabled?: boolean;
+  /** For a scan in parts: the longest "What is it?" that leaves room for the part number, and the line naming the parts. */
+  parts?: { labelMaxLength: number; names: string | null };
 };
 
 const NAMES = {
@@ -67,7 +69,7 @@ const NAMES = {
 } as const;
 
 /** The details asked for the chosen type (spec 5.1). The server checks every one of them again. */
-export function DocumentFields({ type, value, onChange, vendors, fixedFolder, openYears, year, folders, disabled = false }: Props) {
+export function DocumentFields({ type, value, onChange, vendors, fixedFolder, openYears, year, folders, disabled = false, parts }: Props) {
   const ids = useId();
   const set = (change: Partial<Fields>) => onChange({ ...value, ...change });
 
@@ -77,11 +79,12 @@ export function DocumentFields({ type, value, onChange, vendors, fixedFolder, op
       <>
         <label className="field">
           <span>What is it?</span>
-          <input type="text" list={`${ids}-what`} required maxLength={80} autoComplete="off" autoCapitalize="words" autoCorrect="off" value={value.label} disabled={disabled} onChange={(e) => set({ label: e.target.value })} />
+          <input type="text" list={`${ids}-what`} required maxLength={parts?.labelMaxLength ?? 80} autoComplete="off" autoCapitalize="words" autoCorrect="off" value={value.label} disabled={disabled} onChange={(e) => set({ label: e.target.value })} />
           <datalist id={`${ids}-what`}>
             {OTHER_DOCUMENT_SUGGESTIONS.map((name) => <option key={name} value={name} />)}
           </datalist>
         </label>
+        {parts?.names && <p className="muted">{parts.names}</p>}
         {fixedFolder ? (
           <p className="fixed-folder">Folder: <strong>{fixedFolder.title} ({fixedFolder.year})</strong></p>
         ) : (

@@ -1,3 +1,5 @@
+import { isTouchFirst } from './touch.ts';
+
 /** "Manila" is a working name. Changing this one line renames the screens. */
 export const PRODUCT_NAME = 'Manila';
 
@@ -14,4 +16,16 @@ export function fileHref(path: string): string {
 /** Only the clickable demo calls this. */
 export function setFileHref(link: (path: string) => string): void {
   fileLink = link;
+}
+
+let scanOnAnyDevice = false;
+
+/** Only the clickable demo calls this: it offers Scan with camera on a computer too, so the scan can be tried without a phone. */
+export function setScanOnAnyDevice(on: boolean) {
+  scanOnAnyDevice = on;
+}
+
+/** Whether Add document offers Scan with camera: on a touch-first device (a phone or tablet), or in the demo. */
+export function canScanWithCamera(): boolean {
+  return scanOnAnyDevice || isTouchFirst();
 }

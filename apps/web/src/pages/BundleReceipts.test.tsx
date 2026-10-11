@@ -178,6 +178,20 @@ describe('Adding another receipt to a bundle', () => {
     expect(sent.cabinet.uploads).toHaveLength(1);
   });
 
+  it('sends an upload key with each receipt file, and the same one again when the reply was lost', async () => {
+    const { sent, user } = await openFolder('filer', { dropUploadReplies: 1 });
+    await user.click(screen.getByRole('button', { name: 'Add another receipt' }));
+    await chooseReceipt(user, 'second.pdf', '2027-02-03');
+    await user.click(dialog().getByRole('button', { name: 'Continue' }));
+    expect(await dialog().findByRole('alert')).toHaveTextContent('Manila could not reach the server. Check your connection and try again.');
+    await user.click(dialog().getByRole('button', { name: 'Continue' }));
+    await screen.findByText('This bundle already has a receipt. Did you mean to include two?');
+    expect(sent.cabinet.origins).toHaveLength(2);
+    expect(sent.cabinet.origins[0]!.uploadKey).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+    expect(sent.cabinet.origins[1]!.uploadKey).toBe(sent.cabinet.origins[0]!.uploadKey);
+    expect(sent.cabinet.origins.every((o) => o.source === undefined)).toBe(true); // a receipt window has no scan
+  });
+
   it('shows a refusal of the final request in the dialog and keeps it open', async () => {
     const { user } = await openFolder();
     await user.click(screen.getByRole('button', { name: 'Add another receipt' }));

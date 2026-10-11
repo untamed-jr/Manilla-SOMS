@@ -10,7 +10,8 @@
     "build:demo": "tsc --noEmit && vite build --mode demo",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
-    "icons": "node scripts/render-icons.mjs"
+    "icons": "node scripts/render-icons.mjs",
+    "scan-fixtures": "node scripts/make-scan-fixtures.mjs"
   },
   "dependencies": {
     "@fontsource/ibm-plex-mono": "^5.2.0",

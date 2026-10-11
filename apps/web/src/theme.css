@@ -717,3 +717,17 @@ input[type='search'] { appearance: none; }
 @media (max-height: 480px) {
   .open-bills-folder { position: static; }
 }
+
+/* Scan pages (plan 2, Task 9) */
+.dropzone__buttons { display: flex; flex-wrap: wrap; gap: 0.75rem; }
+.scan__add { display: flex; flex-wrap: wrap; gap: 0.75rem; margin: 0.75rem 0; }
+.scan-pages { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.75rem; }
+.scan-page { display: flex; gap: 0.75rem; padding: 0.75rem; border: 2px solid var(--manila-tab); border-radius: 8px; background: #faf6ea; }
+.scan-page__body { flex: 1 1 auto; min-width: 0; }
+.scan-page__body p { margin: 0 0 0.35rem; }
+.scan-page__name { font-weight: 700; }
+.scan-page__actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.scan-thumb { flex: 0 0 96px; width: 96px; height: 96px; min-height: 44px; padding: 0; display: flex; align-items: center; justify-content: center; border: 1px solid var(--manila-tab); background: #fff; cursor: pointer; }
+.scan-thumb img { max-width: 100%; max-height: 100%; }
+.scan-view { display: flex; align-items: center; justify-content: center; width: 100%; max-width: 480px; aspect-ratio: 1; margin: 0.5rem auto; background: #fff; border: 1px solid var(--manila-tab); }
+.scan-view img { max-width: 100%; max-height: 100%; }

@@ -36,6 +36,10 @@ export type FakeOptions = {
   folders?: FakeFolder[];
   /** Holds every document upload reply until released. */
   holdUpload?: Promise<void>;
+  /** How many upload replies get lost after the upload was saved (the connection dropped), to look at a retry. */
+  dropUploadReplies?: number;
+  /** Which upload requests (counting from 1) never reach the server, as when the connection is down. */
+  lostUploads?: number[];
   /** The Trash, users and audit trail, answered like the server. */
   admin?: AdminFake;
   /** Several people who can sign in (by username, all with `password`). Without it, only `loginAs` can. */
@@ -67,7 +71,7 @@ export function buildFakeApi(opts: FakeOptions = {}) {
     receipts: opts.receiptsWaiting,
     viewersSee: opts.viewersSeeOpenBills ?? false,
   });
-  const cabinet = cabinetHandlers({ folders, years: yearList, getUser: () => user, holdUpload: opts.holdUpload, bills });
+  const cabinet = cabinetHandlers({ folders, years: yearList, getUser: () => user, holdUpload: opts.holdUpload, dropUploadReplies: opts.dropUploadReplies, lostUploads: opts.lostUploads, bills });
   const admin = adminHandlers(() => user, opts.admin ?? {});
   const handlers = [
     http.get('/api/health', () =>

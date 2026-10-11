@@ -1,11 +1,24 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it } from 'vitest';
-import { dialog, fillCreditMemo, fillInvoice, openAddDocument, pdf, saveDocument } from '../test/addDocument.ts';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { SCAN_PARTS_OTHER_ONLY_MESSAGE } from '@manila/shared';
+import { setTouchFirst } from '../touch.ts';
+import { dialog, fillCreditMemo, fillInvoice, openAddDocument, pdf, photo, saveDocument, scanPages } from '../test/addDocument.ts';
 import type { FakeBill } from '../test/bills.ts';
 import type { FakeFolder } from '../test/cabinet.ts';
 import { renderApp } from '../test/render.tsx';
 import { makeUser, useFakeApi, type FakeOptions, type TestYear } from '../test/server.ts';
+
+// The real scanner draws on a canvas and the real PDF maker needs real JPEGs; both are checked in the browser journeys.
+vi.mock('../scan/scanner.ts', async () => {
+  const { standInPage } = await import('../test/addDocument.ts');
+  return { preparePhoto: async (file: File, choice?: { use?: 'page' | 'whole' }) => ({ ...standInPage(file), use: choice?.use ?? 'page' }) };
+});
+vi.mock('../scan/makePdf.ts', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../scan/makePdf.ts')>()),
+  makeScanPdf: async (pages: unknown[]) => new TextEncoder().encode(`%PDF-1.4 scan of ${pages.length} pages`),
+}));
+afterEach(() => setTouchFirst(null));
 
 /**
  * The one Add document dialog (spec 5.1). The server decides every rule; these tests check what the screen asks,
@@ -467,5 +480,228 @@ describe('Add document: switching the type keeps the amount sensible', () => {
     await user.type(dialog().getByLabelText('Amount'), '-5');
     await choose(user, 'Receipt');
     expect(dialog().getByLabelText('Amount')).toHaveValue('5.00');
+  });
+});
+
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+const note = (text: string) => screen.findByText(text);
+
+describe('Add document: upload keys', () => {
+  it('sends a key made when the file was chosen, and the same one with each answer to a question', async () => {
+    const { sent, user } = await openOpenBills();
+    await fillInvoice(user, { vendor: 'Zeta Parts', number: 'Z-1', date: '2026-12-30' });
+    await saveDocument(user);
+    await user.click(await screen.findByRole('button', { name: 'Create new vendor' }));
+    await gone();
+    expect(sent.cabinet.origins).toHaveLength(2);
+    expect(sent.cabinet.origins[0]!.uploadKey).toMatch(UUID);
+    expect(sent.cabinet.origins[1]!.uploadKey).toBe(sent.cabinet.origins[0]!.uploadKey);
+    expect(sent.cabinet.origins[0]!.source).toBeUndefined();
+  });
+
+  it('makes a new key when a different file is chosen', async () => {
+    const { sent, user } = await openOpenBills({ dropUploadReplies: 1 });
+    await fillInvoice(user, { vendor: 'Permobil', number: 'INV-500', date: '2026-12-31', file: pdf('first.pdf') });
+    await saveDocument(user);
+    expect(await dialog().findByRole('alert')).toHaveTextContent('Manila could not reach the server. Check your connection and try again.');
+    await user.upload(dialog().getByLabelText('Choose a file'), pdf('second.pdf'));
+    await saveDocument(user);
+    // The first one did reach the server, so a second INV-500 is a possible duplicate: a new file is a new upload.
+    await user.click(await dialog().findByRole('button', { name: 'File it anyway' }));
+    await gone();
+    expect(sent.cabinet.origins[1]!.uploadKey).toMatch(UUID);
+    expect(sent.cabinet.origins[1]!.uploadKey).not.toBe(sent.cabinet.origins[0]!.uploadKey);
+    await screen.findByText('Showing 4 of 4 open bills'); // both were saved: the first reply was lost
+  });
+
+  it('sends the same file and key again after the connection drops, keeps what was typed, and says when it was already saved', async () => {
+    const { sent, user } = await openOpenBills({ dropUploadReplies: 1 });
+    await fillInvoice(user, { vendor: 'Permobil', number: 'INV-500', date: '2026-12-31' });
+    await saveDocument(user);
+    expect(await dialog().findByRole('alert')).toHaveTextContent('Manila could not reach the server. Check your connection and try again.');
+    expect(dialog().getByLabelText('Invoice number')).toHaveValue('INV-500');
+    await saveDocument(user);
+    await gone();
+    expect(sent.cabinet.origins[1]!.uploadKey).toBe(sent.cabinet.origins[0]!.uploadKey);
+    expect(sent.cabinet.uploads.map((u) => u.name)).toEqual(['invoice.pdf', 'invoice.pdf']);
+    expect(await note('This was already saved before the connection dropped. Nothing was added twice.')).toBeInTheDocument();
+    await screen.findByText('Showing 3 of 3 open bills'); // one bill, not two
+  });
+});
+
+describe('Add document: Scan pages', () => {
+  it('offers Scan with camera on a phone and leaves a computer as it was', async () => {
+    setTouchFirst(true);
+    const phone = await openOpenBills();
+    expect(dialog().getByText('Choose a file, or scan paper with the camera.')).toBeInTheDocument();
+    expect(dialog().getByRole('button', { name: 'Scan with camera' })).toBeInTheDocument();
+    expect(dialog().getByLabelText('Choose a file')).toBeInTheDocument();
+    await phone.user.click(dialog().getByRole('button', { name: 'Cancel' }));
+    setTouchFirst(false);
+    await openAddDocument(phone.user);
+    expect(dialog().queryByRole('button', { name: 'Scan with camera' })).not.toBeInTheDocument();
+    expect(dialog().getByText(/Drop a file here, or choose one/)).toBeInTheDocument();
+  });
+
+  it('opens Scan pages inside the same dialog, and Back returns to the details with the pages kept', async () => {
+    setTouchFirst(true);
+    const { user } = await openOpenBills();
+    await user.click(dialog().getByRole('button', { name: 'Scan with camera' }));
+    expect(await dialog().findByLabelText('Take a photo')).toBeInTheDocument();
+    expect(screen.getAllByRole('dialog')).toHaveLength(1);
+    expect(dialog().getByRole('heading', { name: 'Scan pages' })).toBeInTheDocument();
+    await user.upload(dialog().getByLabelText('Add photos already taken'), photo());
+    await dialog().findByText('Page 1 of 1');
+    await user.click(dialog().getByRole('button', { name: 'Back' }));
+    expect(dialog().getByRole('heading', { name: 'Add document' })).toBeInTheDocument();
+    expect(dialog().queryByText(/^Scan, /)).not.toBeInTheDocument(); // not used yet
+    await user.click(dialog().getByRole('button', { name: 'Scan with camera' }));
+    expect(await dialog().findByText('Page 1 of 1')).toBeInTheDocument();
+  });
+
+  it('sends a scan with source scan and an upload key, and no confirm flag at first', async () => {
+    setTouchFirst(true);
+    const { sent, user } = await openOpenBills();
+    await scanPages(user, 2);
+    expect(dialog().getByText(/^Scan, 2 pages \(\d+(\.\d)? MB\)$/)).toBeInTheDocument();
+    await fillInvoice(user, { vendor: 'Permobil', number: 'INV-600', date: '2026-12-31', file: null });
+    await saveDocument(user);
+    await gone();
+    expect(sent.cabinet.uploads).toHaveLength(1);
+    expect(sent.cabinet.uploads[0]!.name).toMatch(/^Scan \d{4}-\d\d-\d\d \d\d\.\d\d\.pdf$/);
+    expect(sent.cabinet.uploads[0]!.meta).toEqual({
+      kind: 'invoice', vendorName: 'Permobil', invoiceNumber: 'INV-600', invoiceDate: '2026-12-31', totalCents: 1000, destination: 'open_bills',
+    });
+    expect(sent.cabinet.origins[0]).toEqual({ uploadKey: expect.stringMatching(UUID), source: 'scan', scanPart: undefined });
+  });
+
+  it('resends the same scan and key with each answer to a question, and keeps the pages on Go back', async () => {
+    setTouchFirst(true);
+    const { sent, user } = await openOpenBills();
+    await scanPages(user, 1);
+    await fillInvoice(user, { vendor: 'Zeta Parts', number: 'Z-1', date: '2026-12-30', file: null });
+    await saveDocument(user);
+    await screen.findByRole('heading', { name: 'Which vendor?' });
+    await user.click(screen.getByRole('button', { name: 'Go back' }));
+    expect(await screen.findByLabelText('Vendor')).toHaveValue('Zeta Parts');
+    await user.click(dialog().getByRole('button', { name: 'Change pages' }));
+    expect(await dialog().findByText('Page 1 of 1')).toBeInTheDocument(); // the pages are still there
+    await user.click(dialog().getByRole('button', { name: 'Back' }));
+    await saveDocument(user);
+    await user.click(await screen.findByRole('button', { name: 'Create new vendor' }));
+    await gone();
+    const [first, second, third] = sent.cabinet.origins;
+    expect(second!.uploadKey).toBe(first!.uploadKey);
+    expect(third!.uploadKey).toBe(first!.uploadKey);
+    expect(new Set(sent.cabinet.uploads.map((u) => u.name)).size).toBe(1);
+    expect(sent.cabinet.uploads[2]!.meta).toMatchObject({ confirmNewVendor: true });
+    expect(third!.source).toBe('scan');
+  });
+
+  it('files a scanned credit memo directly after "Are you sure?" and "Why?"', async () => {
+    setTouchFirst(true);
+    const { sent, user } = await openOpenBills();
+    await scanPages(user, 1);
+    await fillCreditMemo(user, { vendor: 'Medline', number: 'CM-9', date: '2027-01-30', total: '250', file: null });
+    await user.click(dialog().getByRole('radio', { name: 'File directly' }));
+    await saveDocument(user);
+    await screen.findByRole('heading', { name: 'File directly?' });
+    await user.click(dialog().getByRole('button', { name: 'Yes, file it' }));
+    await user.click(await dialog().findByRole('radio', { name: 'A refund was issued to our credit card' }));
+    await user.click(dialog().getByRole('button', { name: 'File it' }));
+    await gone();
+    expect(sent.cabinet.uploads.length).toBeGreaterThanOrEqual(2);
+    expect(new Set(sent.cabinet.origins.map((o) => o.uploadKey)).size).toBe(1);
+    expect(sent.cabinet.origins.every((o) => o.source === 'scan')).toBe(true);
+    expect(sent.cabinet.uploads.at(-1)!.meta).toMatchObject({ kind: 'credit_memo', destination: 'direct', noPaymentReason: { code: 'card_refund' } });
+  });
+
+  it('makes new PDFs and a new key when the pages are used again', async () => {
+    setTouchFirst(true);
+    const { sent, user } = await openOpenBills({ dropUploadReplies: 1 });
+    await scanPages(user, 1);
+    await fillInvoice(user, { vendor: 'Permobil', number: 'INV-700', date: '2026-12-31', file: null });
+    await saveDocument(user);
+    await dialog().findByRole('alert'); // the reply was lost
+    await user.click(dialog().getByRole('button', { name: 'Change pages' }));
+    await user.click(await dialog().findByRole('button', { name: 'Use these pages' }));
+    await dialog().findByRole('button', { name: 'Change pages' });
+    await saveDocument(user);
+    await user.click(await dialog().findByRole('button', { name: 'File it anyway' })); // new pages are a new file: the number is a possible duplicate
+    await gone();
+    expect(sent.cabinet.origins[1]!.uploadKey).not.toBe(sent.cabinet.origins[0]!.uploadKey);
+  });
+
+  it('lets Choose a file replace a scan, and a new scan replace a chosen file', async () => {
+    setTouchFirst(true);
+    const { user } = await openOpenBills();
+    await scanPages(user, 1);
+    await user.upload(dialog().getByLabelText('Choose a file'), pdf('chosen.pdf'));
+    expect(dialog().getByText('chosen.pdf')).toBeInTheDocument();
+    expect(dialog().queryByRole('button', { name: 'Change pages' })).not.toBeInTheDocument();
+    await user.click(dialog().getByRole('button', { name: 'Scan with camera' }));
+    await dialog().findByLabelText('Add photos already taken');
+    expect(dialog().queryByText('Page 1 of 1')).not.toBeInTheDocument(); // the old pages were dropped
+    await user.click(dialog().getByRole('button', { name: 'Back' }));
+    await scanPages(user, 1);
+    expect(dialog().queryByText('chosen.pdf')).not.toBeInTheDocument();
+  });
+
+  describe('a scan in two parts', () => {
+    it('is allowed only for an Other document: an invoice shows the sentence and cannot be saved', async () => {
+      setTouchFirst(true);
+      const { sent, user } = await openOpenBills();
+      await scanPages(user, 51);
+      expect(dialog().getByText(/^Scan in two parts: Part 1, 50 pages \(.+ MB\); Part 2, 1 page \(.+ MB\)$/)).toBeInTheDocument();
+      await fillInvoice(user, { vendor: 'Permobil', number: 'INV-800', date: '2026-12-31', file: null });
+      expect(dialog().getByText(SCAN_PARTS_OTHER_ONLY_MESSAGE)).toBeInTheDocument();
+      expect(dialog().getByRole('button', { name: 'Save' })).toBeDisabled();
+      await choose(user, 'Other document');
+      expect(dialog().queryByText(SCAN_PARTS_OTHER_ONLY_MESSAGE)).not.toBeInTheDocument();
+      expect(sent.cabinet.uploads).toHaveLength(0);
+    }, 30_000);
+
+    it('allows 67 characters under "What is it?", names the parts, and saves both with their own keys', async () => {
+      setTouchFirst(true);
+      const { sent, user } = await openOpenBills();
+      await scanPages(user, 51);
+      await choose(user, 'Other document');
+      const what = dialog().getByLabelText('What is it?');
+      expect(what).toHaveAttribute('maxlength', '67');
+      await user.type(what, 'Statement');
+      expect(dialog().getByText('Saved as "Statement, part 1 of 2" and "Statement, part 2 of 2".')).toBeInTheDocument();
+      await user.selectOptions(await dialog().findByLabelText('Which folder?'), 'Folder 2');
+      await saveDocument(user);
+      await gone();
+      expect(sent.cabinet.uploads.map((u) => u.meta)).toEqual([
+        { kind: 'misc', folderId: 'f-w2', label: 'Statement' },
+        { kind: 'misc', folderId: 'f-w2', label: 'Statement' },
+      ]);
+      expect(sent.cabinet.origins.map((o) => [o.source, o.scanPart])).toEqual([['scan', { index: 1, of: 2 }], ['scan', { index: 2, of: 2 }]]);
+      expect(sent.cabinet.origins[0]!.uploadKey).toMatch(UUID);
+      expect(sent.cabinet.origins[1]!.uploadKey).toMatch(UUID);
+      expect(sent.cabinet.origins[1]!.uploadKey).not.toBe(sent.cabinet.origins[0]!.uploadKey);
+      expect(sent.cabinet.uploads.map((u) => u.name)).toEqual([expect.stringMatching(/, part 1 of 2\.pdf$/), expect.stringMatching(/, part 2 of 2\.pdf$/)]);
+      expect(await note('Saved as Part 1 and Part 2.')).toBeInTheDocument();
+    }, 30_000);
+
+    it('says Part 1 was saved when Part 2 cannot be sent, and the next Save sends only Part 2', async () => {
+      setTouchFirst(true);
+      const { sent, user } = await openOpenBills({ lostUploads: [2] });
+      await scanPages(user, 51);
+      await choose(user, 'Other document');
+      await user.type(dialog().getByLabelText('What is it?'), 'Statement');
+      await user.selectOptions(await dialog().findByLabelText('Which folder?'), 'Folder 2');
+      await saveDocument(user);
+      expect(await dialog().findByRole('alert')).toHaveTextContent(
+        'Part 1 was saved. Part 2 was not saved: Manila could not reach the server. Check your connection and try again.',
+      );
+      expect(sent.cabinet.uploads).toHaveLength(1);
+      await saveDocument(user);
+      await gone();
+      expect(sent.cabinet.origins.map((o) => o.scanPart?.index)).toEqual([1, 2]);
+      expect(await note('Saved as Part 1 and Part 2.')).toBeInTheDocument();
+    }, 30_000);
   });
 });

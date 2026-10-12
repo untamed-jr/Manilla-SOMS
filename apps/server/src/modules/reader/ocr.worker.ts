@@ -180,6 +180,9 @@ async function recognise(png: Buffer): Promise<{ x: number; y: number; w: number
 
 // ---- The job ----
 
+// NOTE: for a scan PDF, positions assume the picture fills the page's MediaBox (as in Manila's own scan PDFs): the
+// picture's pixels are stretched to the page size. A picture covering only part of a page gets positions off by that
+// stretch; the layout step only compares positions, so this is accepted.
 /** Reads one prepared picture as a page of words in points: `pageW` by `pageH` is the size the picture is shown at. */
 async function readPage(number: number, picture: { png: Buffer; width: number; height: number }, pageW: number, pageH: number, budget: number) {
   const found = await recognise(picture.png);

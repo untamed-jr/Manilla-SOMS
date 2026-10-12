@@ -246,4 +246,12 @@ describe('runPdfWorker: the time of each step', () => {
     expect(await runPdfWorker(timed, { delaysMs: [2200, 2200] }, { ...limits, stepMs: 3500 })).toEqual({ done: 'finished' });
     expect(await runPdfWorker(timed, { delaysMs: [100, 200], never: true }, { ...limits, stepMs: 600 })).toEqual({ stopped: 'timeout', step: 1 });
   });
+
+  it('stops a job whose steps are each fast but together take too long (totalMs)', SLOW, async () => {
+    const t0 = performance.now();
+    const steps = { delaysMs: [400, 400, 400, 400, 400, 400] };
+    expect(await runPdfWorker(timed, steps, { ...limits, stepMs: 1000, totalMs: 1500 })).toMatchObject({ stopped: 'timeout' });
+    expect(performance.now() - t0).toBeLessThan(2500);
+    expect(await runPdfWorker(timed, { delaysMs: [100, 100] }, { ...limits, stepMs: 1000, totalMs: 1500 })).toEqual({ done: 'finished' });
+  });
 });

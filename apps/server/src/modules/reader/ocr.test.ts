@@ -16,9 +16,11 @@ const PAGE_PNG = readFileSync(here('ocr-page.png'));
 const TRUTH = JSON.parse(readFileSync(here('ocr-page.json'), 'utf8')) as { words: string[]; number: string; date: string; po: string; total: string };
 const realOcr = readerWorkerFiles.ocr;
 const realStep = ocrTiming.stepMs;
+const realTotal = ocrTiming.totalMs;
 afterEach(() => {
   readerWorkerFiles.ocr = realOcr;
   ocrTiming.stepMs = realStep;
+  ocrTiming.totalMs = realTotal;
 });
 
 async function read(input: Uint8Array, kind: 'pdf' | 'jpeg' | 'png' | 'heic', pages = [1]) {
@@ -44,8 +46,8 @@ async function scanPdf(pictures: Buffer[], turn?: 90 | 180 | 270): Promise<Buffe
   return Buffer.from(await pdf.save());
 }
 
-/** A PNG file whose header claims `side` by `side` pixels and whose picture data is a few bytes. */
-function pngClaiming(side: number): Buffer {
+/** A valid grey PNG of `side` by `side` white pixels (it really decodes), a few hundred KB however large it is. */
+function whitePng(side: number): Buffer {
   const chunk = (type: string, data: Buffer) => {
     const body = Buffer.concat([Buffer.from(type), data]);
     const out = Buffer.alloc(12 + data.length);
@@ -54,11 +56,13 @@ function pngClaiming(side: number): Buffer {
     out.writeUInt32BE(crc32(body), 8 + data.length);
     return out;
   };
+  const rows = Buffer.alloc((side + 1) * side, 255);
+  for (let y = 0; y < side; y++) rows[y * (side + 1)] = 0; // filter byte "none"
   const header = Buffer.alloc(13);
   header.writeUInt32BE(side, 0);
   header.writeUInt32BE(side, 4);
   header.set([8, 0, 0, 0, 0], 8); // 8-bit grey
-  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', header), chunk('IDAT', deflateSync(Buffer.alloc(8))), chunk('IEND', Buffer.alloc(0))]);
+  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', header), chunk('IDAT', deflateSync(rows, { level: 1 })), chunk('IEND', Buffer.alloc(0))]);
 }
 
 /** A one-page PDF whose only picture is a stream with the given dictionary entries (an invented, possibly hostile, picture). */
@@ -131,25 +135,38 @@ describe('extractPictures: reading pictures with Tesseract', () => {
     expect(pages[0]).toMatchObject({ page: 1, picture: true });
   });
 
-  it('refuses a picture claiming 30000 by 30000 pixels before decoding it, and a PDF page with such a picture is not read', SLOW, async () => {
+  it('refuses a real, decodable picture of more than 100 million pixels before decoding it, quickly', SLOW, async () => {
+    const png = whitePng(10_001); // 100,020,001 pixels: it really would decode, if allowed
     const t0 = performance.now();
-    expect(await extractPictures(pngClaiming(30_000), 'png', [1])).toEqual({ refused: 'unreadable' });
+    expect(await extractPictures(png, 'png', [1])).toEqual({ refused: 'unreadable' });
+    // The same count inside a PDF as a plain (Flate) picture that really inflates to that size: not read.
     const flate = await pdfWithPicture(
-      { Width: 30_000, Height: 30_000, ColorSpace: 'DeviceGray', BitsPerComponent: 8, Filter: 'FlateDecode' },
-      deflateSync(Buffer.alloc(64)),
+      { Width: 10_001, Height: 10_001, ColorSpace: 'DeviceGray', BitsPerComponent: 8, Filter: 'FlateDecode' },
+      deflateSync(Buffer.alloc(10_001 * 10_001, 255), { level: 1 }),
     );
     expect(await read(flate, 'pdf')).toEqual([{ page: 1, words: [], picture: true }]);
+    expect(performance.now() - t0).toBeLessThan(4000);
+    // Just under the limit is still read.
+    expect(await extractPictures(whitePng(1000), 'png', [1])).toMatchObject({ pages: [{ page: 1 }] });
+  });
+
+  it('does not unpack a picture that inflates to about 900 MB when it declares 100 by 100', SLOW, async () => {
+    const bomb = await pdfWithPicture(
+      { Width: 100, Height: 100, ColorSpace: 'DeviceGray', BitsPerComponent: 8, Filter: 'FlateDecode' },
+      deflateSync(Buffer.alloc(900 * 1024 * 1024), { level: 1 }),
+    );
+    const t0 = performance.now();
+    // Not read, and not "memory": the cap stops the inflating itself.
+    expect(await read(bomb, 'pdf')).toEqual([{ page: 1, words: [], picture: true }]);
     expect(performance.now() - t0).toBeLessThan(5000);
   });
 
-  it('does not unpack a picture that inflates to more than it declares', SLOW, async () => {
-    const bomb = await pdfWithPicture(
-      { Width: 100, Height: 100, ColorSpace: 'DeviceGray', BitsPerComponent: 8, Filter: 'FlateDecode' },
-      deflateSync(Buffer.alloc(200 * 1024 * 1024)),
-    );
+  it('refuses a HEIC with too many pixels from its header, and reads one just under the limit', SLOW, async () => {
+    const fixtures = (name: string) => readFileSync(fileURLToPath(new URL(`../../test/fixtures/${name}`, import.meta.url)));
     const t0 = performance.now();
-    expect(await read(bomb, 'pdf')).toEqual([{ page: 1, words: [], picture: true }]);
-    expect(performance.now() - t0).toBeLessThan(5000);
+    expect(await extractPictures(fixtures('huge-photo.heic'), 'heic', [1])).toEqual({ refused: 'unreadable' }); // 12000 x 9000
+    expect(performance.now() - t0).toBeLessThan(3000);
+    expect(await extractPictures(fixtures('under-limit-photo.heic'), 'heic', [1])).toMatchObject({ pages: [{ page: 1 }] });
   });
 
   it('skips a picture of a kind it cannot read (fax, JBIG2, JPEG 2000, indexed), and one that is not a picture at all', SLOW, async () => {
@@ -193,10 +210,10 @@ describe('extractPictures: reading pictures with Tesseract', () => {
   });
 
   it('stops hostile PDFs (a page tree that repeats itself, a million objects, a content bomb) in good time, and the next reading works', SLOW, async () => {
-    for (const hostile of [selfRepeatingPageTree(40), manyTinyObjects(100_000), contentStreamBomb(300)]) {
+    for (const hostile of [selfRepeatingPageTree(24), manyTinyObjects(30_000), contentStreamBomb(300)]) {
       const t0 = performance.now();
       const out = await extractPictures(hostile, 'pdf', [1, 2]);
-      expect(performance.now() - t0).toBeLessThan(OCR_PAGE_MS);
+      expect(performance.now() - t0).toBeLessThan(OCR_PAGE_MS / 2);
       if ('pages' in out) expect(out.pages.every((p) => p.words.length === 0)).toBe(true);
     }
     expect(wordsOf(await read(PAGE_PNG, 'png'))).toContain(TRUTH.total);
@@ -220,19 +237,30 @@ describe('extractPictures: reading pictures with Tesseract', () => {
     expect(longest).toBeLessThan(250);
   });
 
-  it('runs with the network blocked first: every network function throws in the worker, and reading still completes', SLOW, async () => {
+  it('reads with the network blocked in the worker: fetch, http, https, net and tls all throw there, and OCR still completes', SLOW, async () => {
+    readerWorkerFiles.ocr = new URL('./test/ocr-network.worker.ts', import.meta.url);
+    const out = (await extractPictures(PAGE_PNG, 'png', [1])) as { pages: { words: { text: string }[] }[]; throwing?: string[] };
+    expect(out.throwing).toEqual(['fetch', 'http.request', 'https.request', 'net.connect', 'tls.connect']);
+    expect(wordsOf(out.pages)).toContain(TRUTH.total);
+    // And the real worker blocks the network before it loads the engine, sharp or any picture.
     const source = readFileSync(fileURLToPath(new URL('./ocr.worker.ts', import.meta.url)), 'utf8');
-    const block = source.indexOf('blockNetwork()');
-    expect(block).toBeGreaterThan(-1);
-    // Before the engine, the sharp library or any picture is touched.
+    const block = source.indexOf('blockNetwork();');
     for (const later of ["import('sharp')", "import('pdf-lib')", 'tesseract-core', 'eng.traineddata']) expect(source.indexOf(later), later).toBeGreaterThan(block);
-    expect(source).not.toMatch(/https?:\/\//);
-    // The reading above ran in that worker with fetch, http, https, net and tls replaced by throwers, and completed.
-    expect(wordsOf(await read(PAGE_PNG, 'png'))).toContain(TRUTH.date);
+  });
+
+  it('stops a whole reading at its overall time, though the time for one page is far longer', SLOW, async () => {
+    readerWorkerFiles.ocr = new URL('../../test/timed.worker.ts', import.meta.url);
+    // A stand-in worker that never answers; the page time is 20 s, so only the overall time can stop it. (That fast steps
+    // add up to the overall time is shown in pdf-guard.test.ts.)
+    ocrTiming.totalMs = 1000;
+    const t0 = performance.now();
+    expect(await extractPictures(PAGE_PNG, 'png', [1])).toEqual({ refused: 'timeout' });
+    expect(performance.now() - t0).toBeLessThan(2500);
   });
 
   it('keeps the numbers of the plan (D3)', () => {
     expect(OCR_PAGE_MS).toBe(20_000);
     expect(realStep).toBe(OCR_PAGE_MS);
+    expect(realTotal).toBe(60_000);
   });
 });

@@ -50,6 +50,8 @@ export type WorkerLimits = {
   memoryMb: number;
   /** Each step's time (default PDF_CHECK_TIMEOUT_MS). The reader gives a slow step, such as reading a picture, more. */
   stepMs?: number;
+  /** The whole job's time, however fast each step is (default: no limit). Going over it is reported as 'timeout'. */
+  totalMs?: number;
   /** A shorter time for the first step only; stopping it is reported as 'budget'. */
   firstStepMs?: number;
 };
@@ -78,9 +80,11 @@ export function runPdfWorker<T>(file: URL, data: unknown, limits: WorkerLimits):
     let finished = false;
     let sampling = false;
     let timer: NodeJS.Timeout | undefined;
+    const total = limits.totalMs === undefined ? undefined : setTimeout(() => finish({ stopped: 'timeout', step }), limits.totalMs);
     const end = () => {
       finished = true;
       clearTimeout(timer);
+      clearTimeout(total);
       clearInterval(watch);
       void worker.terminate();
     };

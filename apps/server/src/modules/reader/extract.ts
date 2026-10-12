@@ -4,6 +4,7 @@ import {
   MAX_OCR_SIDE,
   OCR_PAGES,
   OCR_PAGE_MS,
+  OCR_TOTAL_MS,
   READER_WORKER_HEAP_MB,
   READER_WORKER_MEMORY_MB,
   READ_MAX_WORDS,
@@ -21,8 +22,8 @@ export type TextRead = { pageCount: number; pages: PageWords[] };
 
 /** The reader's worker files. A test may point one at another file, to see a stuck reading stopped. */
 export const readerWorkerFiles = { text: new URL('./text.worker.ts', import.meta.url), ocr: new URL('./ocr.worker.ts', import.meta.url) };
-/** The time one picture page may take. A test shortens it, to see a stuck reading stopped. */
-export const ocrTiming = { stepMs: OCR_PAGE_MS };
+/** The time one picture page may take, and all pages of one reading together. A test shortens them, to see a stuck reading stopped. */
+export const ocrTiming = { stepMs: OCR_PAGE_MS, totalMs: OCR_TOTAL_MS };
 
 /**
  * Takes the words, with positions, out of an untrusted PDF. The PDF is opened only in a guarded worker (time per page,
@@ -58,7 +59,7 @@ export async function extractPictures(input: Uint8Array, kind: PictureKind, page
     runPdfWorker<{ pages: PageWords[] } | Refused>(
       readerWorkerFiles.ocr,
       { input, kind, pages: wanted, maxWords: READ_MAX_WORDS, maxPixels: MAX_PHOTO_PIXELS, maxSide: MAX_OCR_SIDE },
-      { heapMb: READER_WORKER_HEAP_MB, memoryMb: READER_WORKER_MEMORY_MB, stepMs: ocrTiming.stepMs },
+      { heapMb: READER_WORKER_HEAP_MB, memoryMb: READER_WORKER_MEMORY_MB, stepMs: ocrTiming.stepMs, totalMs: ocrTiming.totalMs },
     ),
   );
   if ('done' in outcome) return outcome.done;

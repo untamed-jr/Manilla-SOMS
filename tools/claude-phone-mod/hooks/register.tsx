@@ -45,8 +45,9 @@ export const register: Register = on => {
   })
 
   on('command.run', { command: 'phone' }, async $ => {
-    await $.ui.open({ id: PANE, title: 'Manila on a phone' })
+    const opened = await $.ui.open({ id: PANE, title: 'Manila on a phone' })
     void show($, [])
+    if (!opened?.isPlaced) return { text: 'No pane could be drawn here (this screen has no place for panes). Ask Claude to send the picture in the chat instead.' }
     return { text: 'Phone pane opened.' }
   })
 

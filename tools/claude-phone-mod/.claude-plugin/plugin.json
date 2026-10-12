@@ -1,6 +1,0 @@
-{
-  "name": "manila-phone",
-  "version": "0.1.0",
-  "description": "A phone-sized view of the Manila demo inside Claude, with buttons to step through it (type /phone).",
-  "types": "./types/index.d.ts"
-}

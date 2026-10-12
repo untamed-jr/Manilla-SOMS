@@ -1,6 +1,5 @@
-// Takes one phone-sized screenshot of the Manila demo after a list of steps. Used by the Claude phone pane
-// (tools/claude-phone-mod). Usage: node scripts/phone-shot.mjs <out.jpg> [step ...]
-// Steps, in order: open-bills, add-document, scan, sample-page. The demo is signed in as "filer" first.
+// Takes one phone-sized screenshot of the Manila demo after a list of steps (for showing the owner a screen in chat).
+// Usage: node scripts/phone-shot.mjs <out.jpg> [step ...]. Steps, in order: open-bills, add-document, scan, sample-page. Signs in as "filer" first.
 import { existsSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -30,7 +29,7 @@ try {
     else throw new Error(`Unknown step: ${step}`);
     await page.waitForTimeout(step === 'sample-page' ? 2500 : 700);
   }
-  // The Claude pane draws the picture inside a drawing limited to 131072 characters, so the file must stay under 90 KB.
+  // Keep the picture small (under 90 KB) so it is quick to send.
   let shot = Buffer.alloc(0);
   for (const quality of [40, 30, 22, 15, 10]) {
     shot = await page.screenshot({ type: 'jpeg', quality });

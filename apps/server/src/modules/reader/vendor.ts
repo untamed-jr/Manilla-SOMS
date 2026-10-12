@@ -2,12 +2,14 @@ import { normalizeVendorName } from '@manila/shared';
 import type { Line } from './layout.ts';
 
 // Which known vendor a document is from (plan 3, D5 "Vendor"). Only a vendor Manila already knows is ever filled in:
-// by its name or a spelling printed as whole words, or by a web or email address learned for it. Never the
-// organization's own name (it is in every Bill To). When two vendors are equally likely, blank.
+// by its name or a spelling printed as whole words in the letterhead (the top half of the first page) or on every
+// page, or by a web or email address learned for it. A name printed only lower down (a remit-to note, a finance
+// company, another maker's product) is not taken. Never the organization's own name (it is in every Bill To). When
+// two vendors are equally likely, blank.
 
 export type KnownVendor = { id: string; name: string; spellings: string[] };
 
-/** The top half of a letter-size page, in points: a name printed there is most likely the vendor's own. */
+/** The top half of a letter-size page, in points: the letterhead, where the vendor's own name is printed. */
 const TOP_HALF_PT = 396;
 
 /** Text as whole words: lower case letters and digits, one space apart ("AR@Cedar-Ridge.example" is "ar cedar ridge example"). */
@@ -27,9 +29,10 @@ function namesOf(v: KnownVendor): string[] {
 }
 
 /**
- * The id of the vendor the lines are from, or null. A name found on the first page's top half beats one lower on the
- * first page, which beats one on a later page; two vendors found equally high give null. With no name found, a
- * learned address (`markers`, domain to vendor id) is used when the addresses printed point at exactly one vendor.
+ * The id of the vendor the lines are from, or null. A name found in the first page's top half beats one printed on
+ * every page (of two pages or more) lower down; any other place does not count. Two vendors found equally give null.
+ * With no name found, a learned address (`markers`, domain to vendor id) is used when the addresses printed point at
+ * exactly one vendor.
  */
 export function findVendor(lines: Line[], ctx: { vendors: KnownVendor[]; markers: Map<string, string>; orgName: string }): string | null {
   if (lines.length === 0) return null;
@@ -40,20 +43,24 @@ export function findVendor(lines: Line[], ctx: { vendors: KnownVendor[]; markers
     return org === '' ? words : words.split(` ${org} `).join(' | ');
   });
   const present = new Set(texts.flatMap((t) => t.split(' ')));
+  const pageCount = new Set(lines.map((l) => l.page)).size;
   let bestScore = 0;
   let bestIds = new Set<string>();
   for (const vendor of ctx.vendors) {
     const names = namesOf(vendor);
     if (names.includes(org)) continue;
     let score = 0;
+    const pages = new Set<number>();
     for (const name of names) {
       if (!name.split(' ').every((w) => present.has(w))) continue;
       texts.forEach((text, i) => {
         if (!text.includes(` ${name} `)) return;
         const line = lines[i]!;
-        score = Math.max(score, line.page !== firstPage ? 1 : line.y < TOP_HALF_PT ? 3 : 2);
+        pages.add(line.page);
+        if (line.page === firstPage && line.y < TOP_HALF_PT) score = 2;
       });
     }
+    if (score === 0 && pageCount >= 2 && pages.size === pageCount) score = 1;
     if (score > bestScore) {
       bestScore = score;
       bestIds = new Set([vendor.id]);
@@ -71,7 +78,7 @@ export function findVendor(lines: Line[], ctx: { vendors: KnownVendor[]; markers
 export function domainsIn(text: string): string[] {
   const out = new Set<string>();
   for (const raw of text.split(/[\s,;()<>"'[\]]+/)) {
-    if (raw.length > 200) continue;
+    if (raw.length > 200 || !raw.includes('.')) continue;
     let t = raw.toLowerCase().replace(/^(?:https?:)?\/\//, '');
     t = t.slice(t.lastIndexOf('@') + 1).replace(/^www\./, '');
     t = t.split(/[/?#:]/)[0]!.replace(/\.+$/, '');

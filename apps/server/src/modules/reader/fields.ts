@@ -2,7 +2,7 @@ import { creditMemoCents, normalizeInvoiceNumber } from '@manila/shared';
 import { below, BELOW_PT, buildDoc, FILLER, rightOf, valuesOf, widest, type C, type Doc, type Match } from './cells.ts';
 import type { PageWords } from './extract.ts';
 import { CURRENCY_ONLY, LABELS, MAX_LABEL_WORDS, NOT_TITLE_WORDS, TITLE_WORDS, type Role } from './labels.ts';
-import { cleanPo, normalizeLabel, parseAmount, parseDate, parseNumber } from './parse.ts';
+import { cleanPo, normalizeLabel, parseAmount, parseDate, parseMoney, parseNumber } from './parse.ts';
 import { findVendor, type KnownVendor } from './vendor.ts';
 
 // Finding the type, vendor, number, date, PO and total in the words read from a document (plan 3, D5). Plain, bounded
@@ -33,8 +33,9 @@ export type Found = { type: ReadType | null; vendorId: string | null; fields: Re
 const TITLE_BELOW_PT = 60;
 /** The top half of a letter-size page, where a title is printed. */
 const TOP_HALF_PT = 396;
-/** A header row of this many cells or more heads an item table: its "Total" column is a line, not the total. */
-const TABLE_COLUMNS = 5;
+/** The columns that make a header row the head of an item table, whose "Total" column holds lines, not the total. */
+const ITEM_COLUMNS = new Set(['qty', 'quantity', 'price', 'unitprice', 'rate', 'description', 'item', 'itemno', 'itemnumber', 'partnumber', 'uom']);
+const MONEY_ROLES = new Set<Role>(['total', 'due', 'paid', 'subtotal']);
 /** At most this many paid invoices are listed, and amounts weighed with no total label, so hostile text stays cheap. */
 const MAX_PAID = 50;
 const MAX_FALLBACK_AMOUNTS = 200;
@@ -80,9 +81,9 @@ function candidates(doc: Doc, roles: Role[]): Cand[] {
   for (const m of doc.matches) {
     const strength = Math.max(0, ...roles.map((r) => m.roles[r] ?? 0));
     if (strength === 0) continue;
-    const line = doc.lines[m.li]!;
+    const money = roles.some((r) => MONEY_ROLES.has(r));
     for (const value of valuesOf(doc, m))
-      out.push({ m, text: value.text, strength, li: m.li, tableColumn: value.below && line.header && line.cells.length >= TABLE_COLUMNS });
+      if (money || !value.far) out.push({ m, text: value.text, strength, li: m.li, tableColumn: value.below && itemColumn(doc, m) });
   }
   return out;
 }
@@ -91,6 +92,27 @@ function candidates(doc: Doc, roles: Role[]): Cand[] {
  * The best value read for these roles: the strongest label wins; between labels of the same strength, the first in
  * reading order ('first', for numbers, dates and POs) or the last ('last', for amounts: the later page, then lower).
  */
+/**
+ * A label heading a column of an item table (a header row of three columns or more, with item columns such as Qty or
+ * Price, or with two rows of amounts or more under the label): its amounts are lines, not the document's total.
+ */
+function itemColumn(doc: Doc, m: Match): boolean {
+  const line = doc.lines[m.li]!;
+  if (line.cells.length < 3) return false;
+  if (line.cells.some((c) => ITEM_COLUMNS.has(normalizeLabel(c.text)))) return true;
+  const head = line.cells[m.ci]!;
+  let rows = 0;
+  let y = line.y;
+  for (let j = m.li + 1; j < doc.lines.length && rows < 2; j++) {
+    const next = doc.lines[j]!;
+    if (next.page !== line.page || next.y - y > BELOW_PT) break;
+    y = next.y;
+    const c = widest(next, head.x, head.x + head.w);
+    if (c && !c.labelLike && parseAmount(c.text) !== null) rows++;
+  }
+  return rows >= 2;
+}
+
 function best<T>(doc: Doc, roles: Role[], parse: (s: string) => T | null, order: 'first' | 'last', keep = (_: Cand) => true): T | null {
   let pick: { value: T; c: Cand } | null = null;
   let done: Cand | null = null;
@@ -160,8 +182,8 @@ function decideType(doc: Doc, kinds: Set<Title['kind']>): ReadType | null {
   if (kinds.has('credit')) return 'credit_memo';
   const total = invoiceTotal(doc);
   if (total !== null && total < 0) return 'credit_memo';
-  const due = best(doc, ['due'], parseAmount, 'last');
-  const paid = best(doc, ['paid'], parseAmount, 'last', (c) => c.strength >= 3);
+  const due = best(doc, ['due'], parseMoney, 'last');
+  const paid = best(doc, ['paid'], parseMoney, 'last', (c) => c.strength >= 3);
   const receiptLabel = doc.matches.some((m) => m.key === 'datepaid' || ('billNumber' in m.roles && m.start === 0));
   const looksPaid = kinds.has('receipt') || (!kinds.has('invoice') && ((paid !== null && paid > 0) || receiptLabel));
   if (looksPaid) return due !== null && due > 0 ? 'invoice' : 'receipt';
@@ -215,14 +237,16 @@ function rehabPo(doc: Doc): string | null {
 /** The total (owner decision 2: the total, not the balance due); a due amount only when no total is printed. */
 function invoiceTotal(doc: Doc): number | null {
   const keep = (c: Cand) => !c.tableColumn && !inChargesBlock(doc, c);
-  const total = best(doc, ['total'], parseAmount, 'last', keep) ?? best(doc, ['due'], parseAmount, 'last', keep);
+  // On a statement (a balance carried over is printed), the amount due is a running balance: only new charges count.
+  if (doc.matches.some((m) => 'priorBalance' in m.roles)) return best(doc, ['total'], parseMoney, 'last', (c) => keep(c) && c.strength >= 3);
+  const total = best(doc, ['total'], parseMoney, 'last', keep) ?? best(doc, ['due'], parseMoney, 'last', keep);
   if (total !== null) return total;
   return doc.matches.some((m) => 'total' in m.roles || 'due' in m.roles) ? null : unlabelledTotal(doc);
 }
 
 /** A receipt's amount: amount paid or received, then a total, then a subtotal. */
 function receiptAmount(doc: Doc): number | null {
-  const amount = best(doc, ['paid'], parseAmount, 'last', (c) => !c.tableColumn) ?? best(doc, ['subtotal'], parseAmount, 'last');
+  const amount = best(doc, ['paid'], parseMoney, 'last', (c) => !c.tableColumn) ?? best(doc, ['subtotal'], parseMoney, 'last');
   if (amount !== null) return amount;
   return doc.matches.some((m) => 'paid' in m.roles || 'subtotal' in m.roles) ? null : unlabelledTotal(doc);
 }
@@ -309,7 +333,7 @@ function applyHints(doc: Doc, ctx: FindContext, vendorId: string, type: ReadType
     if (hint.field === 'number' && type !== 'receipt') fields.number = hinted(doc, hint, parseNumber) ?? fields.number;
     if (hint.field === 'date') fields.date = hinted(doc, hint, (s) => parseDate(s, ctx.today)) ?? fields.date;
     if (hint.field === 'po') fields.poNumber = hinted(doc, hint, cleanPo) ?? fields.poNumber;
-    if (hint.field === 'total') fields.totalCents = hinted(doc, hint, parseAmount) ?? fields.totalCents;
+    if (hint.field === 'total') fields.totalCents = hinted(doc, hint, parseMoney) ?? fields.totalCents;
   }
 }
 

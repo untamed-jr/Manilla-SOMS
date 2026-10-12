@@ -34,6 +34,14 @@ export function parseAmount(s: string): number | null {
   return signs === 1 && cents !== 0 ? -cents : cents;
 }
 
+/**
+ * An amount printed as money: with "$", "USD" or cents. A bare whole number beside a total label ("Total | 12") is
+ * more likely a quantity than dollars, so it gives null.
+ */
+export function parseMoney(s: string): number | null {
+  return /\$|usd|\.\d{2}/i.test(s) ? parseAmount(s) : null;
+}
+
 const MONTHS: Record<string, number> = {
   jan: 1, january: 1, feb: 2, february: 2, mar: 3, march: 3, apr: 4, april: 4, may: 5, jun: 6, june: 6,
   jul: 7, july: 7, aug: 8, august: 8, sep: 9, sept: 9, september: 9, oct: 10, october: 10, nov: 11, november: 11,
@@ -71,7 +79,16 @@ export function parseDate(s: string, today: string): string | null {
 
 /** A label as compared with the label lists: lower case, with spaces, dots and colons left out ("Customer P .O." is "customerpo"). */
 export function normalizeLabel(s: string): string {
-  return s.toLowerCase().replace(/[\s.:]+/g, '');
+  const lower = s.toLowerCase();
+  return /[\s.:]/.test(lower) ? lower.replace(/[\s.:]+/g, '') : lower;
+}
+
+/**
+ * Twelve digits or more once spaces and dashes are left out: a card number, or as long as one. Never read as any
+ * detail, so an unmasked card number printed by mistake cannot fill a box.
+ */
+export function looksLikeCard(s: string): boolean {
+  return /\d{12,}/.test(s.replace(/[\s-]+/g, ''));
 }
 
 /** A US phone number ("800-555-0142", "(800) 555-0142", "800.555.0142") is not a document number. */
@@ -81,8 +98,8 @@ const NUMBER_TOKEN = /^[A-Za-z0-9](?:[A-Za-z0-9./-]*[A-Za-z0-9])?$/;
 /**
  * A document number as printed (an invoice, credit memo or receipt number), or null: one to three tokens of letters,
  * digits, dashes, slashes and dots, at least three characters with a digit (each token has a digit when there are
- * several, so "Net 30" is not a number), after a leading "#" or "No." is taken off. A date, an amount or a phone
- * number is not a document number.
+ * several, so "Net 30" is not a number), after a leading "#" or "No." is taken off. A date, an amount, a phone
+ * number or a card number is not a document number.
  */
 export function parseNumber(s: string): string | null {
   const t = s.trim().replace(/^(?:#\s*|no\.\s*)/i, '');
@@ -91,17 +108,17 @@ export function parseNumber(s: string): string | null {
   if (t === '' || tokens.length > 3) return null;
   if (!tokens.every((tok) => NUMBER_TOKEN.test(tok) && (tokens.length === 1 || /\d/.test(tok)))) return null;
   if (!/\d/.test(t) || tokens.join('').length < 3) return null;
-  if (/\.\d{2}$/.test(t) || PHONE.test(t) || parseDate(t, '9998-12-31') !== null) return null;
+  if (/\.\d{2}$/.test(t) || PHONE.test(t) || looksLikeCard(t) || parseDate(t, '9998-12-31') !== null) return null;
   return tokens.join(' ');
 }
 
 /**
  * A PO as printed (a code, a name or initials), with a leading "PO", "PO#" or "P.O." taken off; null when nothing is
- * left, when it is longer than 40 characters, says "N/A", or holds a colon (a cell such as "INV:12345678 PO:", which is
- * labels and not a PO).
+ * left, when it is longer than 40 characters, says "N/A", looks like a card number, or holds a
+ * colon (a cell such as "INV:12345678 PO:", which is labels and not a PO).
  */
 export function cleanPo(s: string): string | null {
   const t = s.trim().replace(/\s+/g, ' ').replace(/^p\.?\s?o\b\.?\s*#?\s*/i, '');
-  if (t === '' || t.length > 40 || t.includes(':') || /^(?:n\/?a|none|-+)$/i.test(t)) return null;
+  if (t === '' || t.length > 40 || t.includes(':') || looksLikeCard(t) || /^(?:n\/?a|none|-+)$/i.test(t)) return null;
   return t;
 }

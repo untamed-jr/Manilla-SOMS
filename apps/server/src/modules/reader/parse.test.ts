@@ -156,6 +156,9 @@ describe('parseNumber: a document number as printed', () => {
     ['INV:12345678 PO:'],
     ['800-555-0142'],
     ['800.555.0142'],
+    ['4111-1111-1111-1111'],
+    ['411111111111'],
+    ['INV-1234 5678 9012'],
   ])('%j is not a number', (text) => {
     expect(parseNumber(text)).toBeNull();
   });
@@ -175,7 +178,12 @@ describe('cleanPo: a PO as printed', () => {
     expect(cleanPo(text)).toBe(po);
   });
 
-  it.each([[''], ['PO#'], ['PO:'], ['INV:12345678 PO:'], ['Service Visit No:'], ['x'.repeat(41)]])('%j gives blank', (text) => {
+  it('a number of 11 digits is still a number; 12 or more (a card number) never is', () => {
+    expect(parseNumber('41111111111')).toBe('41111111111');
+    expect(cleanPo('PO 41111111111')).toBe('41111111111');
+  });
+
+  it.each([['4111111111111111'], ['4111 1111 1111 1111'], ['4111-1111-1111-1111'], ['PO# 4111-1111-1111'], [''], ['PO#'], ['PO:'], ['INV:12345678 PO:'], ['Service Visit No:'], ['x'.repeat(41)]])('%j gives blank', (text) => {
     expect(cleanPo(text)).toBeNull();
   });
 });

@@ -99,8 +99,8 @@ describe('findFields on invented lookalikes', () => {
     });
   });
 
-  it('4. autopay: "Total Charges This Invoice", not the $0.00 "Total Due This Invoice"', () => {
-    check('northwindAutopay', { type: 'invoice', vendor: 'northwind', number: 'NM-55210', date: '2027-03-01', po: null, total: 31840 });
+  it('4, 12. autopay: "Total Charges This Invoice", not the $0.00 "Total Due This Invoice"; a name only in the remit block is not taken', () => {
+    check('northwindAutopay', { type: 'invoice', vendor: null, number: 'NM-55210', date: '2027-03-01', po: null, total: 31840 });
   });
 
   it('5. several totals: "Total Invoice", not the subtotal, freight or an item line; a print stamp is no date', () => {

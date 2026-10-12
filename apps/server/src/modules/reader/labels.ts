@@ -12,9 +12,12 @@ import { normalizeLabel } from './parse.ts';
  * - `po`; `total`; `due`: a balance or amount due, used only when no total is printed; `paid`: a receipt's amount;
  *   `subtotal`: a receipt's amount when nothing else is printed.
  * - `paidInvoice`: the invoices a receipt pays.
+ * - `priorBalance`: a balance carried over from before (a statement); then only the new charges are the total.
  * - `other`: a label that is never one of the details (it stops a value, and is never read as one).
  */
-export type Role = 'number' | 'refNumber' | 'billNumber' | 'date' | 'payDate' | 'po' | 'total' | 'due' | 'paid' | 'subtotal' | 'paidInvoice' | 'other';
+export type Role =
+  | 'number' | 'refNumber' | 'billNumber' | 'date' | 'payDate' | 'po' | 'total' | 'due' | 'paid' | 'subtotal' | 'paidInvoice'
+  | 'priorBalance' | 'other';
 export type Roles = Partial<Record<Role, number>>;
 
 /** The longest label, in words ("Customer P . O . No" is six). */
@@ -56,7 +59,8 @@ add('po', 1, ['Your Order', 'Your Order No', 'Your Order #', 'Customer Ref Numbe
 
 const TOTALS = [
   'Invoice Total', 'Total Invoice', 'Invoice Total (USD)', 'Total Invoice Amount', 'Total Charges This Invoice', 'Total Amount',
-  'Total USD', 'USD Total', 'Total (USD)', 'Total Net', 'Grand Total',
+  'Total USD', 'USD Total', 'Total (USD)', 'Total Net', 'Grand Total', 'New Charges', 'Current Charges', 'Total New Charges',
+  'Total Current Charges',
 ];
 add('total', 3, TOTALS);
 add('total', 2, ['Total']);
@@ -68,6 +72,7 @@ add('due', 1, [
 add('paid', 4, ['Amount Paid', 'Amount Received', 'Deposit Amt', 'Deposit Amount', 'Total Paid', 'Paid Amount']);
 add('paid', 3, ['Payment Amount']);
 add('subtotal', 1, ['Subtotal', 'Sub Total']);
+add('priorBalance', 1, ['Previous Balance', 'Prior Balance', 'Balance Forward', 'Previous Statement Balance', 'Last Statement Balance']);
 
 add('other', 1, [
   // Numbers that are not the document's own.

@@ -7,6 +7,8 @@ import { normalizeLabel } from './parse.ts';
 // where a label's value is: in the rest of its cell, in the next cell, or in the cell under it. Bounded: each cell is
 // scanned once, and a value is looked for only a few lines down, by binary search along each line.
 
+/** Cells after a label looked at for its value: the next one, and for an amount a few more ("Total | 12 | $77.00"). */
+const MAX_BESIDE = 4;
 /** A value under its label is at most this many points below it. */
 export const BELOW_PT = 40;
 /** A row of values may hold lines up to this far below its first line (a cell printed on two lines). */
@@ -15,11 +17,13 @@ const ROW_PT = 12;
 const LABEL_LINES_PT = 14;
 /** Cells this close count as overlapping. */
 const SLACK_PT = 2;
+/** Labels are looked for in at most this many words of a cell. */
+const MAX_CELL_TOKENS = 40;
 /** At most this many labels are kept, so hostile text stays cheap. */
 const MAX_MATCHES = 1000;
 const MAX_KEY = Math.max(...[...LABELS.keys()].map((k) => k.length));
-/** A line naming a card ("XXXX-XXXX-1234", "ending in 4321", "Card Number") is left out entirely. */
-const MASKED_CARD = /x{4}|\*{4}|•{4}|ending in|card (?:number|no\b|#)/i;
+/** A line naming a card ("XXXX-XXXX-1234", "····1234", "ending in 4321", "Card Number") is left out entirely. */
+const MASKED_CARD = /x{4}|\*{4}|•{4}|·{4}|ending in|card (?:number|no\b|#)/i;
 /** A word of punctuation only, passed over between a label and its value. */
 export const FILLER = /^[^A-Za-z0-9$(]+$/;
 
@@ -29,7 +33,8 @@ export type C = { x: number; w: number; text: string; tokens: string[]; labelLik
 export type L = { page: number; y: number; cells: C[]; header: boolean };
 /** A label found in cell `ci` of line `li`, words `start` to `end`; `rest` is the rest of the cell up to the next label. */
 export type Match = { li: number; ci: number; start: number; end: number; key: string; roles: Roles; rest: string };
-export type Value = { text: string; below: boolean };
+/** A place a label's value may be: `far` when it is past the next cell on the line (only an amount is looked for there). */
+export type Value = { text: string; below: boolean; far: boolean };
 export type Doc = { lines: L[]; matches: Match[]; firstPage: number; values: Map<Match, Value[]> };
 
 /**
@@ -56,19 +61,21 @@ function clean(text: string): string {
 
 /** Words drawn twice a fraction of a point apart (fake bold type) are kept once. */
 function dedupe(words: Word[]): Word[] {
-  const seen = new Map<number, string[]>();
-  const at = (page: number, x: number, y: number) => (page * 8192 + x) * 8192 + y;
+  // Words in 2-point squares; a twin within a point is in this square or the one next to it on the nearer side.
+  const seen = new Map<number, Word[]>();
+  const at = (page: number, bx: number, by: number) => (page * 8192 + bx + 2048) * 8192 + by + 2048;
+  const twinOf = (w: Word, o: Word) => o.text === w.text && Math.abs(o.x - w.x) <= 1 && Math.abs(o.y - w.y) <= 1;
   const out: Word[] = [];
   for (const w of words) {
-    const x = Math.round(w.x) + 2048;
-    const y = Math.round(w.y) + 2048;
-    let twin = false;
-    for (let dx = -1; dx <= 1 && !twin; dx++) for (let dy = -1; dy <= 1 && !twin; dy++) twin = seen.get(at(w.page, x + dx, y + dy))?.includes(w.text) ?? false;
-    if (twin) continue;
-    const key = at(w.page, x, y);
-    const texts = seen.get(key);
-    if (texts) texts.push(w.text);
-    else seen.set(key, [w.text]);
+    const bx = Math.floor(w.x / 2);
+    const by = Math.floor(w.y / 2);
+    const nx = w.x - bx * 2 < 1 ? bx - 1 : bx + 1;
+    const ny = w.y - by * 2 < 1 ? by - 1 : by + 1;
+    const near = [at(w.page, bx, by), at(w.page, nx, by), at(w.page, bx, ny), at(w.page, nx, ny)];
+    if (near.some((key) => seen.get(key)?.some((o) => twinOf(w, o)))) continue;
+    const list = seen.get(near[0]!);
+    if (list) list.push(w);
+    else seen.set(near[0]!, [w]);
     out.push(w);
   }
   return out;
@@ -94,9 +101,15 @@ function scanCell(lines: L[], li: number, ci: number, cell: C, matches: Match[])
     if (!('other' in above.roles) && matches.length < MAX_MATCHES) matches.push({ li, ci, start: 0, end: cell.tokens.length, key: above.key, roles: above.roles, rest: '' });
     return;
   }
-  const keys = cell.tokens.map(normalizeLabel);
+  // Labels are looked for among the first MAX_CELL_TOKENS words only, each word normalised once, and only from a word
+  // starting with a letter (every label does), so a cell of many tiny words stays cheap.
+  const keys = cell.tokens.slice(0, MAX_CELL_TOKENS).map(normalizeLabel);
   const found: Match[] = [];
   for (let i = 0; i < keys.length; ) {
+    if (!/^[a-z]/.test(keys[i]!)) {
+      i++;
+      continue;
+    }
     let bestEnd = -1;
     let key = '';
     for (let k = i; k < Math.min(keys.length, i + MAX_LABEL_WORDS); k++) {
@@ -114,7 +127,7 @@ function scanCell(lines: L[], li: number, ci: number, cell: C, matches: Match[])
   }
   found.forEach((m, n) => {
     const rest = cell.tokens.slice(m.end, n + 1 < found.length ? found[n + 1]!.start : cell.tokens.length);
-    while (rest.length > 0 && (FILLER.test(rest[0]!) || CURRENCY_ONLY.test(rest[0]!.replace(/:$/, '')))) rest.shift();
+    while (rest.length > 0 && (FILLER.test(rest[0]!) || /^\(USD\):?$/i.test(rest[0]!))) rest.shift();
     m.rest = rest.join(' ');
   });
   // A cell ending in a label ("Sales Total:", "Club Account #") is a label, never a value.
@@ -219,19 +232,32 @@ export function rightOf(line: L, ci: number): C | null {
 
 /**
  * Where a label's value may be, in order: the rest of its cell (and only there, when the cell holds more); else the
- * next cell on a line that is not a header row, then the cell under the label.
+ * cells after it on a line that is not a header row (the next one, then for an amount the ones after, up to another
+ * label), then the cell under the label.
  */
 export function valuesOf(doc: Doc, m: Match): Value[] {
   let out = doc.values.get(m);
   if (out) return out;
   out = [];
   doc.values.set(m, out);
-  if (m.rest !== '') out.push({ text: m.rest, below: false });
+  if (m.rest !== '') out.push({ text: m.rest, below: false, far: false });
   if (m.rest !== '' || m.start > 0) return out; // only its own cell; or a label inside a sentence, with nothing after it
   const line = doc.lines[m.li]!;
-  const right = rightOf(line, m.ci);
-  if (right && !right.labelLike && !line.header) out.push({ text: right.text, below: false });
+  if (!line.header) {
+    // The cells after the label, up to the next label; a cell that only says the currency is put before the next one.
+    let currency = '';
+    for (let i = m.ci + 1; i < Math.min(line.cells.length, m.ci + 1 + MAX_BESIDE); i++) {
+      const c = line.cells[i]!;
+      if (CURRENCY_ONLY.test(c.text.trim())) {
+        currency = `${c.text.trim()} `;
+        continue;
+      }
+      if (c.labelLike) break;
+      out.push({ text: currency + c.text, below: false, far: out.length > 0 });
+      currency = '';
+    }
+  }
   const under = below(doc, m.li, line.cells[m.ci]!);
-  if (under) out.push({ text: under.text, below: true });
+  if (under) out.push({ text: under.text, below: true, far: false });
   return out;
 }

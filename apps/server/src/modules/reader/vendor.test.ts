@@ -37,13 +37,19 @@ describe('findVendor', () => {
     expect(vendorOf(at('Alder Holdings', 20, 20))).toBe('motion');
   });
 
-  it('prefers page 1, then its top half; two vendors equally likely give blank', () => {
+  it('takes a name from the top half of page 1 (the letterhead), never from lower down or a later page alone', () => {
     expect(vendorOf(at('Harbor Mobility', 20, 20), at('Cedar Ridge Supply', 20, 500))).toBe('harbor');
-    expect(vendorOf(at('Harbor Mobility', 20, 500), at('Cedar Ridge Supply', 20, 300, 2))).toBe('harbor');
+    expect(vendorOf(at('Remit to: Harbor Mobility', 20, 600))).toBeNull();
+    expect(vendorOf(at('Total', 20, 20), at('Harbor Mobility', 20, 300, 2))).toBeNull();
     expect(vendorOf(at('Harbor Mobility', 20, 20), at('Cedar Ridge Supply', 20, 40))).toBeNull();
-    expect(vendorOf(at('Harbor Mobility', 20, 600), at('Cedar Ridge Supply', 20, 700))).toBeNull();
     // The first page given is the document's first page (a part of a split file starts later).
     expect(vendorOf(at('Harbor Mobility', 20, 20, 3), at('Cedar Ridge Supply', 20, 40, 4))).toBe('harbor');
+  });
+
+  it('takes a name printed lower down only when it is on every page', () => {
+    expect(vendorOf(at('Harbor Mobility', 20, 700), at('Harbor Mobility', 20, 700, 2))).toBe('harbor');
+    expect(vendorOf(at('Harbor Mobility', 20, 700), at('Other words', 20, 700, 2))).toBeNull();
+    expect(vendorOf(at('Harbor Mobility', 20, 700), at('Harbor Mobility', 20, 700, 2), at('Cedar Ridge Supply', 20, 20))).toBe('cedar');
   });
 
   it("never takes the organization's own name", () => {
@@ -57,7 +63,8 @@ describe('findVendor', () => {
     const markers = new Map([['bbhost.example', 'harbor'], ['shared.example', 'cedar']]);
     const withMarkers = { ...ctx, markers };
     expect(findVendor(lines(at('billing@BBHost.example', 20, 700)), withMarkers)).toBe('harbor');
-    expect(findVendor(lines(at('www.bbhost.example', 20, 700), at('Cedar Ridge Supply', 20, 720)), withMarkers)).toBe('cedar');
+    expect(findVendor(lines(at('www.bbhost.example', 20, 700), at('Cedar Ridge Supply', 20, 20)), withMarkers)).toBe('cedar');
+    expect(findVendor(lines(at('www.bbhost.example', 20, 700), at('Remit to Cedar Ridge Supply', 20, 720)), withMarkers)).toBe('harbor');
     expect(findVendor(lines(at('www.bbhost.example', 20, 700), at('ap@shared.example', 20, 720)), withMarkers)).toBeNull();
     expect(findVendor(lines(at('www.other.example', 20, 700)), withMarkers)).toBeNull();
   });

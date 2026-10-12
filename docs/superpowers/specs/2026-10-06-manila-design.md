@@ -1,6 +1,6 @@
 # Manila: Design Spec
 
-- **Date:** October 6, 2026 (amended October 8, 2026)
+- **Date:** October 6, 2026 (amended October 8 and October 12, 2026)
 - **Status:** Approved by the owner, with the amendments below
 - **First customer:** Sherman Oaks Medical Supplies
 - **Target:** Beta testing in December 2026, version 1.0.0 live on January 1, 2027
@@ -26,6 +26,16 @@ After trying Plan 1 (0.1.0-beta), the owner answered every open question. The se
 - **Totals and numbers required** (5.1, 5.3): every invoice and credit memo has a total (an invoice may be $0.00) and a number. The amount check therefore always has numbers to compare.
 - **Filing away a document with a dollar amount asks why** (5.5, 4.1): filing directly (no payment) an invoice or credit memo whose total is not $0.00 asks "Are you sure?" and then "Why?" (a refund to the company credit card, or another reason in words). The reason is kept and shown beside the No payment tag. A one-click **File directly** is added to bills and credit memos already in Open Bills.
 - **Confirmed unchanged:** the Trash (except restoring into an archived folder), the combined PDF limits (500 pages; a placeholder page for an oversized photo), Viewer access to Open Bills staying off until the Settings screen, the bundle total being the sum of its receipts, the wording for three or more receipts, renaming a vendor's folder affecting only that folder, and a Permanent document keeping the later folders that show it non-empty.
+
+### Amendments, October 12, 2026
+
+Decided by the owner while Plan 3 (the reader) was written. The sections named were edited in place. The work is built by Plan 3 (`docs/superpowers/plans/2026-10-12-plan-3-the-reader.md`).
+
+- **A PDF that holds more than one document can be split** (5.1, 9, 11.3, 11.4). When Manila reads a PDF holding, for example, a credit memo and an invoice, or two invoices, it offers to make separate documents from the page ranges. The uploaded original is never modified and stays stored exactly as uploaded. Each separate document is a new stored file made by copying whole pages of the original unchanged (nothing is redrawn), and records which original and which pages it came from. The original is kept as long as any document made from it exists, and can be opened from each of them. Reason: vendors send several documents in one PDF, and each must be filed on its own.
+- **The total, not the balance due** (7). When an invoice prints both a total and a balance due (for example $0.00 because it was already paid), the reader fills in the invoice total. The Filer can change it.
+- **How reading works on screen** (5.1, 5.3, 7). Reading starts as soon as a file is chosen or a phone scan is made, and fills in the details, marked "Read by Manila", for the person to check. Nothing is saved until the person presses **Save**. A detail the person already typed is never replaced, and a type the person chose is never changed. When Manila cannot tell whether a document is an invoice, a credit memo or a receipt (a sales order, a statement), it leaves the choice to the person. Manila fills in only vendors it already knows; a new vendor is still asked about first (5.7).
+- **What Manila learns** (7, 11.3). When the person corrects or fills in a detail before the first Save, Manila remembers, for that vendor in that company, the label printed next to it, and the web or email addresses on the document when it could not tell the vendor. An address seen on two vendors' documents is never used. Corrections made later in Edit details do not teach.
+- **Receipts** (5.3, 5.4, 7). The invoices a receipt pays are read and shown when it is added, and used for suggestions when it is attached; they are not kept as a separate detail. A suggestion by amount is made only when exactly one choice of bills adds up to the receipt.
 
 ## 1. Purpose
 
@@ -181,6 +191,8 @@ Version 1.0.0 has one look, the Simple view. A 3D view may follow later.
 - Opened from inside a folder, Add document starts with Other document chosen and that folder filled in. The other types still work the same as anywhere else.
 - Drag and drop also works on the folder page itself: dropping a file there opens Add document with it.
 - A vendor Manila does not know yet, or a vendor with no folder in the year, is asked about first (section 5.7).
+- **Reading.** As soon as a file is chosen or a phone scan is made, Manila reads it (section 7) and fills in the type and the details, each marked "Read by Manila", for the person to check and correct. Nothing is saved until **Save**. A detail the person already typed is never replaced, and a type the person chose is never changed.
+- **A PDF that holds more than one document.** When Manila finds more than one document in a PDF (for example a credit memo on pages 1 to 2 and an invoice on pages 3 to 4), it offers **Make 2 separate documents** or **Keep as one document**. Each separate document is checked and saved on its own, with the usual questions. It is a new file made by copying those whole pages of the original unchanged, and shows "Made from pages 3 to 4 of <file name>" with **Open the original**. The original is stored exactly as uploaded and kept as long as any document made from it exists.
 
 ### 5.1a Permanent documents
 
@@ -212,7 +224,7 @@ A bundle is a record that lists one or more receipts, the invoices they paid, an
 
 ### 5.3 Receipts
 
-- **A receipt always has its amount.** It is typed when the receipt is added; from Plan 3 the reader fills it in for the person to confirm.
+- **A receipt always has its amount.** It is typed when the receipt is added; from Plan 3 the reader fills it in (with the payment date) for the person to confirm, also in the Attach receipt, Add another receipt and Replace receipt windows. The invoices the receipt pays are shown when it is added and used for suggestions (section 5.4).
 - **Amount check.** When a receipt is attached, Manila compares what the receipts add up to with the invoices ticked minus the credit memos ticked. If they differ, it asks, for example: "The receipt says $4,210.50, but the bills you ticked come to $4,000.50 (invoices $4,500.50 minus credits $500.00). Attach anyway?" with **Attach anyway** and **Go back**. With several receipts, their amounts are added together. Every invoice, credit memo and receipt has an amount, so the check always has numbers to compare. (A record made before amounts were required, without one, cannot be attached until its amount is added with Edit details.) The check is made when attaching (making a bundle, adding a receipt to one, or replacing one); later corrections do not repeat it (section 5.6).
 - A bundle normally has one receipt.
 - If a bundle would have more than one, Manila warns and asks for confirmation. This happens in both cases:
@@ -225,7 +237,7 @@ A bundle is a record that lists one or more receipts, the invoices they paid, an
 
 ### 5.4 Invoice suggestions
 
-When a receipt is being attached, Manila reads the receipt and the body of its email. Open invoices for that vendor that match by invoice number, or whose totals add up to the payment amount (after any credit memos), are marked **Suggested** at the top of the list.
+When a receipt is being attached, Manila reads the receipt and the body of its email. Open invoices for that vendor that match by invoice number, or whose totals add up to the payment amount (after any credit memos), are marked **Suggested** at the top of the list. A suggestion by amount is made only when exactly one choice of bills adds up to the receipt; if several would, none is suggested by amount.
 
 Suggestions are never ticked automatically. The Filer ticks them, or clicks "Accept suggestions."
 
@@ -360,11 +372,14 @@ For each vendor: the card number, expiry date, 3-digit security code, and an opt
 ## 7. Automatic reading
 
 - Reads vendor, invoice number, invoice date, PO number and total from invoices (and the same from credit memos, telling the two apart), and vendor, payment date, amount and invoice numbers from receipts.
+- **The total, not the balance due.** When an invoice prints both a total and a balance due (for example $0.00 because it was already paid), the reader fills in the invoice total. The Filer can change it. A credit memo's amount is filled in below zero, whatever sign it is printed with.
 - Runs entirely on the company's server. No document is sent to an outside service.
-- Works best on PDFs that contain real text. Scans and photos are read with optical character recognition, which is less accurate.
-- Every reading is shown to the Filer for confirmation before anything is filed or forwarded.
-- When the Filer corrects a reading, Manila remembers where that vendor prints each detail and improves for that vendor.
-- If a field cannot be read, it is left blank for the Filer to type.
+- Works best on PDFs that contain real text. Scans and photos are read with optical character recognition, which is less accurate; the screen says so.
+- Every reading is shown to the Filer for confirmation before anything is filed or forwarded. Reading never saves, files, forwards, ticks a bill or answers a question.
+- When the Filer corrects a reading before saving, Manila remembers where that vendor prints each detail and improves for that vendor. What is remembered belongs to that vendor in that company only (section 11.3).
+- Manila fills in only a vendor it already knows. A vendor whose name is printed only as a logo is left blank until it has been learned.
+- If a field cannot be read, it is left blank for the Filer to type. A blank is better than a wrong guess.
+- If Manila is busy or a file cannot be read, the details are left blank and saving works as usual.
 
 ## 8. Search
 
@@ -386,7 +401,7 @@ There are three searches, each scoped to where the user is.
 
 Every entry records the date and time, the user's name, the action, the item it was done to, and the before and after values where something changed.
 
-- Covers logins, uploads (receipts waiting and credit memos included), filing, bundling, unfiling, edits (each field before and after), new vendors, forwards, mail moves and deletions, folder changes (including folders brought back from the archive or linked to a vendor), the Permanent tag, Trash, year closing, user changes, setting changes, and failed sign-ins.
+- Covers logins, uploads (receipts waiting, credit memos and documents split from a PDF, with their pages, included), what the reader learned from a correction (named in the upload's entry, never the document's text), filing, bundling, unfiling, edits (each field before and after), new vendors, forwards, mail moves and deletions, folder changes (including folders brought back from the archive or linked to a vendor), the Permanent tag, Trash, year closing, user changes, setting changes, and failed sign-ins.
 - Failed sign-ins are recorded by username only, never the password. To keep the trail readable, a run of wrong passwords is recorded once, when it makes the username wait, and a successful sign-in notes how many wrong tries came before it. Tries with a username that does not exist are written only to the server's log, not to the trail.
 - Filterable by user, date, vendor and action.
 - Visible to the Admin only.
@@ -437,10 +452,10 @@ Rules live in the server program, not in the screens, so they cannot be bypassed
 - **Vendors:** name and alternate spellings
 - **Years:** open or closed
 - **Folders:** title, year, vendor (if any), archived or not
-- **Documents:** file, fingerprint, type (invoice, receipt, credit memo, other), vendor, number, date, PO, total (below zero for a credit memo), "What is it?" label (other documents), no payment and its reason, source, current location
+- **Documents:** file, fingerprint, type (invoice, receipt, credit memo, other), vendor, number, date, PO, total (below zero for a credit memo), "What is it?" label (other documents), no payment and its reason, source, current location, and for a document split from a PDF, the original's fingerprint and its pages
 - **Bundles:** vendor, folder, receipts in order, credit memos in order, invoices in order
 - **Mail items:** which email a document came from, its category, and any move still owed
-- **Sender hints and vendor reading hints:** what Manila has learned from corrections
+- **Sender hints and vendor reading hints:** what Manila has learned from corrections. A vendor reading hint is, per company, vendor, document type and detail, the label printed next to that detail and whether the value is beside or below it; or a web or email address that identifies a vendor
 - **Settings:** forwarding address, auto-move, Viewer access to Open Bills, sign-out time
 - **Audit entries**
 
@@ -457,6 +472,8 @@ Rules live in the server program, not in the screens, so they cannot be bypassed
 - Every invoice, credit memo and receipt has a total and every invoice and credit memo a number. A credit memo's total is below zero; invoice totals and receipt amounts are never below zero.
 - Filing directly an invoice or credit memo whose total is not $0.00 requires explicit confirmation and a reason.
 - An other document has a "What is it?" label.
+- A reading only fills in details for a person to confirm; nothing is saved, filed or forwarded because of a reading alone.
+- A document split from a PDF is a new file of whole pages copied unchanged from the original. The original is never changed and is kept while any document made from it exists.
 - No vendor and no folder is created without explicit confirmation; only the year's drawer is made automatically. A hand-made folder is linked to a vendor only when a person chooses it.
 - Nothing is filed, restored or moved into an archived folder, and no new folder takes an archived folder's name, without explicit confirmation to bring that folder back.
 - A folder name is used at most once in a year, archived folders included.

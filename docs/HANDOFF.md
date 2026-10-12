@@ -9,17 +9,18 @@ The owner has basic AI knowledge and almost no coding knowledge. Report in plain
 ## Read order
 
 1. `CLAUDE.md` (standing rules, commands).
-2. `docs/superpowers/specs/2026-10-06-manila-design.md` (what the product does; wins over everything, including its "Amendments, October 8, 2026").
+2. `docs/superpowers/specs/2026-10-06-manila-design.md` (what the product does; wins over everything, including its "Amendments" of October 8 and October 12, 2026).
 3. `docs/IMPLEMENTATION_PLAN.md` (the seven plans, models and effort, usage budget rules, lighter review process, automatic checks).
-4. The current plan: `docs/superpowers/plans/2026-10-10-plan-2-phone-and-camera.md`. Work task by task, in order.
+4. The current plan: `docs/superpowers/plans/2026-10-12-plan-3-the-reader.md`. Work task by task, in order.
 5. `ARCHITECTURE.md` (where code belongs).
 
 ## Where things stand (update this when you stop)
 
 - **Repository:** `DeFiAccountant21/manilla` on GitHub. `main` holds version 0.3.0-beta (Plans 1, 1b and 2, merged as pull request 2). Work continues on the branch `claude/nice-hamilton-o4pbh7`, restarted from `main`. The standing instruction from the owner: after every finished plan or milestone, open a pull request into `main` and merge it with a merge commit once CI is green, then tell the owner; after a merge, restart the branch from `main`.
 - **Plan 2 (phone layout and camera scan) is finished and merged.** The owner still has to try the phone checklist (`docs/checklists/plan-2-owner-checklist.md`; the real-iPhone items are steps 13 to 17). Open owner question (rare, not blocking): after Part 1 of a two-part scan saves, changing the label or pages is not guarded; default is to leave it. Plan 2 notes: migration 0008 only adds an empty `upload_key` column and index; the clock-change test pass was not run locally.
-- **Next:** Plan 3 (the reader) is not written yet. Write it with the owner's answers, then build task by task.
-- **Plans 3 to 7** are not written yet (3 reader, 4 Inbox tray, 5 search/close year/archives/settings, 6 card wallet, 7 Windows install/backups/Tailscale). Plan 7 carries known items: the secure address (HTTPS) and Tailscale, the real client address behind a proxy, installing as an app on computers, Node.js 22.18 or later, a single server process, backups to a second drive and an encrypted copy to iDrive, one tested restore.
+- **Plan 3 (the reader and the confirm screen) is written** (`docs/superpowers/plans/2026-10-12-plan-3-the-reader.md`, 9 tasks, ends at `0.4.0-beta`), with the owner's decisions of October 12 written into the spec as amendments: a PDF holding several documents can be split (new files of whole pages, the original kept unchanged), and the reader fills in the total, not the balance due. **Next:** build it task by task, starting with Task 1. Three owner questions in the plan have defaults and do not block.
+- **Real samples are not in the repository.** The owner's 53 sample PDFs and their answer key were used to design the reader in an earlier session and stayed outside the repository. Task 7 (the accuracy check) needs them again: ask the owner to provide them to that session (or to run `pnpm read-check` on their own computer once Task 7 is built). Never copy anything from them into the repository, tests, plans or reports; report only counts.
+- **Plans 4 to 7** are not written yet (4 Inbox tray, 5 search/close year/archives/settings, 6 card wallet, 7 Windows install/backups/Tailscale). Plan 7 carries known items: the secure address (HTTPS) and Tailscale, the real client address behind a proxy, installing as an app on computers, Node.js 22.18 or later, a single server process, backups to a second drive and an encrypted copy to iDrive, one tested restore.
 - **Automatic checks:** GitHub Actions `CI` runs types, all tests, the build, the browser journeys at computer and phone sizes, and the server tests on a real PostgreSQL 16 (`server-tests-postgres`). Read the result on the pushed commit instead of re-running everything locally. `Mutation testing` and `CodeQL` run weekly or on request once on `main`.
 - **The demo:** a private page of invented data, built with `pnpm --filter @manila/web build:demo` (output `apps/web/dist-demo/index.html`). It must stay one self-contained file.
 - **Release tag:** `v0.2.0-beta` exists only in the Claude environment, and `v0.3.0-beta` has not been created; tag pushes were blocked there. If you can push tags, tag the merge commit of each release (or create a release on the GitHub website).

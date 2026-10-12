@@ -14,7 +14,9 @@
     "e2e": "pnpm --filter @manila/web build && playwright test",
     "mutation:server": "pnpm --filter @manila/server exec stryker run",
     "mutation:shared": "pnpm --filter @manila/shared exec stryker run",
-    "mutation:web": "pnpm --filter @manila/web exec stryker run"
+    "mutation:web": "pnpm --filter @manila/web exec stryker run",
+    "phone": "pnpm --filter @manila/web build:demo && node scripts/phone-preview.mjs",
+    "phone:setup": "playwright install webkit"
   },
   "devDependencies": {
     "@playwright/test": "1.56.1",

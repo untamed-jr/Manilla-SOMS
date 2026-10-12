@@ -65,6 +65,16 @@ Set in the server's environment, never in the repository.
 
 Sign-in slowdown (not a setting; fixed): 5 wrong passwords for one username, or 20 from one network address, make sign-in wait 30 seconds; each further wrong password doubles the wait, up to 15 minutes. There is never a permanent lock-out. Counts are forgotten after an hour without a wrong password. Manila counts by the network address it sees. Behind a proxy (Tailscale Serve and the like) the real client address must be passed through (Fastify's `trustProxy` set to match the proxy), or everyone shares one address count and 20 wrong passwords from anyone pause sign-in for the whole office. The Admin sees "Sign-ins from an address are paused" on the Users screen and can press **Reset all sign-in waits**. Manila must run as a single server process, because the check-then-count step is locked inside the process.
 
+## Trying the phone screens on a computer
+
+Apple's own iPhone Simulator only runs on a Mac. On a Windows PC (or any computer) the project opens the demo in a phone-sized window that uses Safari's engine (WebKit), with touch and an iPhone's screen. It is close, but it is not a real iPhone: full-screen from the Home Screen, the status bar and the real camera still need a real phone.
+
+1. Open a terminal in the project folder (in File Explorer, open the `manilla` folder, click the address bar, type `cmd`, press Enter).
+2. First time only, type `pnpm install` and press Enter, then `pnpm phone:setup` and press Enter. This downloads the Safari engine (a few minutes).
+3. Type `pnpm phone` and press Enter. A phone-sized window opens with the demo. Sign in as `filer` with password `demo-password`.
+4. To try scanning: Open Bills, Add document, Scan with camera. On a computer it offers "Use a sample page", or choose a photo file.
+5. Close the window to stop. Other phone shapes: `set PHONE_DEVICE=iPhone SE` before `pnpm phone` (names are Playwright's device names).
+
 ## Automatic checks
 
 Every time work is saved to GitHub, GitHub checks it by itself, with no one running anything. A green tick next to a save means these all passed; a red cross means something broke, and the run page says which step.

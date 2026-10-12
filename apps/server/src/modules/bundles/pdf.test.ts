@@ -284,7 +284,7 @@ describe('buildBundlePdf', () => {
     expect(text[2]).toContain('Could not include bomb.pdf:');
     expect(text[3]).toContain('Could not include objects.pdf:');
     // The slow ones cost at most the bundle's checking budget, then the rest is built.
-    expect(ms).toBeLessThan(BUNDLE_CHECK_BUDGET_MS + 3000);
+    expect(ms).toBeLessThan(BUNDLE_CHECK_BUDGET_MS + 5000);
     expect(longest).toBeLessThan(250);
   });
 

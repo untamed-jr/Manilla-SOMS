@@ -14,7 +14,7 @@ import {
   pdfWithDeclaredCount,
   selfRepeatingPageTree,
 } from '../../test/hostile-pdfs.ts';
-import { countPdfPages, PDF_CHECK_TIMEOUT_MS, PdfWorkerFailed, pdfWorkerFiles } from './pdf-guard.ts';
+import { countPdfPages, PDF_CHECK_TIMEOUT_MS, PdfWorkerFailed, pdfWorkerFiles, runPdfWorker } from './pdf-guard.ts';
 
 const PHOTO = readFileSync(fileURLToPath(new URL('../../test/fixtures/photo.jpg', import.meta.url)));
 /** The refusal must come within the time limit plus room for starting and stopping the worker. */
@@ -221,5 +221,29 @@ describe('countPdfPages for a scan: the structure Manila\'s phone always makes',
   it('accepts a phone scan whose picture bytes happen to contain /XRef, /ObjStm and over a thousand "obj"', async () => {
     const jpeg = jpegWithComment(`/XRef /ObjStm /X#52ef ${'obj endobj '.repeat(1200)}`);
     expect(await countPdfPages(await phoneScan(2, jpeg), 50, SCAN)).toEqual({ pages: 2 });
+  });
+});
+
+describe('runPdfWorker: the time of each step', () => {
+  const timed = new URL('../../test/timed.worker.ts', import.meta.url);
+  const limits = { heapMb: 64, memoryMb: 256 };
+
+  it('gives each step the default time when the caller names none', SLOW, async () => {
+    const t0 = performance.now();
+    expect(await runPdfWorker(timed, { delaysMs: [100], never: true }, limits)).toEqual({ stopped: 'timeout', step: 0 });
+    expect(performance.now() - t0).toBeGreaterThan(PDF_CHECK_TIMEOUT_MS - 200);
+    expect(performance.now() - t0).toBeLessThan(BOUND_MS);
+  });
+
+  it('stops a step at the caller\'s own time, shorter than the default', SLOW, async () => {
+    const t0 = performance.now();
+    expect(await runPdfWorker(timed, { delaysMs: [], never: true }, { ...limits, stepMs: 400 })).toEqual({ stopped: 'timeout', step: 0 });
+    expect(performance.now() - t0).toBeLessThan(1500);
+  });
+
+  it('lets each step take longer than the default when the caller says so, and restarts the clock at every step', SLOW, async () => {
+    // Two steps of 2.2 s are 4.4 s together: more than one default step, but each is within the caller's 3.5 s.
+    expect(await runPdfWorker(timed, { delaysMs: [2200, 2200] }, { ...limits, stepMs: 3500 })).toEqual({ done: 'finished' });
+    expect(await runPdfWorker(timed, { delaysMs: [100, 200], never: true }, { ...limits, stepMs: 600 })).toEqual({ stopped: 'timeout', step: 1 });
   });
 });

@@ -157,8 +157,9 @@ describe('parseNumber: a document number as printed', () => {
     ['800-555-0142'],
     ['800.555.0142'],
     ['4111-1111-1111-1111'],
-    ['411111111111'],
-    ['INV-1234 5678 9012'],
+    ['400000000002'],
+    ['INV-1234 5678 9015'],
+    ['4111111111111'],
   ])('%j is not a number', (text) => {
     expect(parseNumber(text)).toBeNull();
   });
@@ -178,12 +179,18 @@ describe('cleanPo: a PO as printed', () => {
     expect(cleanPo(text)).toBe(po);
   });
 
-  it('a number of 11 digits is still a number; 12 or more (a card number) never is', () => {
+  it('a number of 11 digits, or of 12 that fails the card check (Luhn), is still a number; a card number never is', () => {
     expect(parseNumber('41111111111')).toBe('41111111111');
     expect(cleanPo('PO 41111111111')).toBe('41111111111');
+    expect(parseNumber('411111111111')).toBe('411111111111');
+    expect(parseNumber('1234-5678-9012')).toBe('1234-5678-9012');
+    expect(cleanPo('PO 123456789012')).toBe('123456789012');
+    expect(parseNumber('400000000002')).toBeNull();
+    expect(cleanPo('123456789015')).toBeNull();
+    expect(parseNumber('4111111111112')).toBeNull();
   });
 
-  it.each([['4111111111111111'], ['4111 1111 1111 1111'], ['4111-1111-1111-1111'], ['PO# 4111-1111-1111'], [''], ['PO#'], ['PO:'], ['INV:12345678 PO:'], ['Service Visit No:'], ['x'.repeat(41)]])('%j gives blank', (text) => {
+  it.each([['4111111111111111'], ['4111 1111 1111 1111'], ['4111-1111-1111-1111'], ['PO# 4000-0000-0002'], ['4111111111111'], [''], ['PO#'], ['PO:'], ['INV:12345678 PO:'], ['Service Visit No:'], ['x'.repeat(41)]])('%j gives blank', (text) => {
     expect(cleanPo(text)).toBeNull();
   });
 });

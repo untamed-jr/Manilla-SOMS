@@ -84,11 +84,24 @@ export function normalizeLabel(s: string): string {
 }
 
 /**
- * Twelve digits or more once spaces and dashes are left out: a card number, or as long as one. Never read as any
- * detail, so an unmasked card number printed by mistake cannot fill a box.
+ * A card number, once spaces and dashes are left out: a run of 13 digits or more (cards have 13 to 19), or of exactly
+ * 12 that passes the card check (Luhn). Never read as any detail, so an unmasked card number printed by mistake cannot
+ * fill a box. A real 12-digit invoice number passes the check by chance about one time in ten, and is then left blank.
  */
 export function looksLikeCard(s: string): boolean {
-  return /\d{12,}/.test(s.replace(/[\s-]+/g, ''));
+  const runs = s.replace(/[\s-]+/g, '').match(/\d{12,}/g) ?? [];
+  return runs.some((run) => run.length > 12 || luhn(run));
+}
+
+/** The Luhn check digit test that card numbers pass. */
+function luhn(digits: string): boolean {
+  let sum = 0;
+  for (let i = 0; i < digits.length; i++) {
+    let d = Number(digits[digits.length - 1 - i]);
+    if (i % 2 === 1) d = d * 2 > 9 ? d * 2 - 9 : d * 2;
+    sum += d;
+  }
+  return sum % 10 === 0;
 }
 
 /** A US phone number ("800-555-0142", "(800) 555-0142", "800.555.0142") is not a document number. */

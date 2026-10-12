@@ -1,8 +1,9 @@
 // The worker that takes the words, with positions, out of one untrusted PDF with PDF.js, away from the server's main
-// thread (see files/pdf-guard.ts and extract.ts). It imports only pdfjs-dist, Node built-ins and no-network.ts.
+// thread (see files/pdf-guard.ts and extract.ts). It imports only pdfjs-dist, pdf-lib, Node built-ins and no-network.ts.
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { parentPort, workerData } from 'node:worker_threads';
+import { PDFDocument } from 'pdf-lib';
 import { blockNetwork } from './no-network.ts';
 
 // Nothing this worker opens may reach the network; this comes before anything is loaded.
@@ -57,6 +58,14 @@ function wordsOfItem(page: number, item: Item, viewTransform: number[]): Word[] 
 }
 
 async function read(): Promise<unknown> {
+  // Opened even when it needs no password, only to see the /Encrypt entry: any locked PDF is refused, never read
+  // (owner-password-only files open without a password, and still say their owner does not want them copied).
+  try {
+    const lock = await PDFDocument.load(input, { updateMetadata: false, ignoreEncryption: true });
+    if (lock.isEncrypted) return { refused: 'locked' };
+  } catch {
+    return { refused: 'unreadable' };
+  }
   let doc;
   try {
     doc = await pdfjs.getDocument({

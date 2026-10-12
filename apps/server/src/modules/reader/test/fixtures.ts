@@ -1,5 +1,6 @@
 // Invented lookalike documents for the reader's tests, drawn with pdf-lib. Nothing here is copied from a real document:
 // every name, number and amount is made up. The tests generate these files; none is stored in the repository.
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { degrees, PDFDocument, StandardFonts, type PDFFont, type PDFPage } from 'pdf-lib';
@@ -103,4 +104,58 @@ export async function lockedPdf(): Promise<Buffer> {
   const plain = await threePageInvoice();
   const text = plain.toString('latin1').replace('/Root', '/Encrypt << /Filter /Standard /V 1 /R 2 /O (x) /U (y) /P -1 >> /Root');
   return Buffer.from(text, 'latin1');
+}
+
+const PAD = Buffer.from('28BF4E5E4E758A4164004E56FFFA01082E2E00B6D0683E802F0CA9FE6453697A', 'hex');
+function rc4(key: Buffer, data: Buffer): Buffer {
+  const s = Array.from({ length: 256 }, (_, i) => i);
+  for (let i = 0, j = 0; i < 256; i++) {
+    j = (j + s[i]! + key[i % key.length]!) & 255;
+    [s[i], s[j]] = [s[j]!, s[i]!];
+  }
+  const out = Buffer.alloc(data.length);
+  for (let n = 0, i = 0, j = 0; n < data.length; n++) {
+    i = (i + 1) & 255;
+    j = (j + s[i]!) & 255;
+    [s[i], s[j]] = [s[j]!, s[i]!];
+    out[n] = data[n]! ^ s[(s[i]! + s[j]!) & 255]!;
+  }
+  return out;
+}
+const md5 = (...parts: Buffer[]) => createHash('md5').update(Buffer.concat(parts)).digest();
+
+/**
+ * An invented one-page PDF locked with an owner password only (40-bit RC4, empty user password), written by hand:
+ * anyone can open it without a password, but it carries /Encrypt, so Manila must still refuse it as locked.
+ */
+export function ownerPasswordOnlyPdf(): Buffer {
+  const id = Buffer.from('0123456789abcdef');
+  const o = rc4(md5(PAD).subarray(0, 5), PAD);
+  const p = Buffer.alloc(4);
+  p.writeInt32LE(-4);
+  const key = md5(PAD, o, p, id).subarray(0, 5);
+  const u = rc4(key, PAD);
+  const objectKey = md5(key, Buffer.from([4, 0, 0, 0, 0])).subarray(0, 10); // object 4, generation 0
+  const content = rc4(objectKey, Buffer.from('BT /F1 12 Tf 72 700 Td (Hello) Tj ET'));
+  const hex = (b: Buffer) => `<${b.toString('hex')}>`;
+  const objects = [
+    '<< /Type /Catalog /Pages 2 0 R >>',
+    '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>',
+    Buffer.concat([Buffer.from(`<< /Length ${content.length} >>\nstream\n`), content, Buffer.from('\nendstream')]),
+    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+    `<< /Filter /Standard /V 1 /R 2 /O ${hex(o)} /U ${hex(u)} /P -4 >>`,
+  ];
+  const parts: Buffer[] = [Buffer.from('%PDF-1.4\n')];
+  const offsets: number[] = [];
+  let at = parts[0]!.length;
+  objects.forEach((body, i) => {
+    offsets.push(at);
+    const chunk = Buffer.concat([Buffer.from(`${i + 1} 0 obj\n`), Buffer.isBuffer(body) ? body : Buffer.from(body), Buffer.from('\nendobj\n')]);
+    parts.push(chunk);
+    at += chunk.length;
+  });
+  const xref = `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n${offsets.map((x) => `${String(x).padStart(10, '0')} 00000 n \n`).join('')}`;
+  parts.push(Buffer.from(`${xref}trailer\n<< /Size ${objects.length + 1} /Root 1 0 R /Encrypt 6 0 R /ID [${hex(id)} ${hex(id)}] >>\nstartxref\n${at}\n%%EOF\n`));
+  return Buffer.concat(parts);
 }

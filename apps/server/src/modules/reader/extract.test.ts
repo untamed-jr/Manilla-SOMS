@@ -1,8 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
-import { PDFDocument } from 'pdf-lib';
-import { crossReferenceStreamDecoy, manyTinyObjects, objectStreamBomb, selfRepeatingPageTree } from '../../test/hostile-pdfs.ts';
+import { PDFDocument, StandardFonts } from 'pdf-lib';
+import { contentStreamBomb, crossReferenceStreamDecoy, manyTextItems, manyTinyObjects, objectStreamBomb, selfRepeatingPageTree } from '../../test/hostile-pdfs.ts';
 import { countPdfPages, PDF_CHECK_TIMEOUT_MS, pdfSlots, runPdfWorker } from '../files/pdf-guard.ts';
 import { extractText, readerWorkerFiles } from './extract.ts';
 import { blockNetwork } from './no-network.ts';
@@ -12,6 +12,7 @@ import {
   lockedPdf,
   manyWords,
   numberedPages,
+  ownerPasswordOnlyPdf,
   pictureOnlyPage,
   rotatedPage,
   threePageInvoice,
@@ -30,6 +31,13 @@ async function wordsOf(bytes: Buffer, pages: 'first30' | number[] = 'first30') {
   const out = await extractText(bytes, { pages });
   if ('refused' in out) throw new Error(`refused: ${out.refused}`);
   return out;
+}
+
+async function oneLongWordPage(chars: number) {
+  const pdf = await PDFDocument.create();
+  const page = pdf.addPage([612, 792]);
+  page.drawText('x'.repeat(chars), { x: 10, y: 700, size: 4, font: await pdf.embedFont(StandardFonts.Helvetica) });
+  return { pdf, page: Buffer.from(await pdf.save()) };
 }
 
 /** Runs `fn` while measuring the longest pause of this thread's event loop. */
@@ -110,7 +118,21 @@ describe('extractText: words with positions', () => {
     expect(out.pages.at(-1)!.words[0]!.text).toBe('Page30');
   });
 
-  it('hands back at most READ_MAX_WORDS words, each at most 200 characters', SLOW, async () => {
+  it('refuses any PDF that carries /Encrypt as locked, even one that opens without a password', SLOW, async () => {
+    // Owner password only: PDF.js can read it, but a locked file is never read.
+    expect(await extractText(ownerPasswordOnlyPdf(), ALL)).toEqual({ refused: 'locked' });
+  });
+
+  it('cuts a word at 200 characters', SLOW, async () => {
+    const { pdf, page } = await oneLongWordPage(500);
+    void pdf;
+    const out = await wordsOf(page);
+    const words = out.pages[0]!.words;
+    expect(words).toHaveLength(1);
+    expect(words[0]!.text).toBe('x'.repeat(200));
+  });
+
+  it('hands back at most READ_MAX_WORDS words', SLOW, async () => {
     const out = await wordsOf(await manyWords(READ_MAX_WORDS + 3000));
     expect(out.pages.reduce((n, p) => n + p.words.length, 0)).toBe(READ_MAX_WORDS);
   });
@@ -126,6 +148,15 @@ describe('extractText: words with positions', () => {
 });
 
 describe('extractText: a hostile file cannot freeze the server', () => {
+  async function stoppedAtTheLimit(bytes: Buffer) {
+    const { result, ms, longestPauseMs } = await withLoopWatch(() => extractText(bytes, ALL));
+    expect(result).toMatchObject({ refused: expect.stringMatching(/^(timeout|memory)$/) });
+    expect(ms).toBeGreaterThan(500);
+    expect(ms).toBeLessThan(PDF_CHECK_TIMEOUT_MS + 1000);
+    expect(longestPauseMs).toBeLessThan(250);
+    expect((await wordsOf(await threePageInvoice())).pages).toHaveLength(3);
+  }
+
   async function stoppedThenNextWorks(bytes: Buffer) {
     const { result, ms, longestPauseMs } = await withLoopWatch(() => extractText(bytes, ALL));
     // PDF.js opens a file lazily, so most hostile files are refused or read as nothing at once; none may hold anything up.
@@ -148,6 +179,14 @@ describe('extractText: a hostile file cannot freeze the server', () => {
     expect(ms).toBeLessThan(BOUND_MS);
     expect(longestPauseMs).toBeLessThan(250);
     expect((await wordsOf(await threePageInvoice())).pages).toHaveLength(3);
+  });
+
+  it('stops a content stream that unpacks to about 1.5 GB', SLOW, async () => {
+    await stoppedAtTheLimit(contentStreamBomb(1536));
+  });
+
+  it('stops a page of millions of text items', SLOW, async () => {
+    await stoppedAtTheLimit(manyTextItems(4_000_000));
   });
 
   it('stops a page tree that lists the same branch again and again', SLOW, async () => {

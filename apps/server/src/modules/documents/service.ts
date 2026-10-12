@@ -14,6 +14,7 @@ import { AppError } from '../../lib/errors.ts';
 import { recordAudit } from '../audit/service.ts';
 import type { StoredOriginal } from '../files/store-original.ts';
 import { bringBackIfArchived, lockFolderRow, requireYearOpen, resolveVendor, resolveVendorFolder } from '../folders/service.ts';
+import { learnFromReading } from '../reader/hints.ts';
 import { reasonColumns, reasonInWords, requireNoPaymentAnswers } from './no-payment.ts';
 import { scanAudit, storedLabel } from './scan.ts';
 
@@ -244,6 +245,8 @@ export async function createDocument(
   }
 
   const dto = await loadDto(tx, ctx, row!.id);
+  // What Manila learns from this save, if it read the file first (plan 3, D6). Named in the audit entry, in this transaction.
+  const reading = await learnFromReading(tx, ctx, file.sha256, null, dto);
   const done = filedDirectly === null ? `added ${describe(dto)}` : `filed ${describe(dto)}${filedDirectly}`;
   // A scan ends with " (scanned, 3 pages)"; its pages and part go in `after`.
   const scan = scanAudit(origin);
@@ -253,7 +256,7 @@ export async function createDocument(
     entityType: 'document',
     entityId: dto.id,
     summary: `${ctx.user.name} ${done}${scan.suffix}`,
-    after: { ...auditView(dto), ...scan.after },
+    after: { ...auditView(dto), ...scan.after, ...(reading ? { reading } : {}) },
   });
   return dto;
 }

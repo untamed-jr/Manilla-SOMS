@@ -36,11 +36,18 @@ Migrations `0006_credit_memos_and_labels` and `0007_sign_in_throttles` are addit
 
 Migration `0008_upload_keys` is additive: existing rows keep `upload_key` null.
 
+## Plan 3 tables
+
+| Table | Columns | Notes |
+|---|---|---|
+| `vendor_reading_hints` | `id`, `organization_id`, `vendor_id` (null only for an unusable address), `doc_type` (`invoice`, `credit_memo`, `receipt`; null for an address), `field` (`vendor`, `number`, `date`, `po`, `total`), `anchor` (1 to 40 characters), `relation` (`right`, `below`, `domain`), `updated_by`, `updated_at` | Where a vendor prints a detail: the value is `right` of or `below` the label `anchor` (normalised; never a run of 4 digits). One row per organization, vendor, type and detail; a newer correction replaces the older. A `domain` row (`field` vendor, no type) is a web or email address learned for a vendor; learned for a second vendor, its `vendor_id` becomes null and it fills neither. Written in the document's own transaction. Never holds the words read from a document. |
+
+Migration `0009_vendor_reading_hints` is additive. Task 8 adds the split columns of `documents` (`0010`).
+
 ## Tables later plans add
 
 | Plan | Table | Holds |
 |---|---|---|
-| 3 | `vendor_reading_hints` | Where each vendor prints each detail, learned from corrections |
 | 4 | `mail_items` | Which email a document came from, its category, and any move still owed (so an email cannot be filed twice) |
 | 4 | `sender_hints` | Label corrections remembered per sender |
 | 5 | `archives` | One row per archived year: archive file, index, when archived |

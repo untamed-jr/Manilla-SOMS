@@ -1,4 +1,4 @@
-import { creditMemoCents, normalizeInvoiceNumber } from '@manila/shared';
+import { creditMemoCents, normalizeInvoiceNumber, type ReadFields, type ReadType } from '@manila/shared';
 import { below, BELOW_PT, buildDoc, FILLER, rightOf, valuesOf, widest, type C, type Doc, type Match } from './cells.ts';
 import type { PageWords } from './extract.ts';
 import { CURRENCY_ONLY, LABELS, MAX_LABEL_WORDS, NOT_TITLE_WORDS, TITLE_WORDS, type Role } from './labels.ts';
@@ -9,15 +9,7 @@ import { findVendor, type KnownVendor } from './vendor.ts';
 // functions: every loop is over the words once, or over a few lines near a label, so 20,000 hostile words take
 // milliseconds. A detail that cannot be read for certain is left blank.
 
-export type ReadType = 'invoice' | 'credit_memo' | 'receipt';
-export type ReadFields = {
-  vendorName: string | null;
-  number: string | null;
-  date: string | null;
-  poNumber: string | null;
-  totalCents: number | null;
-  paidInvoiceNumbers: string[];
-};
+export type { ReadFields, ReadType };
 /** A learned hint (hints.ts): for this vendor and type of document, `field` is the value right of or below `anchor`. */
 export type Hint = {
   vendorId: string;

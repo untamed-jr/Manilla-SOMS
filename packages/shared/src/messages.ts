@@ -94,3 +94,12 @@ export const SCAN_PARTS_OTHER_ONLY_MESSAGE =
 
 /** An upload key that already has a document, sent again with a different file or by another person. */
 export const UPLOAD_KEY_REUSED_MESSAGE = 'This upload was already used for a different file. Close the window and add the document again.';
+
+// Reading a document (Plan 3). The server reads; the screens show these sentences.
+export const READING_MESSAGE = 'Reading the document…';
+export const READ_FILLED_MESSAGE = 'Manila filled in what it could read. Check each detail before you save.';
+export const READ_FROM_PICTURE_MESSAGE = 'This was read from a picture, which is less accurate.';
+export const READ_NOTHING_MESSAGE = 'Manila could not read the details of this document. Type them in.';
+export const READ_BUSY_MESSAGE = 'Manila is busy reading other documents. Type the details in.';
+/** The tag beside a box Manila filled in. */
+export const READ_TAG = 'Read by Manila';

@@ -44,6 +44,21 @@ export const INVOICE_PAGES: Placed[][] = [
   [{ text: 'Total Invoice', x: 72, top: 100, bold: true }, { text: '$412.00', x: 400, top: 100, bold: true }],
 ];
 
+/**
+ * Draws pages of placed text into a PDF, one 612 by 792 page each. A piece whose text is `[logo]` is drawn as a
+ * picture 120 by 40 points (a vendor's name printed only as a logo, which has no text to read).
+ */
+export async function drawPages(pages: Placed[][]): Promise<Buffer> {
+  const { pdf, regular, bold } = await newDoc();
+  const logo = await pdf.embedJpg(new Uint8Array(PHOTO));
+  for (const items of pages) {
+    const page = pdf.addPage([612, 792]);
+    for (const it of items.filter((i) => i.text === '[logo]')) page.drawImage(logo, { x: it.x, y: 792 - it.top - 40, width: 120, height: 40 });
+    draw(page, { regular, bold }, items.filter((i) => i.text !== '[logo]'));
+  }
+  return Buffer.from(await pdf.save());
+}
+
 /** A three-page invented invoice with ordinary text. */
 export async function threePageInvoice(): Promise<Buffer> {
   const { pdf, regular, bold } = await newDoc();

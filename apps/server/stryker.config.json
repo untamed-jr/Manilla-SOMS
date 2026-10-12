@@ -13,7 +13,10 @@
     "src/modules/documents/changes.ts",
     "src/modules/documents/scan.ts",
     "src/modules/documents/upload-key.ts",
-    "src/modules/auth/throttle.ts"
+    "src/modules/auth/throttle.ts",
+    "src/modules/reader/parse.ts",
+    "src/modules/reader/cells.ts",
+    "src/modules/reader/fields.ts"
   ],
   "reporters": ["clear-text", "progress", "html", "json"],
   "htmlReporter": { "fileName": "reports/mutation/mutation.html" },

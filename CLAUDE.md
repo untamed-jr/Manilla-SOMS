@@ -76,3 +76,4 @@ Added by Plan 1, Task 1.
 - Redraw the Home Screen icons after `apps/web/icons/icon.svg` changes: `pnpm --filter @manila/web icons` (never run by a build; commit the new PNGs)
 - End-to-end: `pnpm e2e` (builds the screens, then drives a real browser, first at computer size and then in phone emulation (390 and 320 pixels wide, touch), against a throwaway server with test-only users; see `e2e/server.ts`)
 - Clear sign-in waits in an emergency: `pnpm --filter @manila/server reset-sign-in <username>` or `--all` (run on the server; see README "Running it")
+See AGENTS.md for DeFi Command Center status rules.

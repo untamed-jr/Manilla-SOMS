@@ -79,3 +79,9 @@ Graphify (https://github.com/Graphify-Labs/graphify, Apache-2.0) maps the code i
 - **Not in the project.** Install it in a throwaway environment (`python3 -m venv`, `pip install graphifyy`), copy only the source folders (`apps`, `packages`, `e2e`) there, run `graphify extract . --code-only`, then ask with `graphify query "<question>"` or `graphify explain "<name>"`. Remove the environment afterwards.
 - `graphify-out/` is in `.gitignore` and is never committed.
 - **Where it helps:** tracing lock order (who takes which lock), finding every caller of a function before changing it, and finding every query that must filter by `organization_id`. It does not read SQL migrations and does not replace the tests.
+
+## DeFi Command Center status
+
+- Keep `PROJECT_BULLETIN.yml` accurate. Update `current_focus`, `next_action`, `status` and `updated_at` whenever work starts, becomes blocked, ships, or the next step changes, in the same commit as the work.
+- End every commit message with a `Co-Authored-By:` line naming the AI tool that did the work, so the dashboard shows which tool made each change.
+- If a `project_bulletin_report_activity` tool is available and the owner selected this session, report a short title, status, summary and next action. Never send chat transcripts, credentials, customer or patient data, or source text.

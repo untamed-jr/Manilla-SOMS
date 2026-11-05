@@ -6,9 +6,9 @@ The build is seven plans, plus Plan 1b for the owner's changes after trying Plan
 
 | Plan | Covers (spec sections) | Spec build step | Status |
 |---|---|---|---|
-| 1. Core cabinet | 3, 4.1 to 4.4, 4.6, 5 (except reading), 9, 12 | 1, 2, 3 | Built, `0.1.0-beta` |
-| 1b. Owner changes | Spec amendments of October 8, 2026 (3, 4.1 to 4.3, 4.6, 5.1 to 5.7, 9, 11.4) | 1, 2, 3 | Built, `0.2.0-beta` (Task 13, the clickable demo, comes after the final review) |
-| 2. Phone layout, iPhone app and built-in scanner | 5.1 sources, 10 phones, 11.2 installable web app | 4 | Built, `0.3.0-beta` (awaiting the final whole-branch review and the merge); 11 tasks, amended with the owner's decisions of October 10, including long scans (option A: over 50 pages only for an Other document, saved as Part 1 and Part 2 in one Save) (`docs/superpowers/plans/2026-10-10-plan-2-phone-and-camera.md`) |
+| 1. Core cabinet | 3, 4.1 to 4.4, 4.6, 5 (except reading), 9, 12 | 1, 2, 3 | Built, `v0.1.0` |
+| 1b. Owner changes | Spec amendments of October 8, 2026 (3, 4.1 to 4.3, 4.6, 5.1 to 5.7, 9, 11.4) | 1, 2, 3 | Built, `v0.2.0` (Task 13, the clickable demo, comes after the final review) |
+| 2. Phone layout, iPhone app and built-in scanner | 5.1 sources, 10 phones, 11.2 installable web app | 4 | Built, `v0.3.0` (awaiting the final whole-branch review and the merge); 11 tasks, amended with the owner's decisions of October 10, including long scans (option A: over 50 pages only for an Other document, saved as Part 1 and Part 2 in one Save) (`docs/superpowers/plans/2026-10-10-plan-2-phone-and-camera.md`) |
 | 3. Reader | 7, 5.4 suggestions by amount and number | 5 | To write |
 | 4. Inbox tray | 6 | 6 | To write |
 | 5. Search, Close the year, archives, settings | 4.4 close, 4.5, 8 | 7 | To write |
@@ -35,7 +35,7 @@ If time runs short, the first thing reduced is automatic reading of scanned or u
 
 ## Versions
 
-Plan 1 ended at `0.1.0-beta`; Plan 1b ends at `0.2.0-beta`; Plan 2 ends at `0.3.0-beta`. Each later plan adds a minor beta release, with a plain-English `CHANGELOG.md` entry and a git tag. Go-live is `1.0.0`.
+Plan 1 ended at `v0.1.0`; Plan 1b ends at `v0.2.0`; Plan 2 ends at `v0.3.0`. Each later plan adds a minor beta release (v0.4.0, v0.5.0 …), with a plain-English `CHANGELOG.md` entry and a git tag. Go-live is `v1.0` (package.json `1.0.0`). See `VERSIONING.md`.
 
 ## What is needed from the owner
 

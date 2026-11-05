@@ -60,7 +60,7 @@ The owner wants to avoid wasting usage and does not know when a model change is 
 
 ## Versions
 
-The version lives in the root `package.json`. Pre-release versions are `0.y.z-beta`. Every release adds a plain-English entry to `CHANGELOG.md` and a git tag. Do not bump the major version without the owner's say-so.
+The version lives in the root `package.json` (for example `0.3.0`; no `-beta` ending). Versions before 1.0 are betas and the app shows them as "Beta 0.3.0". Follow the owner's versioning rules in `VERSIONING.md`: every release adds a plain-English entry to `CHANGELOG.md`, a git tag and a GitHub Release. Do not bump the major version without the owner's say-so.
 
 ## Commands
 
@@ -92,3 +92,12 @@ This repo's `PROJECT_BULLETIN.yml` feeds the owner's Project Desk dashboard, whi
   - `updated_at`: today's date (YYYY-MM-DD)
 - Never set `status` to `paused`, `done`, `dropped` or `idea` yourself; only the owner decides those. If the file says one of them and you are doing real work on the project, set it to `active`.
 - Write in plain language. The owner reads this on a phone.
+
+<!-- owner:versioning -->
+## Versions and releases
+
+Follow the owner's versioning rules in `VERSIONING.md` for every version number, CHANGELOG.md entry, Git tag and
+GitHub Release. That file also shows this project's version history and which tags and releases still need to be
+created. When you release a version, add it to the history table there in the same commit.
+If older notes in this repo describe a different numbering style, these rules win for new versions; never renumber
+a version that was already released.

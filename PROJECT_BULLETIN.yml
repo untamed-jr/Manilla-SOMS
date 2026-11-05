@@ -5,11 +5,11 @@ name: Manila
 status: paused
 waiting_on: ''
 phase: coding
-version: 0.3.0-beta
+version: 0.3.0
 deployment: none
-summary: Digital filing cabinet for vendor invoices (working name Manila), built for Sherman Oaks Medical Supplies. Plans 1, 1b and 2 (core cabinet, owner changes, phone layout and scanner) are built and merged into main at 0.3.0-beta. Not yet installed on the office server. Recent CI runs on the work branch show failures, so CI needs a look.
+summary: Digital filing cabinet for vendor invoices (working name Manila), built for Sherman Oaks Medical Supplies. Plans 1, 1b and 2 (core cabinet, owner changes, phone layout and scanner) are built and merged into main at v0.3.0. Not yet installed on the office server. Recent CI runs on the work branch show failures, so CI needs a look.
 current_focus: Plan 2 wrap-up - final whole-branch review and green CI; Plans 3 to 7 not yet written
-next_action: Fix the failing CI, then tag v0.3.0-beta
+next_action: Fix the failing CI, then tag v0.3.0
 plan_files:
 - docs/IMPLEMENTATION_PLAN.md
 - docs/superpowers/plans/2026-10-06-plan-1-core-cabinet.md

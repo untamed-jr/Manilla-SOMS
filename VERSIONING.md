@@ -12,13 +12,18 @@ Versions 0.1.0 to 0.3.0 were first written 0.y.z-beta. On 2026-11-05 the owner s
 
 ## Version history
 
-| Version | Date | Title | Commit | Git tag | GitHub Release |
-|---|---|---|---|---|---|
-| v0.3.0 | 2026-10-11 | Plan 2: phone layout, iPhone app and scanner | `7176419` | missing | missing |
-| v0.2.0 | 2026-10-10 | Plan 1b: the owner's changes | `861086a` | missing | missing |
-| v0.1.0 | 2026-10-07 | Plan 1: the core cabinet | `1f1e446` | missing | missing |
+| Version | Date | Title | Commit |
+|---|---|---|---|
+| v0.3.0 | 2026-10-11 | Plan 2: phone layout, iPhone app and scanner | `7176419` |
+| v0.2.0 | 2026-10-10 | Plan 1b: the owner's changes | `861086a` |
+| v0.1.0 | 2026-10-07 | Plan 1: the core cabinet | `1f1e446` |
 
-Tags and releases marked **missing** still need to be created, each pointing at the commit shown, with the notes from CHANGELOG.md. They could not be created on 2026-11-05 because that session was not allowed to push tags or create releases. Beta versions (v0.x) are prereleases.
+
+### How tags and GitHub Releases get made
+
+GitHub creates them automatically (`.github/workflows/versions.yml`): whenever this file changes on the main branch, every version in the table that has no Git tag or GitHub Release yet gets one, on the commit shown, with its notes from the changelog. Versions below 1.0 are marked as prereleases. Existing tags and releases are never moved or edited.
+
+To release a version: add its changelog section and a new row at the top of this table in the same commit. Leave the Commit cell empty (``) to use that commit, or put the short commit id of the release.
 
 ## The rules
 

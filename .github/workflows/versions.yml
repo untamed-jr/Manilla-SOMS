@@ -1,0 +1,22 @@
+name: Versions to tags and releases
+# Owner's rule: every version gets a Git tag and a GitHub Release. Cloud AI sessions can't create them,
+# so GitHub does it here: any version listed in VERSIONING.md that has no tag or release yet gets one.
+# Existing tags and releases are never moved, edited or deleted.
+on:
+  push:
+    paths: [VERSIONING.md]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  release:
+    if: github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Create missing tags and releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/versions_release.py

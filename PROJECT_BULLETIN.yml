@@ -2,16 +2,17 @@ schema_version: 1
 project_id: manilla
 repository: DeFiAccountant21/manilla
 name: Manila
-status: needs-review
+status: paused
+waiting_on: ''
 phase: coding
 version: 0.3.0-beta
 deployment: none
 summary: Digital filing cabinet for vendor invoices (working name Manila), built for Sherman Oaks Medical Supplies. Plans 1, 1b and 2 (core cabinet, owner changes, phone layout and scanner) are built and merged into main at 0.3.0-beta. Not yet installed on the office server. Recent CI runs on the work branch show failures, so CI needs a look.
 current_focus: Plan 2 wrap-up - final whole-branch review and green CI; Plans 3 to 7 not yet written
-next_action: Open the failing CI run, fix it, then confirm CI is green on main and tag v0.3.0-beta
+next_action: Fix the failing CI, then tag v0.3.0-beta
 plan_files:
-  - docs/IMPLEMENTATION_PLAN.md
-  - docs/superpowers/plans/2026-10-06-plan-1-core-cabinet.md
-  - docs/superpowers/plans/2026-10-08-plan-1b-owner-changes.md
-  - docs/superpowers/plans/2026-10-10-plan-2-phone-and-camera.md
-updated_at: 2026-10-16
+- docs/IMPLEMENTATION_PLAN.md
+- docs/superpowers/plans/2026-10-06-plan-1-core-cabinet.md
+- docs/superpowers/plans/2026-10-08-plan-1b-owner-changes.md
+- docs/superpowers/plans/2026-10-10-plan-2-phone-and-camera.md
+updated_at: '2026-11-05'

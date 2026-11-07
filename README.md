@@ -78,4 +78,4 @@ Results are in the repository on GitHub under the **Actions** tab (everyday chec
 
 ## Versions
 
-Versions use x.y.z: x for major changes, y for small features, z for fixes. Releases before go-live are `0.y.z-beta` and display as "Beta 0.y.z". Go-live is 1.0.0.
+Versions follow the owner's rules in `VERSIONING.md`: before go-live every release is a numbered beta (`v1.0-beta.1`, `v1.0-beta.2` …), then a release candidate `v1.0-rc.1`, then go-live `v1.0`. After that, `v1.1` adds features and `v1.0.1` fixes. Releases up to 0.3.0 keep their old numbers.

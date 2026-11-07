@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Create the Git tags and GitHub Releases that VERSIONING.md lists but GitHub doesn't have yet.
 Run by .github/workflows/versions.yml. Never moves, edits or deletes an existing tag or release.
-Table rows look like: | v0.4.0 | 2026-11-05 | Title | `1480fd1` |  (an empty commit = the commit that added the row)."""
+Table rows look like: | v2.0-beta.1 | 2026-11-05 | Title | `1480fd1` |  (an empty commit = the commit that added the row)."""
 import os, re, subprocess, sys, tempfile
 
 def run(*a, check=True):
@@ -10,15 +10,15 @@ def run(*a, check=True):
         sys.exit(f"failed: {' '.join(a)}\n{r.stdout}{r.stderr}")
     return r
 
-ROW = re.compile(r"^\|\s*([vVpPwW]\d+(?:\.\d+)+)\b[^|]*\|\s*([^|]*)\|\s*([^|]*)\|\s*`?([0-9a-fA-F]{7,40})?`?\s*\|")
+ROW = re.compile(r"^\|\s*([vVpPwW]\d+(?:\.\d+)+(?:-(?:beta|rc)\.\d+(?:\.\d+)?)?)(?![\w.-])[^|]*\|\s*([^|]*)\|\s*([^|]*)\|\s*`?([0-9a-fA-F]{7,40})?`?\s*\|")
 rows = [m for m in (ROW.match(l) for l in open("VERSIONING.md", encoding="utf-8")) if m]
 if not rows:
     print("No versions listed in VERSIONING.md."); sys.exit(0)
 
 def changelog_notes(version):
     core = re.sub(r"^[vVpPwW]", "", version)
-    pat = re.compile(r"(?<![\w.])[vVpPwW]?" + re.escape(core) + r"(?![\w.])")
-    for fn in ("CHANGELOG.md", "docs/project-changelog.md", "docs/site-changelog.md"):
+    pat = re.compile(r"(?<![\w.])[vVpPwW]?" + re.escape(core) + r"(?![\w.-])")
+    for fn in ("GAME_CHANGELOG.md", "CHANGELOG.md", "docs/project-changelog.md", "docs/site-changelog.md"):
         if not os.path.exists(fn):
             continue
         lines = open(fn, encoding="utf-8").read().split("\n")
@@ -42,9 +42,10 @@ created, newest_stable = [], None
 for m in reversed(rows):  # the table is newest first; create oldest first
     version, title, commit = m[1], m[3].strip(), m[4]
     tag = version if version[0] in "vV" else version.lower()
-    beta = re.sub(r"^[vVpPwW]", "", version).startswith("0.")
+    core = re.sub(r"^[vVpPwW]", "", version)
+    beta = core.startswith("0.") or "-" in core  # old v0.x versions, betas (-beta.N) and release candidates (-rc.N)
     if not commit:
-        added = run("git", "log", "--format=%H", "--reverse", "-S", f"| {version}", "--", "VERSIONING.md").stdout.split()
+        added = run("git", "log", "--format=%H", "--reverse", "-S", f"| {version} ", "--", "VERSIONING.md").stdout.split()
         commit = added[0] if added else ""
     sha = run("git", "rev-parse", "--verify", "-q", f"{commit}^{{commit}}", check=False).stdout.strip() if commit else ""
     if run("git", "rev-parse", "-q", "--verify", f"refs/tags/{tag}", check=False).returncode:
@@ -62,7 +63,7 @@ for m in reversed(rows):  # the table is newest first; create oldest first
     pointed = sha or run("git", "rev-list", "-n1", tag).stdout.strip()
     with tempfile.NamedTemporaryFile("w", delete=False, suffix=".md", encoding="utf-8") as f:
         f.write(f"{notes}\n\nCommit: {pointed}\n")
-    shown = f"{version} Beta — {title}" if beta and version[0] in "vV" else f"{version} — {title}"
+    shown = f"{version} Beta — {title}" if beta and "-" not in version and version[0] in "vV" else f"{version} — {title}"
     args = ["gh", "release", "create", tag, "--verify-tag", "--title", shown, "--notes-file", f.name, "--latest=false"]
     if beta:
         args.append("--prerelease")

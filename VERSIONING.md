@@ -6,9 +6,10 @@ This project follows the owner's versioning rules, copied in full at the end of 
 
 - Current version: **v0.3.0**
 - Public launch version: **v1.0**
-- Next feature or phase: **v0.4.0** · Next patch: **v0.3.1**
+- Before launch, every release is a numbered beta of the launch version: next is **v1.0-beta.1**, then v1.0-beta.2 and so on, one roadmap milestone each, then v1.0-rc.1 and the launch v1.0. A fix to a beta already in use is v1.0-beta.N.1.
+- Versions released before the first beta used the old 0.x numbering. They stay exactly as they are: released versions are never renumbered.
 
-Versions 0.1.0 to 0.3.0 were first written 0.y.z-beta. On 2026-11-05 the owner switched Manila to the standard style: the numbers stay the same, the -beta ending is dropped, and the app still shows versions before 1.0 as "Beta".
+Versions 0.1.0 to 0.3.0 were first written 0.y.z-beta; on 2026-11-05 the -beta ending was dropped and the numbers kept. On 2026-11-07 the owner moved every project to numbered betas, so Manila's next release is v1.0-beta.1 (package.json: 1.0.0-beta.1). The app's version label (displayVersion) still expects the old 0.x style and needs a small update in that release so it shows "Beta".
 
 ## Version history
 
@@ -21,75 +22,31 @@ Versions 0.1.0 to 0.3.0 were first written 0.y.z-beta. On 2026-11-05 the owner s
 
 ### How tags and GitHub Releases get made
 
-GitHub creates them automatically (`.github/workflows/versions.yml`): whenever this file changes on the main branch, every version in the table that has no Git tag or GitHub Release yet gets one, on the commit shown, with its notes from the changelog. Versions below 1.0 are marked as prereleases. Existing tags and releases are never moved or edited.
+GitHub creates them automatically (`.github/workflows/versions.yml`): whenever this file changes on the main branch, every version in the table that has no Git tag or GitHub Release yet gets one, on the commit shown, with its notes from the changelog. Betas, release candidates and old 0.x versions are marked as pre-releases and never "Latest". Existing tags and releases are never moved or edited.
 
-To release a version: add its changelog section and a new row at the top of this table in the same commit. Leave the Commit cell empty (``) to use that commit, or put the short commit id of the release.
+To release a version: add its changelog section and a new row at the top of this table in the same commit. Leave the Commit cell empty (``) to use that commit, or put the short commit id of the release. Write the version in the short form (v1.0-beta.1, not v1.0.0-beta.1) and only the milestone name in the Title cell (Foundation).
 
 ## The rules
 
-VERSION CONTROL AND RELEASE HISTORY — REQUIRED
+VERSION NUMBERS AND RELEASES (my standard for every project)
 
-Use the project owner’s versioning convention below for the whole website, app, or program. Apply it consistently to the codebase, project documentation, changelog, Git tags, and GitHub Releases. Do not silently replace it with a different versioning scheme.
+1. Format: vX.Y, or vX.Y.Z only when a patch exists. Always keep the leading "v". Never add a trailing .0 (v2.1, not v2.1.0).
+   - X = major generation or redesign (resets the lower numbers).
+   - Y = a new feature or phase within that generation.
+   - Z = a small fix within that feature release (v2.1.1).
 
-1. What each number means
+2. Before public launch, every release is a numbered beta of the launch version:
+   v<L>-beta.1, v<L>-beta.2, … then one release candidate v<L>-rc.1 (fixes only), then the launch v<L>.
+   <L> is the agreed launch version (for example 1.0 for a brand-new product, 2.0 for a rebuild of an existing one). If it isn't written down, ask me.
+   - Each beta is one milestone from a fixed, numbered roadmap with a plain exit test a person can check. Adding a beta needs my written yes, so betas can't drag on forever.
+   - A fix to a beta already in use is v<L>-beta.N.1, .2, …
+   - If the launch check fails, the next is v<L>-rc.2. Otherwise rc.1 becomes v<L>.
+   - Where a tool needs three numbers (package.json), use <L>.0-beta.N there; the tag and title keep the short form.
 
-Use a vX.Y version when there is no patch number, and vX.Y.Z when a patch number is needed. Keep the leading “v” in Git tags and release titles.
+3. After launch: v<L+0.1> for the next feature release, a patch like v2.1.1, and so on. A new major generation starts at v<X+1>.0.
 
-- X — major redesign: a new major generation, major redesign, or fundamental product change. A major version resets the lower numbers; for example, v3.0 begins a new major generation after v2.x.
-- Y — feature or phase: a new feature, substantial addition, or approved development phase within the same major generation. Examples: v2.1, v2.2.
-- Z — patch: a minor fix within the same feature version, such as a bug fix, spelling correction, small layout adjustment, or similarly limited change. Add this third number only when a patch is actually being released; for example, v2.1.1.
+4. Every version gets a Git tag, a GitHub Release (betas and RCs marked as pre-release, never "Latest") and a dated CHANGELOG.md section. Keep an "Unreleased" section for work in progress.
 
-Do not add a trailing .0 when there is no patch. Use v2.0, v2.1, and v2.2, not v2.0.0, v2.1.0, or v2.2.0. If a package manager requires a different machine-readable format, explain the constraint and keep the owner-facing GitHub version format unchanged where the platform allows it.
+5. Never renumber, move or rewrite a released version, tag or release. Keep one source of truth for the current version, and don't leave old version labels lying around.
 
-2. Beta and public-launch sequence
-
-Before public launch, keep the major number at 0 and use beta versions:
-
-- Start at v0.1.0.
-- Advance the second number for each new approved phase or substantial beta milestone: v0.2.0, v0.3.0, and so on.
-- Advance the third number for fixes within the current beta phase: v0.1.1, v0.1.2, and so on.
-- Keep the beta major number at 0 until the approved public launch.
-
-Use the project’s explicitly agreed public-launch version. For Dolce Catering V2, the public launch version is v2.0. The next feature release would be v2.1; a patch to that release would be v2.1.1; the next feature release would be v2.2. For another project, inspect its existing history and use the launch major agreed by that project’s owner. If it is not documented, ask before assigning it.
-
-3. Git history and changelog
-
-- Inspect the repository’s existing version tags, GitHub Releases, and CHANGELOG.md before choosing the next version. Continue the existing history; never reset, rewrite, or renumber published history.
-- Commit every meaningful, approved change with a clear message. Push it through the project’s authorized branch and review workflow. Do not force-push or move an existing release tag.
-- Maintain a root CHANGELOG.md with an Unreleased section for work not yet released and a dated section for each released version. Describe only changes that actually landed.
-- When a version changes, update the project’s current-version reference in the appropriate documentation and any in-product version display the owner has approved. Keep one reliable source of truth; do not leave stale hard-coded version labels.
-- Use commits to preserve detailed change history. Create a version and release when a coherent phase, feature set, or patch set is ready; do not create a new version for every commit.
-
-4. GitHub Release for every version
-
-Whenever a version is released, create a corresponding GitHub Release from the exact commit/tag that contains that version. The GitHub Releases area is the visible version history and must show clear, human-readable entries, such as:
-
-- v0.1.0 Beta — Phase 1 Foundation
-- v2.0 — Public Launch
-- v2.1 — [Feature Name]
-- v2.1.1 — [Fix Summary]
-
-Each release entry must include:
-
-1. The exact version and a short, descriptive title.
-2. A concise summary of what changed.
-3. Separate Added, Changed, and Fixed notes where applicable.
-4. The commit/tag the release points to.
-5. Verification performed and its actual result; never claim checks passed if they were not run.
-6. Known limitations or follow-up items that materially affect users.
-
-Mark beta releases as prereleases when GitHub provides that option. Keep the “Latest” marker on the current stable release, and do not label an unreleased or beta build as the latest stable public version.
-
-5. Release checks and reporting
-
-Before publishing a release:
-
-- Confirm the version matches the approved phase, feature, or patch.
-- Confirm the changelog and project version references match the tag.
-- Run the checks required by the repository and report their real results.
-- Confirm the release points to the intended merged commit.
-- Ensure release notes contain no credentials, secrets, private customer information, or unapproved business data.
-
-After release, report the version, release title, GitHub Release link, tag/commit, summary of changes, checks performed, and any known limitations. Explain the update in beginner-friendly language when reporting to the owner.
-
-Follow the project’s existing approval rules for merges, public releases, deployments, and spending. If an action is not authorized or the next version is ambiguous, prepare the concrete release notes and ask before publishing. Never invent a release, tag, test result, or change.
+Release titles: "v2.0-beta.1 — Foundation", "v2.0-rc.1 — Release candidate", "v2.0 — Public launch".

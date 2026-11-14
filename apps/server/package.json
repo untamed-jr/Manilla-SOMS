@@ -11,21 +11,21 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@fastify/cookie": "^11.1.2",
-    "@fastify/multipart": "^10.1.2",
-    "@fastify/static": "^10.1.5",
+    "@fastify/cookie": "^11.1.5",
+    "@fastify/multipart": "^10.1.8",
+    "@fastify/static": "^10.1.10",
     "@manila/shared": "workspace:*",
     "@node-rs/argon2": "^2.2.2",
-    "drizzle-orm": "^0.45.3",
-    "fastify": "^5.0.0",
+    "drizzle-orm": "^0.45.4",
+    "fastify": "^5.12.8",
     "heic-convert": "^2.1.0",
     "pdf-lib": "^1.17.1",
     "pg": "^8.23.1",
     "sharp": "^0.35.5",
-    "zod": "^4.6.5"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@electric-sql/pglite": "^0.5.8",
+    "@electric-sql/pglite": "^0.5.16",
     "@types/heic-convert": "^2.1.1",
     "@types/node": "^22.0.0",
     "@types/pg": "^8.23.1",

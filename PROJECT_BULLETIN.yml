@@ -2,7 +2,7 @@ schema_version: 1
 project_id: "manilla"
 repository: "untamed-jr/manilla"
 name: "Manila"
-status: "paused"
+status: "working"
 phase: "coding"
 version: "0.3.0-beta"
 deployment: "none"

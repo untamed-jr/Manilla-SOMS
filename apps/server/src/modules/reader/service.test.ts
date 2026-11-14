@@ -142,6 +142,11 @@ describe('POST /api/reader/read', () => {
     expect((await t.app.inject({ method: 'POST', url: '/api/reader/read', payload, headers })).statusCode).toBe(401);
   });
 
+  it('refuses a Viewer in the service itself, not only in the route', async () => {
+    const pdf = await drawPages(INVOICE_PAGES);
+    await expect(readDocument(t.db, viewer.ctx, pdf, {})).rejects.toMatchObject({ code: 'FORBIDDEN' });
+  });
+
   it('checks the request with Zod: unknown details and the email source are refused, and the details may be left out', async () => {
     const pdf = await drawPages(INVOICE_PAGES);
     expect((await readRequest(pdf, { source: 'email' })).statusCode).toBe(400);
@@ -223,7 +228,9 @@ describe('learning from what the person saves', () => {
     expect(reading.learned).toContain('po');
     expect(reading.corrected).toContain('po');
     expect(reading.filled).toEqual(expect.arrayContaining(['number', 'date', 'total']));
-    expect(JSON.stringify(audit.after)).not.toContain('LAKE-9 '); // only names of details, never the words read
+    // Only names of details, never the words read: the entry holds exactly these three lists of names.
+    expect(Object.keys(reading).sort()).toEqual(['corrected', 'filled', 'learned']);
+    for (const word of ['LAKE-9', 'sitetag', 'CR-3001', 'Cedar Ridge']) expect(JSON.stringify(reading)).not.toContain(word);
     const second = await siteTagInvoice('CR-3002', 'PINE-4');
     expect((await readRequest(second)).json().fields.poNumber).toBe('PINE-4');
   }, SLOW);
@@ -299,6 +306,32 @@ describe('learning from what the person saves', () => {
     expect(cachedReading(orgB!.id, sha256(again), null)).toBeDefined();
     // The cache is per organization too: B's save of the file A read learns nothing from A's reading.
     expect(cachedReading(orgB!.id, sha256(pdf), null)).toBeUndefined();
+  }, SLOW);
+
+  it('another organization never gets a learned address or hint, even for a vendor it also has', async () => {
+    const [orgB] = await t.db.insert(organizations).values({ name: 'Other Clinic' }).returning();
+    await addVendor(orgB!.id, 'Alpha Wheels');
+    const ctxB = { orgId: orgB!.id, user: filer.ctx.user };
+    const withDomain = (number: string, po: string) =>
+      drawPages([
+        [
+          { text: 'INVOICE', x: 72, top: 110, size: 14, bold: true },
+          { text: 'Invoice Number:', x: 72, top: 150 },
+          { text: number, x: 230, top: 150 },
+          { text: 'Site tag', x: 72, top: 190 },
+          { text: po, x: 330, top: 190 },
+          { text: 'Pay online at www.harbor-billing.example', x: 72, top: 700 },
+        ],
+      ]);
+    const first = await withDomain('HB-1', 'LAKE-9');
+    await readRequest(first);
+    expect((await save(first, invoiceMeta({ vendorName: 'Alpha Wheels', confirmNewVendor: true, invoiceNumber: 'HB-1', poNumber: 'LAKE-9' }))).statusCode).toBe(200);
+    const again = await withDomain('HB-2', 'PINE-4');
+    const mine = await readDocument(t.db, filer.ctx, again, {});
+    const theirs = await readDocument(t.db, ctxB, again, {});
+    expect(mine.status === 'read' && mine.fields.vendorName).toBe('Alpha Wheels');
+    expect(theirs.status === 'read' && theirs.fields.vendorName).toBeNull();
+    expect(theirs.status === 'read' && theirs.fields.poNumber).toBeNull();
   }, SLOW);
 
   it('learns the web address of a vendor it could not read, and an address seen for two vendors fills neither', async () => {

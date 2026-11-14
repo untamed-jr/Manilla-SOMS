@@ -7,6 +7,7 @@ import type { Ctx } from '../../lib/context.ts';
 import { AppError } from '../../lib/errors.ts';
 import { PdfWorkerFailed } from '../files/pdf-guard.ts';
 import { sniffMime } from '../files/sniff.ts';
+import { requireFiler } from '../documents/service.ts';
 import { todayString } from '../trash/service.ts';
 import { cacheKeepReading } from './cache.ts';
 import { extractPictures, extractText, type PageWords, type PictureKind } from './extract.ts';
@@ -74,6 +75,7 @@ const isEmpty = (type: ReadType | null, f: ReadFields) =>
  * is an error. Only a vendor Manila already knows is ever filled in.
  */
 export async function readDocument(db: Db, ctx: Ctx, buf: Buffer, opts: { source?: 'upload' | 'scan' | 'email' } = {}): Promise<Reading> {
+  requireFiler(ctx);
   const mime = sniffMime(buf);
   if (!mime) throw new AppError('UNSUPPORTED_FILE', 'Only PDF, JPG, PNG and HEIC files can be read.');
   let taken: Taken | null;

@@ -97,7 +97,11 @@ export function useReceiptUploads(vendorName: string, multiple: boolean): Receip
       commit(latest.current.filter((e) => e.key !== key));
     },
     // An edit takes that box's tag away: it is the person's now.
-    update: (key, edit) => change(key, { ...edit, read: { ...latest.current.find((e) => e.key === key)!.read, ...(edit.paymentDate !== undefined ? { paymentDate: false } : {}), ...(edit.amountText !== undefined ? { amountText: false } : {}) } }),
+    update(key, edit) {
+      const entry = latest.current.find((e) => e.key === key);
+      if (!entry) return;
+      change(key, { ...edit, read: { paymentDate: entry.read.paymentDate && edit.paymentDate === undefined, amountText: entry.read.amountText && edit.amountText === undefined } });
+    },
     check() {
       if (latest.current.length === 0) return multiple ? 'Choose at least one receipt file.' : 'Choose the receipt file.';
       for (const e of latest.current) {

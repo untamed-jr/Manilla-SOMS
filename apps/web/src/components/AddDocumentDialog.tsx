@@ -107,6 +107,8 @@ export function AddDocumentDialog({ initial = {}, onClose, onAdded }: Props) {
     setScanned(false);
     setPages([]);
     setReadStopped(false);
+    setReadBoxes(new Set());
+    setReadFilled(false);
   };
   const [type, setType] = useState<DocType | null>(initial.type ?? null);
   const [fields, setFields] = useState<Fields>(EMPTY_FIELDS);
@@ -115,6 +117,8 @@ export function AddDocumentDialog({ initial = {}, onClose, onAdded }: Props) {
   const [readBoxes, setReadBoxes] = useState<ReadonlySet<BoxName>>(new Set());
   // Set when Save is chosen, so a reading still on its way is cancelled and never changes what was sent.
   const [readStopped, setReadStopped] = useState(false);
+  // Whether the reading put anything on screen, so the banner never claims more than it did.
+  const [readFilled, setReadFilled] = useState(false);
   const reader = useReading(file === null || inParts || initial.folder !== undefined || readStopped ? null : { file, source: scanned ? 'scan' : 'upload' });
   const reading = reader.reading;
   const lastApplied = useRef<unknown>(null);
@@ -127,6 +131,7 @@ export function AddDocumentDialog({ initial = {}, onClose, onAdded }: Props) {
     // A read total of 0.00 on an invoice pre-selects File directly, as typing it would.
     setFields(filled.filled.includes('amount') ? withAmount(filled.fields, chosen === 'invoice' ? 'invoice' : null, filled.fields.amount) : filled.fields);
     setReadBoxes(new Set(filled.filled));
+    setReadFilled(filled.filled.length > 0 || (type === null && reading.type !== null));
     // fields, type and touched are read as they are when the reading arrives, which is what "not touched yet" means.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [reader.state, reading]);
@@ -202,6 +207,8 @@ export function AddDocumentDialog({ initial = {}, onClose, onAdded }: Props) {
               setUploads(made);
               setScanned(true);
               setReadStopped(false);
+              setReadBoxes(new Set());
+              setReadFilled(false);
               setStep('details');
             }}
           />
@@ -229,7 +236,7 @@ export function AddDocumentDialog({ initial = {}, onClose, onAdded }: Props) {
             </label>
           ))}
         </fieldset>
-        <ReadBanner {...reader} />
+        <ReadBanner {...reader} filled={readFilled} />
         {inParts && type !== null && type !== 'misc' && <p role="alert" className="message message--error">{SCAN_PARTS_OTHER_ONLY_MESSAGE}</p>}
         {type && (
           <DocumentFields

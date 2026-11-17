@@ -149,4 +149,53 @@ describe('Add document: Manila reads the chosen file', () => {
     expect(dialog().queryByText(READING_MESSAGE)).not.toBeInTheDocument();
     expect(sent.reads).toHaveLength(0);
   });
+
+  it('cancels the running read when another file is chosen, when Save is chosen, and when the window is closed', async () => {
+    const gate = hold();
+    const { sent, user } = await open({ reader: { answer: read('invoice'), hold: gate.promise } });
+    await choose(user, pdf('first.pdf'));
+    await choose(user, pdf('second.pdf'));
+    await waitFor(() => expect(sent.cancelled).toEqual(['first.pdf']));
+    await fillInvoice(user, { vendor: 'Permobil', number: 'INV-400', date: '2026-12-31', file: null });
+    await saveDocument(user);
+    await waitFor(() => expect(sent.cancelled).toEqual(['first.pdf', 'second.pdf']));
+    gate.release();
+  });
+
+  it('cancels the running read when the window is closed', async () => {
+    const gate = hold();
+    const { sent, user } = await open({ reader: { answer: read('invoice'), hold: gate.promise } });
+    await choose(user, pdf('first.pdf'));
+    await user.click(dialog().getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(sent.cancelled).toEqual(['first.pdf']));
+    gate.release();
+  });
+
+  it('drops the tags of the first file when a second file is chosen and reads as nothing', async () => {
+    const { user } = await open({ reader: { answer: (name) => (name === 'first.pdf' ? read('invoice') : { status: 'nothing' }) } });
+    await choose(user, pdf('first.pdf'));
+    await waitFor(() => expect(dialog().getAllByText(READ_TAG)).toHaveLength(5));
+    await choose(user, pdf('second.pdf'));
+    expect(await dialog().findByText(READ_NOTHING_MESSAGE)).toBeInTheDocument();
+    expect(dialog().queryByText(READ_TAG)).not.toBeInTheDocument();
+  });
+
+  it('does not say it filled anything for an Other document, where nothing is filled', async () => {
+    const { user } = await open({ reader: { answer: read('invoice') } });
+    await user.click(dialog().getByRole('radio', { name: 'Other document' }));
+    await choose(user);
+    await waitFor(() => expect(screen.queryByText(READING_MESSAGE)).not.toBeInTheDocument());
+    expect(dialog().queryByText(READ_FILLED_MESSAGE)).not.toBeInTheDocument();
+    expect(dialog().getByRole('radio', { name: 'Other document' })).toBeChecked();
+  });
+
+  it('keeps the details when it is unsure of the type: no type is chosen, and they appear once the person picks one', async () => {
+    const { user } = await open({ reader: { answer: read(null) } });
+    await choose(user);
+    expect(await dialog().findByText(READ_FILLED_MESSAGE)).toBeInTheDocument();
+    expect(dialog().queryByRole('radio', { checked: true })).not.toBeInTheDocument();
+    await user.click(dialog().getByRole('radio', { name: 'Invoice' }));
+    expect(dialog().getByLabelText('Vendor')).toHaveValue('Permobil');
+    expect(dialog().getAllByText(READ_TAG).length).toBeGreaterThan(0);
+  });
 });

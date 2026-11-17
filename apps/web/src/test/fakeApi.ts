@@ -128,5 +128,5 @@ export function buildFakeApi(opts: FakeOptions = {}) {
     ...admin.handlers,
     ...reader.handlers,
   ];
-  return { handlers, sent: Object.assign(sent, { cabinet: cabinet.sent, bills: bills.sent, model: bills, admin: admin.sent, reads: reader.reads }) };
+  return { handlers, sent: Object.assign(sent, { cabinet: cabinet.sent, bills: bills.sent, model: bills, admin: admin.sent, reads: reader.reads, cancelled: reader.cancelled }) };
 }

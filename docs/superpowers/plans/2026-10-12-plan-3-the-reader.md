@@ -337,7 +337,7 @@ docs/checklists/plan-3-owner-checklist.md                                       
 
 **Tests (write first):** a receipt naming two open invoices suggests both; an invoice number appearing only in the receipt text is suggested; one invoice equal to the amount is suggested; invoices minus a credit memo that add up are suggested together; two combinations that fit suggest nothing by amount; a bill of another vendor or another organization is never suggested; a filed bill is not suggested; the screen ticks nothing until **Accept suggestions**; a Viewer gets 403.
 
-- [ ] **Steps 1 to 5.** Commit `feat: suggest the open invoices a receipt pays`.
+- [x] **Steps 1 to 5.** Commit `feat: suggest the open invoices a receipt pays`.
 
 ### Task 7: The accuracy check, and tuning
 

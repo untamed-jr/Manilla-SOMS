@@ -103,3 +103,7 @@ export const READ_NOTHING_MESSAGE = 'Manila could not read the details of this d
 export const READ_BUSY_MESSAGE = 'Manila is busy reading other documents. Type the details in.';
 /** The tag beside a box Manila filled in. */
 export const READ_TAG = 'Read by Manila';
+
+// Suggested invoices for a receipt (Plan 3, spec 5.4). Suggestions are never ticked for the person.
+export const SUGGESTED_TAG = 'Suggested';
+export const ACCEPT_SUGGESTIONS_LABEL = 'Accept suggestions';

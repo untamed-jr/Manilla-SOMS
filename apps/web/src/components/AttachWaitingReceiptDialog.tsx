@@ -1,9 +1,11 @@
 import { useState } from 'react';
-import { formatCents, sumCents, type BundleDto, type DocumentDto } from '@manila/shared';
+import { formatCents, SUGGESTED_TAG, sumCents, type BundleDto, type DocumentDto } from '@manila/shared';
 import { api, ApiError } from '../api.ts';
 import { useRefreshCabinet } from '../folders.ts';
 import { formatDate } from '../format.ts';
 import { useOpenBills } from '../openBills.ts';
+import { suggestedFirst, useSuggestions } from '../suggestions.ts';
+import { AcceptSuggestions } from './AcceptSuggestions.tsx';
 import { isConfirmQuestion, useConfirmFlow, type ConfirmFlags } from './ConfirmFlow.tsx';
 import { Dialog } from './Dialog.tsx';
 
@@ -30,8 +32,10 @@ export function AttachWaitingReceiptDialog({ receipt, waiting, onClose, onFiled 
   const bills = open.data?.groups.flatMap((g) => g.bills) ?? [];
   const credits = bills.filter((b) => b.type === 'credit_memo');
   const invoices = bills.filter((b) => b.type === 'invoice');
+  const suggested = useSuggestions(receipt.id);
   const others = waiting.filter((r) => r.id !== receipt.id && r.vendorId === receipt.vendorId);
   const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set());
+  const accept = (ids: string[]) => setTicked((now) => new Set([...now, ...ids]));
   const toggle = (id: string, on: boolean) =>
     setTicked((now) => {
       const next = new Set(now);
@@ -74,13 +78,15 @@ export function AttachWaitingReceiptDialog({ receipt, waiting, onClose, onFiled 
       {open.isPending && <p role="status">Loading {vendorName}&apos;s open bills…</p>}
       {open.isError && <p role="alert" className="message message--error">{open.error.message}</p>}
       {open.data && bills.length === 0 && <p className="muted">{vendorName} has no open bills.</p>}
+      <AcceptSuggestions ids={bills.filter((b) => suggested.has(b.id)).map((b) => b.id)} onAccept={accept} disabled={attach.busy} />
       {bills.length > 0 && (
         <ul className="attach-list" aria-label={`Open bills from ${vendorName}`}>
-          {[...credits, ...invoices].map((b) => (
+          {suggestedFirst([...credits, ...invoices], suggested).map((b) => (
             <li key={b.id}>
               <label className="check">
                 <input type="checkbox" checked={ticked.has(b.id)} disabled={attach.busy} onChange={(e) => toggle(b.id, e.target.checked)} />
                 <span>{label(b)}</span>
+                {suggested.has(b.id) && <span className="tag">{SUGGESTED_TAG}</span>}
               </label>
             </li>
           ))}

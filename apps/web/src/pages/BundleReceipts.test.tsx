@@ -432,3 +432,23 @@ describe('Reading a receipt file in the receipt windows (plan 3)', () => {
     expect(dialog().getAllByText('Read by Manila')).toHaveLength(1);
   });
 });
+
+describe('Suggested invoices in Add another receipt (spec 5.4)', () => {
+  it('marks the suggested open bill in the invoice step and ticks it only on Accept suggestions', async () => {
+    const bills = openBills().map((b, i) => ({ ...b, id: `bill-${i}` }));
+    const { sent, user } = await openFolder('filer', { openBills: bills, reader: { suggestions: { '*': { invoiceIds: ['bill-1'], creditMemoIds: [] } } } });
+    await user.click(screen.getByRole('button', { name: 'Add another receipt' }));
+    await chooseReceipt(user, 'second.pdf', '2027-02-03', '20.00');
+    await user.click(dialog().getByRole('button', { name: 'Continue' }));
+    await user.click(await dialog().findByRole('button', { name: 'Yes, include them' }));
+    await dialog().findByRole('heading', { name: 'Which invoices does this receipt pay?' });
+    expect(await dialog().findByText('Suggested')).toBeInTheDocument();
+    const boxes = dialog().getAllByRole('checkbox');
+    expect(boxes[0]).toHaveAccessibleName(/INV-500/);
+    expect(boxes.every((b) => !(b as HTMLInputElement).checked)).toBe(true);
+    await user.click(dialog().getByRole('button', { name: 'Accept suggestions' }));
+    expect(dialog().getByRole('checkbox', { name: /INV-500/ })).toBeChecked();
+    expect(dialog().getByRole('checkbox', { name: /INV-400/ })).not.toBeChecked();
+    expect(sent.bills.bundleRequests).toHaveLength(1); // only the first question, nothing new from accepting
+  });
+});

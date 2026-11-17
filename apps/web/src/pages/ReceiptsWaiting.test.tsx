@@ -363,3 +363,47 @@ describe('Home is not stale after a change on Open Bills', () => {
     expect(home()).not.toHaveTextContent('waiting');
   });
 });
+
+describe('Suggested bills in Attach to bills (spec 5.4)', () => {
+  const withIds = (): FakeBill[] => [
+    { id: 'b-100', vendorName: 'Permobil', invoiceNumber: 'INV-100', docDate: '2026-12-18', totalCents: 421000 },
+    { id: 'b-200', vendorName: 'Permobil', invoiceNumber: 'INV-200', docDate: '2026-12-29', totalCents: 100050 },
+    { id: 'b-cm', vendorName: 'Permobil', invoiceNumber: 'CM-1', type: 'credit_memo', docDate: '2026-12-20', totalCents: -50000 },
+  ];
+  async function open(extra: FakeOptions = {}) {
+    const page = await openPage('filer', { openBills: withIds(), ...extra });
+    await page.user.click(within(await section()).getByRole('button', { name: /^Attach to bills/ }));
+    await dialog().findByText('INV-100', { exact: false });
+    return page;
+  }
+  const names = () => dialog().getAllByRole('checkbox').map((b) => b.closest('label')?.textContent ?? '');
+
+  it('puts the suggested bill on top with the Suggested tag, ticks nothing, and Accept suggestions ticks only the suggested ones', async () => {
+    const { sent, user } = await open({ reader: { suggestions: { 'r-permobil': { invoiceIds: ['b-200'], creditMemoIds: [] } } } });
+    await dialog().findByText('Suggested');
+    expect(names()[0]).toContain('INV-200');
+    expect(names()[0]).toContain('Suggested');
+    expect(dialog().getAllByText('Suggested')).toHaveLength(1);
+    expect(dialog().getAllByRole('checkbox').every((b) => !(b as HTMLInputElement).checked)).toBe(true);
+    expect(dialog().getByText('Nothing ticked yet.')).toBeInTheDocument();
+    await user.click(dialog().getByRole('button', { name: 'Accept suggestions' }));
+    expect(dialog().getByRole('checkbox', { name: /INV-200/ })).toBeChecked();
+    expect(dialog().getByRole('checkbox', { name: /INV-100/ })).not.toBeChecked();
+    expect(dialog().getByRole('checkbox', { name: /CM-1/ })).not.toBeChecked();
+    // Accepting changes nothing on the server: the person still chooses Attach and file.
+    expect(sent.bills.bundleRequests).toHaveLength(0);
+  });
+
+  it('shows nothing extra when nothing is suggested, or when the suggestions cannot be fetched', async () => {
+    await open();
+    expect(dialog().queryByText('Suggested')).not.toBeInTheDocument();
+    expect(dialog().queryByRole('button', { name: 'Accept suggestions' })).not.toBeInTheDocument();
+  });
+
+  it('works as before when the suggestions request fails', async () => {
+    const { user } = await open({ reader: { suggestions: 'fail' } });
+    expect(dialog().queryByRole('button', { name: 'Accept suggestions' })).not.toBeInTheDocument();
+    await user.click(dialog().getByRole('checkbox', { name: /INV-100/ }));
+    expect(dialog().getByRole('checkbox', { name: /INV-100/ })).toBeChecked();
+  });
+});

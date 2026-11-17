@@ -5,6 +5,7 @@ import type { Db } from '../../db/client.ts';
 import { contentDisposition } from '../documents/routes.ts';
 import { buildBundlePdf, loadBundlePdfSources } from './pdf.ts';
 import { listFolderItems } from './folder-items.ts';
+import { suggestFor } from './suggestions.ts';
 import { addReceipt, createBundle, getBundle, replaceReceipt, unfileBundle } from './service.ts';
 
 const idParams = z.object({ id: z.uuid() });
@@ -37,6 +38,12 @@ export function registerBundles(app: FastifyInstance, db: Db, dataDir: string): 
     const { id } = idParams.parse(req.params);
     await db.transaction((tx) => unfileBundle(tx, ctx, id));
     return reply.status(204).send();
+  });
+
+  app.get('/api/receipts/:id/suggestions', async (req) => {
+    const ctx = app.requireRole(req, 'admin', 'filer');
+    const { id } = idParams.parse(req.params);
+    return suggestFor(db, ctx, dataDir, id);
   });
 
   app.get('/api/bundles/:id', async (req) => {

@@ -21,7 +21,7 @@ import type { KnownVendor } from './vendor.ts';
 // while (cache.ts); stores nothing, writes nothing, and is not audited because it changes nothing.
 
 /** What was taken off the file: its pages of words, whether they came from pictures, and whether a split may be offered. */
-type Taken = { pages: PageWords[]; fromPicture: boolean; splitAllowed: boolean };
+export type Taken = { pages: PageWords[]; fromPicture: boolean; splitAllowed: boolean };
 
 /** The first two and last two pages of a document of `count` pages (OCR_PAGES in all). */
 function endPages(count: number): number[] {
@@ -35,7 +35,7 @@ async function readPictures(buf: Buffer, kind: PictureKind, pages: number[], spl
   return 'refused' in out ? null : { pages: out.pages, fromPicture: true, splitAllowed };
 }
 
-async function take(buf: Buffer, mime: NonNullable<ReturnType<typeof sniffMime>>, source: 'upload' | 'scan' | 'email'): Promise<Taken | null> {
+export async function take(buf: Buffer, mime: NonNullable<ReturnType<typeof sniffMime>>, source: 'upload' | 'scan' | 'email'): Promise<Taken | null> {
   if (mime !== 'application/pdf') return readPictures(buf, mime === 'image/jpeg' ? 'jpeg' : mime === 'image/png' ? 'png' : 'heic', [1], false);
   // A scan goes straight to the pictures; page 1 only tells how many pages there are.
   if (source === 'scan') {

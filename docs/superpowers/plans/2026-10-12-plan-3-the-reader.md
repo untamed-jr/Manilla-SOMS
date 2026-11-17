@@ -367,7 +367,7 @@ Also: all 3 files holding two documents get the right split offer and no other f
 
 **Tests (write first):** on a folder of invented fixtures with an invented answers file: the counts are right; the output contains no file name, value or word from the documents (checked against every fixture value); `--learn` improves a layout the rules miss.
 
-- [ ] **Steps 1 to 4.** Then the coordinator runs `pnpm read-check "<samples folder>" --answers "<answer key>" --learn` against the owner's samples outside the repository, records only the counts under "Carry-overs" below, and tunes as above.
+- [ ] **Steps 1 to 4 (tool built and tested; the measurement on the owner's samples is still to do).** Then the coordinator runs `pnpm read-check "<samples folder>" --answers "<answer key>" --learn` against the owner's samples outside the repository, records only the counts under "Carry-overs" below, and tunes as above.
 - [ ] **Step 5:** Commit `feat: an accuracy check for the reader that prints only counts` (each tuning round is its own `fix:` commit).
 
 ### Task 8: Split a PDF that holds more than one document

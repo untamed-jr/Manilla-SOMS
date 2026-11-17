@@ -7,6 +7,7 @@
     "start": "tsx src/main.ts",
     "create-admin": "tsx src/cli/create-admin.ts",
     "reset-sign-in": "tsx src/cli/reset-sign-in.ts",
+    "read-check": "tsx src/cli/read-check.ts",
     "test": "vitest run",
     "typecheck": "tsc --noEmit"
   },

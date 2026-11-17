@@ -9,7 +9,7 @@ version: "0.3.0-beta"
 deployment: "none"
 summary: "Manila (working name) is a private digital filing cabinet for vendor invoices, built for Sherman Oaks Medical Supplies. It files invoices, receipts and credit memos by vendor and year, bundles receipts with invoices, keeps an audit trail, works on phones with a camera scan, and runs only on the company's own server. Plans 1, 1b and 2 are built and merged; Plan 3 (automatic reading of invoices) is in progress."
 current_focus: "Plan 3 (the reader): tasks 1 to 5 built and reviewed; task 6 next. The DO NOT PAY hold for open bills follows Plan 3."
-next_action: "Build Plan 3 task 6, invoice suggestions; fix GitHub billing so checks can run before any merge into main."
+next_action: "Plan 3 task 7, the accuracy check: needs the owner's 53 sample PDFs and answer key again."
 plan_files:
   - "docs/IMPLEMENTATION_PLAN.md"
   - "docs/superpowers/plans/2026-10-12-plan-3-the-reader.md"

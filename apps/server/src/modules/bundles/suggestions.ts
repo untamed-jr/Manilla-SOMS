@@ -13,8 +13,9 @@ import { readDocument } from '../reader/service.ts';
 export type Suggestions = { invoiceIds: string[]; creditMemoIds: string[] };
 const NONE: Suggestions = { invoiceIds: [], creditMemoIds: [] };
 
-// shortcut: only the 30 oldest invoices and 6 oldest credit memos of a vendor are tried by amount, which is far above
-// a real vendor's open bills; raise them if a vendor ever has more (the work grows with the fourth power of the count).
+// shortcut: a vendor with more than 30 open invoices or 6 open credit memos gets no suggestion by amount, since a bill
+// left out could also fit and "exactly one choice" (spec 5.4) could not be promised; the work grows with the fourth power
+// of the count, so raise these only with a cleverer search.
 const MAX_INVOICES = 30;
 const MAX_CREDITS = 6;
 // A number of fewer characters (such as "1") is a common word in a receipt, so it counts only when the reading names it.
@@ -36,8 +37,10 @@ function choices(items: { id: string; cents: number }[], most: number, includeNo
 
 /** The one choice of invoices (up to 4) and credit memos (up to 3) that adds up to the amount; nothing if none or several do. */
 function byAmount(bills: Bill[], amount: number): Suggestions {
-  const invoices = bills.filter((b) => b.type === 'invoice').slice(0, MAX_INVOICES);
-  const credits = choices(bills.filter((b) => b.type === 'credit_memo').slice(0, MAX_CREDITS), 3, true);
+  const invoices = bills.filter((b) => b.type === 'invoice');
+  const creditMemos = bills.filter((b) => b.type === 'credit_memo');
+  if (invoices.length > MAX_INVOICES || creditMemos.length > MAX_CREDITS) return NONE;
+  const credits = choices(creditMemos, 3, true);
   const found: Suggestions[] = [];
   for (const inv of choices(invoices, 4, false)) {
     for (const cm of credits) {
@@ -94,7 +97,9 @@ export async function suggestFor(db: Db, ctx: Ctx, dataDir: string, receiptId: s
   // The kept reading, else the stored file is read again (a restart or 30 quiet minutes has cleared it).
   let reading = cachedReading(ctx.orgId, receipt.sha256, null);
   if (!reading) {
-    await readDocument(db, ctx, await readFile(storedPath(dataDir, receipt.sha256)), { source: receipt.source === 'scan' ? 'scan' : 'upload' });
+    // A file that cannot be read back is not an error here: the amount alone is still advice.
+    const file = await readFile(storedPath(dataDir, receipt.sha256)).catch(() => null);
+    if (file) await readDocument(db, ctx, file, { source: receipt.source === 'scan' ? 'scan' : 'upload' });
     reading = cachedReading(ctx.orgId, receipt.sha256, null);
   }
   if (reading) {

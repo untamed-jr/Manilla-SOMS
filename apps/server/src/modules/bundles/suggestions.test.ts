@@ -1,7 +1,9 @@
 // Plan 3 Task 6: which open invoices a receipt probably pays (spec 5.4). Suggestions are only advice: nothing is changed.
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { normalizeInvoiceNumber } from '@manila/shared';
+import { rmSync } from 'node:fs';
 import { documents, organizations, vendors } from '../../db/schema.ts';
+import { storedPath } from '../files/store.ts';
 import { createTestApp, TEST_ORG_ID } from '../../test/helpers.ts';
 import { clearReadings } from '../reader/cache.ts';
 import { drawPages } from '../reader/test/fixtures.ts';
@@ -31,7 +33,7 @@ async function addVendor(orgId: string, name: string): Promise<string> {
 }
 
 /** A bill straight into the table: suggestions only look at rows. */
-async function bill(type: 'invoice' | 'credit_memo', number: string, cents: number, o: { vendor?: string; orgId?: string; location?: 'open_bills' | 'folder' | 'bundle' } = {}): Promise<string> {
+async function bill(type: 'invoice' | 'credit_memo', number: string, cents: number, o: { vendor?: string; orgId?: string; location?: 'open_bills' | 'folder' | 'bundle'; noPayment?: boolean } = {}): Promise<string> {
   const [d] = await t.db
     .insert(documents)
     .values({
@@ -48,6 +50,7 @@ async function bill(type: 'invoice' | 'credit_memo', number: string, cents: numb
       totalCents: cents,
       source: 'upload',
       location: o.location ?? 'open_bills',
+      noPayment: o.noPayment ?? false,
       createdBy: filer.ctx.user.id,
     })
     .returning();
@@ -165,5 +168,39 @@ describe('who may ask, and about what', () => {
     expect((await suggest(foreign)).statusCode).toBe(404);
     await t.db.update(documents).set({ location: 'trash' }).where(eq(documents.id, r));
     expect((await suggest(r)).statusCode).toBe(404);
+  }, SLOW);
+});
+
+describe('hard cases', () => {
+  it('still answers by amount when the stored file is gone and no reading is kept', async () => {
+    const a = await bill('invoice', 'CR-5101', 41200);
+    const r = await receipt(['Payment received, thank you'], 41200);
+    const [row] = await t.db.select().from(documents).where(eq(documents.id, r));
+    rmSync(storedPath(t.dataDir, row!.sha256));
+    clearReadings();
+    expect(await ids(r)).toEqual({ invoiceIds: [a], creditMemoIds: [] });
+  }, SLOW);
+
+  it('uses the kept reading the second time: the answer is the same even if the file has gone', async () => {
+    const a = await bill('invoice', 'CR-5201', 12345);
+    const r = await receipt(['Invoices paid: CR-5201'], 99900);
+    expect((await ids(r)).invoiceIds).toEqual([a]);
+    const [row] = await t.db.select().from(documents).where(eq(documents.id, r));
+    rmSync(storedPath(t.dataDir, row!.sha256));
+    expect((await ids(r)).invoiceIds).toEqual([a]);
+  }, SLOW);
+
+  it('never suggests another organization\'s bill, even one that points at this organization\'s vendor, nor a bill filed as No payment', async () => {
+    const [orgB] = await t.db.insert(organizations).values({ name: 'Other Clinic' }).returning();
+    await bill('invoice', 'CR-5301', 41200, { orgId: orgB!.id });
+    await bill('invoice', 'CR-5301', 41200, { noPayment: true });
+    const r = await receipt(['Invoices paid: CR-5301'], 41200);
+    expect(await ids(r)).toEqual({ invoiceIds: [], creditMemoIds: [] });
+  }, SLOW);
+
+  it('suggests nothing by amount when the vendor has more bills than are searched, since a hidden one could also fit', async () => {
+    for (let i = 0; i < 31; i++) await bill('invoice', `CR-${6000 + i}`, 1000 + i);
+    const r = await receipt(['Payment received, thank you'], 1005);
+    expect(await ids(r)).toEqual({ invoiceIds: [], creditMemoIds: [] });
   }, SLOW);
 });

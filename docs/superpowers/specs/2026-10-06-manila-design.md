@@ -1,6 +1,6 @@
 # Manila: Design Spec
 
-- **Date:** October 6, 2026 (amended October 8 and October 12, 2026)
+- **Date:** October 6, 2026 (amended October 8, October 12 and November 17, 2026)
 - **Status:** Approved by the owner, with the amendments below
 - **First customer:** Sherman Oaks Medical Supplies
 - **Target:** Beta testing in December 2026, version 1.0.0 live on January 1, 2027
@@ -36,6 +36,13 @@ Decided by the owner while Plan 3 (the reader) was written. The sections named w
 - **How reading works on screen** (5.1, 5.3, 7). Reading starts as soon as a file is chosen or a phone scan is made, and fills in the details, marked "Read by Manila", for the person to check. Nothing is saved until the person presses **Save**. A detail the person already typed is never replaced, and a type the person chose is never changed. When Manila cannot tell whether a document is an invoice, a credit memo or a receipt (a sales order, a statement), it leaves the choice to the person. Manila fills in only vendors it already knows; a new vendor is still asked about first (5.7).
 - **What Manila learns** (7, 11.3). When the person corrects or fills in a detail before the first Save, Manila remembers, for that vendor in that company, the label printed next to it, and the web or email addresses on the document when it could not tell the vendor. An address seen on two vendors' documents is never used. Corrections made later in Edit details do not teach.
 - **Receipts** (5.3, 5.4, 7). The invoices a receipt pays are read and shown when it is added, and used for suggestions when it is attached; they are not kept as a separate detail. A suggestion by amount is made only when exactly one choice of bills adds up to the receipt.
+
+
+### Amendments, November 17, 2026
+
+Decided by the owner. To be built as its own task after Plan 3 (see `docs/HANDOFF.md`). Section 4.1 and section 5.2 gain the rule below once it is built.
+
+- **DO NOT PAY hold on an open bill** (4.1, 5.2). An Admin or Filer can mark any invoice or credit memo in Open Bills **DO NOT PAY**. Manila asks **who asked for it** (a name typed in words, required, for example "Maria in purchasing" or "the vendor") and offers an optional **Notes** box (for example the reason, a credit expected, a refund expected). The bill shows a clear DO NOT PAY tag with who asked, the notes, and who marked it and when. While a bill is on hold it cannot be ticked for a bundle and cannot be attached to a receipt; the server refuses it, not only the screen. A hold is cleared with **Clear hold** (Admin or Filer), which asks how it was settled (required, kept); after that the bill is a normal open bill. Edit details, Move to Trash and File directly still work on a held bill (File directly keeps its own questions). Setting and clearing a hold are each recorded in the audit trail. Viewers cannot set or clear a hold.
 
 ## 1. Purpose
 

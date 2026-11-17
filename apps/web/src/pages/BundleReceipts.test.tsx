@@ -2,7 +2,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { http } from 'msw';
 import { describe, expect, it } from 'vitest';
-import type { Role } from '@manila/shared';
+import type { Reading, Role } from '@manila/shared';
 import { bundleItem, type FakeFolder } from '../test/cabinet.ts';
 import { renderApp } from '../test/render.tsx';
 import { errorBody, makeUser, server, useFakeApi } from '../test/server.ts';
@@ -402,5 +402,33 @@ describe('Replacing a receipt', () => {
     await user.upload(dialog().getByLabelText(/^Receipt file/), pdf('two.pdf'));
     expect(dialog().queryByLabelText('Payment date for one.pdf')).not.toBeInTheDocument();
     expect(dialog().getByLabelText('Payment date for two.pdf')).toBeInTheDocument();
+  });
+});
+
+describe('Reading a receipt file in the receipt windows (plan 3)', () => {
+  const receiptRead: Reading = { status: 'read', type: 'receipt', fromPicture: false, parts: null, fields: { vendorName: 'Permobil', number: null, date: '2027-02-03', poNumber: null, totalCents: 2000, paidInvoiceNumbers: ['INV-500'] } };
+
+  it('fills a blank payment date and amount with the Read by Manila tag, and the tag goes when the person edits the box', async () => {
+    const { sent, user } = await openFolder('filer', { reader: { answer: receiptRead } });
+    await user.click(screen.getByRole('button', { name: 'Add another receipt' }));
+    await user.upload(dialog().getByLabelText(/^Receipt file/), pdf('second.pdf'));
+    await waitFor(() => expect(dialog().getByLabelText('Payment date for second.pdf')).toHaveValue('2027-02-03'));
+    expect(dialog().getByLabelText('Amount paid for second.pdf')).toHaveValue('20.00');
+    expect(dialog().getAllByText('Read by Manila')).toHaveLength(2);
+    expect(sent.reads).toEqual([{ name: 'second.pdf', source: 'upload' }]);
+    await user.type(dialog().getByLabelText('Amount paid for second.pdf'), '5');
+    expect(dialog().getAllByText('Read by Manila')).toHaveLength(1);
+  });
+
+  it('never changes a box the person filled before the reading arrived', async () => {
+    let release!: () => void;
+    const { user } = await openFolder('filer', { reader: { answer: receiptRead, hold: new Promise<void>((r) => (release = r)) } });
+    await user.click(screen.getByRole('button', { name: 'Add another receipt' }));
+    await user.upload(dialog().getByLabelText(/^Receipt file/), pdf('second.pdf'));
+    fireEvent.change(dialog().getByLabelText('Payment date for second.pdf'), { target: { value: '2027-03-09' } });
+    release();
+    await waitFor(() => expect(dialog().getByLabelText('Amount paid for second.pdf')).toHaveValue('20.00'));
+    expect(dialog().getByLabelText('Payment date for second.pdf')).toHaveValue('2027-03-09');
+    expect(dialog().getAllByText('Read by Manila')).toHaveLength(1);
   });
 });

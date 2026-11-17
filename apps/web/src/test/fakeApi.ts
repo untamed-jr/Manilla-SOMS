@@ -4,6 +4,7 @@ import { adminHandlers, type AdminFake } from './admin.ts';
 import { billsModel, type FakeBill, type FakeReceipt } from './bills.ts';
 import { cabinetHandlers, type FakeFolder } from './cabinet.ts';
 import { errorBody } from './errors.ts';
+import { readerHandlers, type ReaderFake } from './reader.ts';
 
 export type TestUser = SessionUser;
 export type TestYear = YearSummary;
@@ -42,6 +43,8 @@ export type FakeOptions = {
   lostUploads?: number[];
   /** The Trash, users and audit trail, answered like the server. */
   admin?: AdminFake;
+  /** What the reader answers to a file sent to be read (Plan 3). */
+  reader?: ReaderFake;
   /** Several people who can sign in (by username, all with `password`). Without it, only `loginAs` can. */
   accounts?: Record<string, TestUser>;
 };
@@ -73,6 +76,7 @@ export function buildFakeApi(opts: FakeOptions = {}) {
   });
   const cabinet = cabinetHandlers({ folders, years: yearList, getUser: () => user, holdUpload: opts.holdUpload, dropUploadReplies: opts.dropUploadReplies, lostUploads: opts.lostUploads, bills });
   const admin = adminHandlers(() => user, opts.admin ?? {});
+  const reader = readerHandlers(opts.reader);
   const handlers = [
     http.get('/api/health', () =>
       opts.version === 'fail' ? new HttpResponse(null, { status: 500 }) : HttpResponse.json({ ok: true, version: opts.version ?? 'Beta 0.3.0' }),
@@ -122,6 +126,7 @@ export function buildFakeApi(opts: FakeOptions = {}) {
     ...bills.handlers,
     ...cabinet.handlers,
     ...admin.handlers,
+    ...reader.handlers,
   ];
-  return { handlers, sent: Object.assign(sent, { cabinet: cabinet.sent, bills: bills.sent, model: bills, admin: admin.sent }) };
+  return { handlers, sent: Object.assign(sent, { cabinet: cabinet.sent, bills: bills.sent, model: bills, admin: admin.sent, reads: reader.reads }) };
 }

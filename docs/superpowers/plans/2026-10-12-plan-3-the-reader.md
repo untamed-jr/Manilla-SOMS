@@ -323,7 +323,7 @@ docs/checklists/plan-3-owner-checklist.md                                       
 
 **Tests (write first):** choosing a file fills the boxes and the type and shows the banner; a box typed before the reading arrives keeps the typed value; a chosen type is not changed; **Save** during reading sends what is on screen and the reading result is then ignored; a read total of 0.00 on an invoice pre-selects File directly and the person can switch back; nothing read leaves every box blank with the message; a scan sends `source: 'scan'`; a scan in two parts and an Other document from a folder send no read request; the first save request carries no confirm flag (as before); a receipt file in Attach receipt gets its date and amount; the receipt's invoice numbers are shown and not sent.
 
-- [ ] **Steps 1 to 5** with `pnpm --filter @manila/web test`. Commit `feat: Add document shows what Manila read for the person to check`.
+- [x] **Steps 1 to 5** with `pnpm --filter @manila/web test`. Commit `feat: Add document shows what Manila read for the person to check`.
 
 ### Task 6: Invoice suggestions
 

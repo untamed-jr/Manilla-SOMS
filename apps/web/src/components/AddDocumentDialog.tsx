@@ -1,16 +1,18 @@
 import { useQuery } from '@tanstack/react-query';
-import { lazy, Suspense, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { MAX_PART_LABEL_LENGTH, partLabel, type DocumentDto, SCAN_PARTS_OTHER_ONLY_MESSAGE, type FolderListItem, type UploadResult, type YearSummary } from '@manila/shared';
 import { api } from '../api.ts';
 import { canScanWithCamera } from '../config.ts';
 import type { ScanPage } from '../scan/makePdf.ts';
 import { newUploadKey } from '../uploadKey.ts';
 import { useRefreshCabinet } from '../folders.ts';
+import { BOXES, fillFrom, useReading, type BoxName } from '../reading.ts';
 import { parseCreditMemoAmount, parseDollars } from '../format.ts';
 import { useConfirmFlow, type ConfirmFlags } from './ConfirmFlow.tsx';
 import { Dialog } from './Dialog.tsx';
 import { DOC_TYPES, DocumentFields, EMPTY_FIELDS, withAmount, type DocType, type Fields, type FolderRef } from './DocumentFields.tsx';
 import { FileDrop } from './FileDrop.tsx';
+import { ReadBanner } from './ReadBanner.tsx';
 import { sendScanParts, type UploadPart } from './sendScanParts.ts';
 import type { ScanUpload } from './ScanPages.tsx';
 
@@ -104,9 +106,38 @@ export function AddDocumentDialog({ initial = {}, onClose, onAdded }: Props) {
     setUploads([{ file: chosen, uploadKey: newUploadKey() }]);
     setScanned(false);
     setPages([]);
+    setReadStopped(false);
   };
   const [type, setType] = useState<DocType | null>(initial.type ?? null);
   const [fields, setFields] = useState<Fields>(EMPTY_FIELDS);
+  // Reading (plan 3): Manila fills only boxes the person has not touched, and tags them until the person edits them.
+  const [touched, setTouched] = useState<ReadonlySet<BoxName>>(new Set());
+  const [readBoxes, setReadBoxes] = useState<ReadonlySet<BoxName>>(new Set());
+  // Set when Save is chosen, so a reading still on its way is cancelled and never changes what was sent.
+  const [readStopped, setReadStopped] = useState(false);
+  const reader = useReading(file === null || inParts || initial.folder !== undefined || readStopped ? null : { file, source: scanned ? 'scan' : 'upload' });
+  const reading = reader.reading;
+  const lastApplied = useRef<unknown>(null);
+  useEffect(() => {
+    if (reader.state !== 'done' || reading?.status !== 'read' || lastApplied.current === reading) return;
+    lastApplied.current = reading;
+    const chosen = type ?? reading.type;
+    if (type === null && reading.type !== null) setType(reading.type);
+    const filled = fillFrom(fields, chosen, reading.fields, touched);
+    // A read total of 0.00 on an invoice pre-selects File directly, as typing it would.
+    setFields(filled.filled.includes('amount') ? withAmount(filled.fields, chosen === 'invoice' ? 'invoice' : null, filled.fields.amount) : filled.fields);
+    setReadBoxes(new Set(filled.filled));
+    // fields, type and touched are read as they are when the reading arrives, which is what "not touched yet" means.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [reader.state, reading]);
+  /** Every change the person makes marks those boxes as touched: Manila never overwrites them, and their tag goes. */
+  const edit = (next: Fields) => {
+    const changed = BOXES.filter((box) => next[box] !== fields[box]);
+    setFields(next);
+    if (changed.length === 0) return;
+    setTouched((now) => new Set([...now, ...changed]));
+    setReadBoxes((now) => new Set([...now].filter((box) => !changed.includes(box))));
+  };
 
   const vendors = useQuery({ queryKey: ['vendors'], queryFn: async () => (await api.get<{ vendors: { id: string; name: string }[] }>('/api/vendors')).vendors });
   const years = useQuery({ queryKey: ['years'], queryFn: () => api.get<YearSummary[]>('/api/years'), enabled: type === 'misc' && !initial.folder });
@@ -170,6 +201,7 @@ export function AddDocumentDialog({ initial = {}, onClose, onAdded }: Props) {
               setPages(kept);
               setUploads(made);
               setScanned(true);
+              setReadStopped(false);
               setStep('details');
             }}
           />
@@ -197,12 +229,13 @@ export function AddDocumentDialog({ initial = {}, onClose, onAdded }: Props) {
             </label>
           ))}
         </fieldset>
+        <ReadBanner {...reader} />
         {inParts && type !== null && type !== 'misc' && <p role="alert" className="message message--error">{SCAN_PARTS_OTHER_ONLY_MESSAGE}</p>}
         {type && (
           <DocumentFields
             type={type}
             value={fields}
-            onChange={setFields}
+            onChange={edit}
             vendors={(vendors.data ?? []).map((v) => v.name)}
             fixedFolder={initial.folder}
             openYears={openYears}
@@ -210,13 +243,19 @@ export function AddDocumentDialog({ initial = {}, onClose, onAdded }: Props) {
             folders={folders.data ?? null}
             disabled={save.busy}
             parts={inParts ? { labelMaxLength: MAX_PART_LABEL_LENGTH, names: names && `Saved as ${names}.` } : undefined}
+            readBoxes={readBoxes}
+            paidInvoices={type === 'receipt' && reading?.status === 'read' ? reading.fields.paidInvoiceNumbers : undefined}
           />
         )}
       </form>
       {save.error && <p role="alert" className="message message--error">{save.error.message}</p>}
       <div className="dialog__actions">
         <button type="button" className="button button--light" disabled={save.busy} onClick={onClose}>Cancel</button>
-        <button type="button" className="button" disabled={!ready} onClick={() => type && ready && save.start({ uploads, scanned, type, fields })}>
+        <button type="button" className="button" disabled={!ready} onClick={() => {
+          if (!type || !ready) return;
+          setReadStopped(true);
+          save.start({ uploads, scanned, type, fields });
+        }}>
           {save.busy ? 'Saving…' : 'Save'}
         </button>
       </div>

@@ -2,6 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { normalizeInvoiceNumber, normalizeVendorName, parseAmountCents } from '@manila/shared';
+import { AppError } from '../lib/errors.ts';
 import { PdfWorkerFailed } from '../modules/files/pdf-guard.ts';
 import { sniffMime } from '../modules/files/sniff.ts';
 import { findFields, type FindContext, type Found, type Hint } from '../modules/reader/fields.ts';
@@ -52,7 +53,7 @@ const COLUMNS = ['file', 'pages', 'document_type', 'vendor', 'invoice_or_memo_nu
 
 /** The tab-separated answers (plan 3, task 7). Extra columns are ignored; a file holding two documents has a row each. */
 export function parseAnswers(text: string): Answer[] {
-  const lines = text.split(/\r?\n/).filter((l) => l.trim() !== '');
+  const lines = text.replace(/^\uFEFF/, '').split(/\r?\n/).filter((l) => l.trim() !== '');
   const head = (lines[0] ?? '').split('\t').map((h) => h.trim().toLowerCase());
   const at = COLUMNS.map((name) => head.indexOf(name));
   if (at.some((i) => i < 0)) throw new Error(`The answers file must start with a header line holding these columns, separated by tabs: ${COLUMNS.join(', ')}.`);
@@ -84,8 +85,11 @@ const same = (expected: string, got: string | null, norm: (s: string) => string)
   return expected !== '' && norm(expected) === norm(got) ? 'right' : 'wrong';
 };
 
-/** Right, blank or wrong for each detail of one document (null: not measured, e.g. a receipt has no PO). */
-function judge(a: Answer, found: Found): Record<Detail, Verdict | null> {
+/**
+ * Right, blank or wrong for each detail of one document (null: not measured, e.g. a receipt has no PO). An answer that
+ * is blank where the reader found something counts as wrong: Manila would have put a value where a person says none belongs.
+ */
+export function judge(a: Answer, found: Found): Record<Detail, Verdict | null> {
   const f = found.fields;
   const receipt = a.type === 'receipt';
   let number: Verdict;
@@ -169,7 +173,8 @@ export async function checkFolder(folder: string, answersFile: string | null, op
         if (taken.fromPicture) report.fromPicture += 1;
       }
     } catch (error) {
-      if (!(error instanceof PdfWorkerFailed) && !(error instanceof Error)) throw error;
+      // Only the failures a hostile or damaged file is expected to cause count as "could not be read"; a bug must show.
+      if (!(error instanceof PdfWorkerFailed) && !(error instanceof AppError)) throw error;
     }
     if (pages === null) {
       report.unreadable += 1;
@@ -180,7 +185,7 @@ export async function checkFolder(folder: string, answersFile: string | null, op
     times.push(Date.now() - started);
     if (ranges.length > 1) {
       report.split.offered += 1;
-      if (rows.length <= 1) report.split.unexpected += 1;
+      if (key !== null && rows.length <= 1) report.split.unexpected += 1;
     }
     if (rows.length > 1) report.split.expected += 1;
     const offeredRight = ranges.length > 1 && ranges.length === rows.length && rows.every((r, i) => r.first === ranges[i]!.first && r.last === ranges[i]!.last);
@@ -250,28 +255,26 @@ export function formatReport(r: Report): string {
 
 const USAGE = 'Usage: pnpm read-check <folder> [--answers <file.tsv>] [--learn] [--org "<company name>"]';
 
-async function main(argv: string[]): Promise<void> {
-  const args = [...argv];
-  const take1 = (flag: string): string | null => {
-    const i = args.indexOf(flag);
-    if (i < 0) return null;
-    const [, value] = args.splice(i, 2);
-    return value ?? null;
-  };
-  const answers = take1('--answers');
-  const org = take1('--org');
-  const learn = args.includes('--learn');
-  const folder = args.find((a) => !a.startsWith('--'));
-  if (!folder) {
-    console.log(USAGE);
-    process.exitCode = 1;
-    return;
-  }
+export async function main(argv: string[]): Promise<void> {
   try {
+    const args = [...argv];
+    const take1 = (flag: string): string | null => {
+      const i = args.indexOf(flag);
+      if (i < 0) return null;
+      const [, value] = args.splice(i, 2);
+      if (value === undefined || value.startsWith('--')) throw new Error(`${flag} needs a value. ${USAGE}`);
+      return value;
+    };
+    const answers = take1('--answers');
+    const org = take1('--org');
+    const learn = args.includes('--learn');
+    const folder = args.find((a) => !a.startsWith('--'));
+    if (!folder) throw new Error(`No folder was given. ${USAGE}`);
     console.log(formatReport(await checkFolder(folder, answers, { learn, ...(org ? { orgName: org } : {}) })));
   } catch (error) {
     // Only this tool's own plain sentences are shown; anything else could carry a path or a name.
-    console.log(error instanceof Error && error.message.startsWith('The answers file') ? error.message : 'The check could not run. Check the folder and the answers file, then try again.');
+    const own = error instanceof Error && (error.message.startsWith('The answers file') || error.message.endsWith(USAGE));
+    console.log(own ? (error as Error).message : 'The check could not run. Check the folder and the answers file, then try again.');
     process.exitCode = 1;
   }
 }

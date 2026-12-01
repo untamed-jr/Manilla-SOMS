@@ -386,7 +386,7 @@ Also: all 3 files holding two documents get the right split offer and no other f
 
 **Tests (write first):** Review Focus 10, plus: a 1-page part; refusing `last` past the end, `split` on a JPEG, `split` with `scanPart`; each part asks its own questions (vendor, duplicate, folder) and keeps its own upload key; a repeated part request returns the saved part; a Viewer can open the original of a filed part but not of an open bill; the screen flow through two parts, and closing after the first.
 
-- [ ] **Steps 1 to 5**, plus the PostgreSQL run. Commit `feat: split a PDF that holds more than one document, keeping the original`.
+- [x] **Steps 1 to 5**, plus the PostgreSQL run. Commit `feat: split a PDF that holds more than one document, keeping the original`.
 
 ### Task 9: Journeys, owner checklist, release `0.4.0-beta`
 

@@ -13,6 +13,7 @@ import { makePdfPart } from '../files/pdf-guard.ts';
 import { storeOriginals } from '../files/store-original.ts';
 import { cacheKeepReading, clearReadings } from '../reader/cache.ts';
 import { lockedPdf } from '../reader/test/fixtures.ts';
+import { objectStreamBomb, selfRepeatingPageTree } from '../../test/hostile-pdfs.ts';
 
 // Records the order content locks are taken in, and lets a test hold a request right after it has taken them.
 const locks = vi.hoisted(() => ({ order: [] as string[], holdAfter: undefined as undefined | { count: number; until: Promise<void>; reached: () => void } }));
@@ -224,6 +225,13 @@ describe('splitting a PDF into separate documents', () => {
     expect(await t.db.select().from(documents)).toEqual([]);
     expect(await creates()).toEqual([]);
     expect(onDisk(sha256(original))).toBe(false);
+  });
+
+  it('refuses a hostile PDF that has to be stopped, and splits a normal one straight after', { timeout: 60_000 }, async () => {
+    for (const hostile of [objectStreamBomb(60), selfRepeatingPageTree(25)]) {
+      await expectRefused(await upload(inv({ split: { first: 1, last: 1 } }), hostile), SPLIT_UNREADABLE_MESSAGE);
+    }
+    expect((await upload(inv(), await twoDocumentPdf())).statusCode).toBe(200);
   });
 
   it('asks each part its own questions: vendor, duplicate and folder', async () => {

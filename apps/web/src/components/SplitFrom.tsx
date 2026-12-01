@@ -7,7 +7,7 @@ export function SplitFrom({ document: d }: { document: DocumentDto }) {
   if (!d.splitFrom) return null;
   return (
     <p className="muted">
-      {madeFromText(d.splitFrom.first, d.splitFrom.last, d.splitFrom.originalName)}.{' '}
+      <span>{madeFromText(d.splitFrom.first, d.splitFrom.last, d.splitFrom.originalName)}</span>{' '}
       <a href={fileHref(`/api/documents/${d.id}/original`)} target={fileLinkTarget()} rel="noopener noreferrer">
         {OPEN_ORIGINAL_LABEL}
         <span className="sr-only"> {fileLinkNote()}</span>

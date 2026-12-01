@@ -5,7 +5,7 @@ export type VendorCandidate = { id: string; name: string; keys: string[] };
 
 /**
  * Damerau-Levenshtein distance (the "optimal string alignment" form): how many single-character insertions, deletions,
- * changes or swaps of two neighbouring characters turn `a` into `b`. "permoibl" is one step from "permobil".
+ * changes or swaps of two neighbouring characters turn `a` into `b`. "palmwodo" is one step from "palmwood".
  */
 export function editDistance(a: string, b: string): number {
   const rows = a.length + 1;
@@ -34,7 +34,7 @@ function isClose(typed: string, key: string, distance: number): boolean {
 }
 
 /**
- * Up to `max` known vendors whose spelling is close to the typed key (spec 5.7, "Did you mean Permobil?"), closest first,
+ * Up to `max` known vendors whose spelling is close to the typed key (spec 5.7, "Did you mean Palmwood?"), closest first,
  * then A to Z. Each vendor appears once, ranked by its closest spelling. Pure: the caller passes this organization's vendors.
  */
 export function suggestVendors(typedKey: string, candidates: VendorCandidate[], max = 3): { id: string; name: string }[] {

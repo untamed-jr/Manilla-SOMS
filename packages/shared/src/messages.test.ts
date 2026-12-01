@@ -83,14 +83,14 @@ describe('duplicateMessage', () => {
 
 describe('noTotalMessage', () => {
   it('names the document that has no total, and how to fix it', () => {
-    expect(noTotalMessage({ type: 'invoice', invoiceNumber: '123', vendorName: 'Permobil', docDate: '2026-12-18' })).toBe(
-      'Invoice 123 from Permobil has no total. Add it with Edit details, then try again.',
+    expect(noTotalMessage({ type: 'invoice', invoiceNumber: '123', vendorName: 'Palmwood', docDate: '2026-12-18' })).toBe(
+      'Invoice 123 from Palmwood has no total. Add it with Edit details, then try again.',
     );
-    expect(noTotalMessage({ type: 'credit_memo', invoiceNumber: 'CM-7', vendorName: 'Permobil', docDate: '2026-12-18' })).toBe(
-      'Credit memo CM-7 from Permobil has no total. Add it with Edit details, then try again.',
+    expect(noTotalMessage({ type: 'credit_memo', invoiceNumber: 'CM-7', vendorName: 'Palmwood', docDate: '2026-12-18' })).toBe(
+      'Credit memo CM-7 from Palmwood has no total. Add it with Edit details, then try again.',
     );
-    expect(noTotalMessage({ type: 'receipt', invoiceNumber: null, vendorName: 'Permobil', docDate: '2027-01-14' })).toBe(
-      'The receipt from Permobil paid on 2027-01-14 has no amount. Add it with Edit details, then try again.',
+    expect(noTotalMessage({ type: 'receipt', invoiceNumber: null, vendorName: 'Palmwood', docDate: '2027-01-14' })).toBe(
+      'The receipt from Palmwood paid on 2027-01-14 has no amount. Add it with Edit details, then try again.',
     );
   });
 });
@@ -105,11 +105,11 @@ describe('plural', () => {
 
 describe('the ask-first questions', () => {
   it('says which vendor it does not know, as typed', () => {
-    expect(vendorNotFoundMessage('Permoibl')).toBe('I don\'t know a vendor called "Permoibl".');
+    expect(vendorNotFoundMessage('Palmwodo')).toBe('I don\'t know a vendor called "Palmwodo".');
   });
 
   it('says the vendor has no folder in that year yet', () => {
-    expect(folderNotFoundMessage('Permobil', 2027)).toBe('Permobil has no folder in 2027 yet.');
+    expect(folderNotFoundMessage('Palmwood', 2027)).toBe('Palmwood has no folder in 2027 yet.');
   });
 
   it('asks to bring back an archived folder', () => {

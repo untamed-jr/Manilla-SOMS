@@ -2,7 +2,7 @@
 
 A digital filing cabinet for vendor invoices. It replaces the print, post and file routine: bills wait in an Open Bills folder, and paid bills are filed in manila folders by vendor with the receipt on top.
 
-First customer: Sherman Oaks Medical Supplies. Target: version 1.0.0 live on January 1, 2027.
+First customer: Example Medical Supplies. Target: version 1.0.0 live on January 1, 2027.
 
 "Manila" is a working name only. The final name is undecided.
 
@@ -67,7 +67,7 @@ Sign-in slowdown (not a setting; fixed): 5 wrong passwords for one username, or 
 
 ## Checking how well Manila reads
 
-`pnpm read-check "<full path of the folder>" --answers "<full path of the answers file>" --learn` reads every PDF and picture in a folder with the same code the server uses and prints **only counts**: how many documents were read, how many from pictures, how many split offers, how long a file took, and for each detail (type, vendor, number, date, PO, total) how many were right, blank and wrong. A document that missed something is named only by its place in the sorted list ("document 12: number, total"). It never prints a file name, a word, a value or an amount, nothing is saved, and nothing leaves the computer. Always give full paths (the command runs inside the `apps/server` folder).
+`pnpm read-check "<full path of the folder>" --answers "<full path of the answers file>" --org "<your company name>" --learn` reads every PDF and picture in a folder with the same code the server uses and prints **only counts**: how many documents were read, how many from pictures, how many split offers, how long a file took, and for each detail (type, vendor, number, date, PO, total) how many were right, blank and wrong. A document that missed something is named only by its place in the sorted list ("document 12: number, total"). It never prints a file name, a word, a value or an amount, nothing is saved, and nothing leaves the computer. `--org` is your own company name, so the reader never takes it for a vendor. Always give full paths (the command runs inside the `apps/server` folder).
 
 The answers file is plain text with a tab between columns and this first line: `file`, `pages`, `document_type`, `vendor`, `invoice_or_memo_number`, `date`, `po_number`, `total_dollars`. One row per document; a PDF holding two documents has a row each, with its pages (`1-2`, `3-4`). `document_type` is `invoice`, `credit_memo`, `receipt` or `other`. For a receipt the number column lists the invoices it pays, separated by commas. A vendor with two spellings is written `Name (Other name)`. Without `--answers` only the reading counts are given; `--learn` then reads again after one correction per vendor, as a person's confirm would teach Manila.
 

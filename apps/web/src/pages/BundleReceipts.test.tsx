@@ -10,11 +10,11 @@ import { errorBody, makeUser, server, useFakeApi } from '../test/server.ts';
 const FOLDER_ID = '00000000-0000-4000-8000-0000000c0001';
 const BUNDLE_ID = '00000000-0000-4000-8000-0000000d0001';
 
-/** A Permobil folder for 2027 holding one bundle: a receipt dated Jan 14 and the invoice it paid. */
-const permobil = (): FakeFolder => ({
+/** A Palmwood folder for 2027 holding one bundle: a receipt dated Jan 14 and the invoice it paid. */
+const palmwood = (): FakeFolder => ({
   id: FOLDER_ID,
   year: 2027,
-  title: 'Permobil',
+  title: 'Palmwood',
   vendorId: 'vendor-1',
   items: [
     bundleItem({
@@ -30,19 +30,19 @@ const permobil = (): FakeFolder => ({
 });
 
 const openBills = () => [
-  { vendorName: 'Permobil', invoiceNumber: 'INV-400', docDate: '2026-12-20', totalCents: 1000 },
-  { vendorName: 'Permobil', invoiceNumber: 'INV-500', docDate: '2026-12-22', totalCents: 2000 },
-  { vendorName: 'Invacare', invoiceNumber: 'INV-900', docDate: '2026-12-22', totalCents: 3000 },
+  { vendorName: 'Palmwood', invoiceNumber: 'INV-400', docDate: '2026-12-20', totalCents: 1000 },
+  { vendorName: 'Palmwood', invoiceNumber: 'INV-500', docDate: '2026-12-22', totalCents: 2000 },
+  { vendorName: 'Ironbark', invoiceNumber: 'INV-900', docDate: '2026-12-22', totalCents: 3000 },
 ];
 
 const pdf = (name: string) => new File(['%PDF-1.4 test'], name, { type: 'application/pdf' });
 const dialog = () => within(screen.getByRole('dialog'));
 
 async function openFolder(role: Role = 'filer', extra: Parameters<typeof useFakeApi>[0] = {}) {
-  const sent = useFakeApi({ user: makeUser(role), folders: [permobil()], openBills: openBills(), ...extra });
+  const sent = useFakeApi({ user: makeUser(role), folders: [palmwood()], openBills: openBills(), ...extra });
   const user = userEvent.setup();
   renderApp(`/folders/${FOLDER_ID}`);
-  await screen.findByRole('heading', { level: 1, name: 'Permobil' });
+  await screen.findByRole('heading', { level: 1, name: 'Palmwood' });
   await screen.findByText('Receipt Jan 14, 2027');
   return { sent, user };
 }
@@ -77,8 +77,8 @@ describe('Adding another receipt to a bundle', () => {
     expect(dialog().getByText('Already included')).toBeInTheDocument();
     const boxes = await dialog().findAllByRole('checkbox');
     expect(boxes.map((b) => b.getAttribute('aria-label'))).toEqual([
-      'Select invoice INV-400 from Permobil',
-      'Select invoice INV-500 from Permobil',
+      'Select invoice INV-400 from Palmwood',
+      'Select invoice INV-500 from Palmwood',
     ]);
     expect(boxes.every((b) => !(b as HTMLInputElement).checked)).toBe(true);
     expect(sent.bills.listRequests.at(-1)).toMatch(/^\?vendorId=/);
@@ -97,11 +97,11 @@ describe('Adding another receipt to a bundle', () => {
     expect(final.body).not.toHaveProperty('confirmAmountMismatch');
     expect(final.body.receiptId).toBe(sent.bills.bundleRequests[0]!.body.receiptId);
     expect(sent.cabinet.uploads).toHaveLength(1);
-    expect(sent.cabinet.uploads[0]!.meta).toEqual({ kind: 'receipt', vendorName: 'Permobil', paymentDate: '2027-02-03', totalCents: 2000 });
+    expect(sent.cabinet.uploads[0]!.meta).toEqual({ kind: 'receipt', vendorName: 'Palmwood', paymentDate: '2027-02-03', totalCents: 2000 });
 
     // The folder shows the bundle with its new receipt and invoice; the open bill left Open Bills.
     await screen.findByText('2 invoices');
-    await user.click(screen.getByRole('button', { name: /Permobil/ }));
+    await user.click(screen.getByRole('button', { name: /Palmwood/ }));
     expect(screen.getByRole('link', { name: /wire.pdf/ })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /second.pdf/ })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /INV-500|inv-500/ })).toBeInTheDocument();
@@ -221,7 +221,7 @@ describe('Adding another receipt to a bundle', () => {
     sent.model.openBills.splice(at, 1);
     await user.click(dialog().getByRole('button', { name: 'Add receipt' }));
     expect(await dialog().findByRole('alert')).toHaveTextContent('Refresh and try again.');
-    await waitFor(() => expect(dialog().queryByRole('checkbox', { name: 'Select invoice INV-400 from Permobil' })).not.toBeInTheDocument());
+    await waitFor(() => expect(dialog().queryByRole('checkbox', { name: 'Select invoice INV-400 from Palmwood' })).not.toBeInTheDocument());
     await user.click(dialog().getByRole('button', { name: 'Add receipt' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(sent.bills.bundleRequests.at(-1)!.body.invoiceIds).toEqual([]);
@@ -230,7 +230,7 @@ describe('Adding another receipt to a bundle', () => {
 
   it('lets credit memos be ticked with the extra invoices, and sends them apart', async () => {
     const { sent, user } = await openFolder('filer', {
-      openBills: [...openBills(), { vendorName: 'Permobil', invoiceNumber: 'CM-7', type: 'credit_memo', docDate: '2026-12-21', totalCents: -500 }],
+      openBills: [...openBills(), { vendorName: 'Palmwood', invoiceNumber: 'CM-7', type: 'credit_memo', docDate: '2026-12-21', totalCents: -500 }],
     });
     await user.click(screen.getByRole('button', { name: 'Add another receipt' }));
     // INV-400 ($10.00) minus CM-7 ($5.00).
@@ -239,12 +239,12 @@ describe('Adding another receipt to a bundle', () => {
     await user.click(await screen.findByRole('button', { name: 'Yes, include them' }));
     const boxes = await dialog().findAllByRole('checkbox');
     expect(boxes.map((b) => b.getAttribute('aria-label'))).toEqual([
-      'Select credit memo CM-7 from Permobil',
-      'Select invoice INV-400 from Permobil',
-      'Select invoice INV-500 from Permobil',
+      'Select credit memo CM-7 from Palmwood',
+      'Select invoice INV-400 from Palmwood',
+      'Select invoice INV-500 from Palmwood',
     ]);
     // The credit memo's amount is read out as a credit, not a bare minus sign.
-    expect(within(screen.getByRole('list', { name: 'Open bills from Permobil' })).getByText('credit of $5.00')).toHaveClass('sr-only');
+    expect(within(screen.getByRole('list', { name: 'Open bills from Palmwood' })).getByText('credit of $5.00')).toHaveClass('sr-only');
     await user.click(boxes[0]!);
     await user.click(boxes[1]!);
     await user.click(dialog().getByRole('button', { name: 'Add receipt' }));
@@ -284,7 +284,7 @@ describe('Adding another receipt to a bundle', () => {
   it('hides Add another receipt and Replace receipt from a viewer', async () => {
     const { user } = await openFolder('viewer');
     expect(screen.queryByRole('button', { name: 'Add another receipt' })).not.toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: /Permobil/ }));
+    await user.click(screen.getByRole('button', { name: /Palmwood/ }));
     expect(screen.queryByRole('button', { name: /Replace receipt/ })).not.toBeInTheDocument();
   });
 });
@@ -292,7 +292,7 @@ describe('Adding another receipt to a bundle', () => {
 describe('Replacing a receipt', () => {
   async function startReplace() {
     const page = await openFolder();
-    await page.user.click(screen.getByRole('button', { name: /Permobil/ }));
+    await page.user.click(screen.getByRole('button', { name: /Palmwood/ }));
     await page.user.click(screen.getByRole('button', { name: /Replace receipt/ }));
     return page;
   }
@@ -305,7 +305,7 @@ describe('Replacing a receipt', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
 
     expect(sent.cabinet.uploads).toHaveLength(1);
-    expect(sent.cabinet.uploads[0]!.meta).toEqual({ kind: 'receipt', vendorName: 'Permobil', paymentDate: '2027-01-15', totalCents: 421000 });
+    expect(sent.cabinet.uploads[0]!.meta).toEqual({ kind: 'receipt', vendorName: 'Palmwood', paymentDate: '2027-01-15', totalCents: 421000 });
     expect(sent.bills.bundleRequests).toHaveLength(1);
     const call = sent.bills.bundleRequests[0]!;
     expect(call.method).toBe('PUT');
@@ -381,7 +381,7 @@ describe('Replacing a receipt', () => {
 
   it('shows a receipt that is already on another bundle with the bundle named', async () => {
     const { user } = await startReplace();
-    const message = 'This receipt is already attached to the Permobil bundle paid on 2027-01-03. A receipt can belong to only one bundle.';
+    const message = 'This receipt is already attached to the Palmwood bundle paid on 2027-01-03. A receipt can belong to only one bundle.';
     server.use(http.put(`/api/bundles/${BUNDLE_ID}/receipts/:receiptId`, () => errorBody('RECEIPT_IN_USE', message, 409, { bundleId: 'x' })));
     await chooseReceipt(user, 'right.pdf', '2027-01-15');
     await user.click(dialog().getByRole('button', { name: 'Replace it' }));
@@ -406,7 +406,7 @@ describe('Replacing a receipt', () => {
 });
 
 describe('Reading a receipt file in the receipt windows (plan 3)', () => {
-  const receiptRead: Reading = { status: 'read', type: 'receipt', fromPicture: false, parts: null, fields: { vendorName: 'Permobil', number: null, date: '2027-02-03', poNumber: null, totalCents: 2000, paidInvoiceNumbers: ['INV-500'] } };
+  const receiptRead: Reading = { status: 'read', type: 'receipt', fromPicture: false, parts: null, fields: { vendorName: 'Palmwood', number: null, date: '2027-02-03', poNumber: null, totalCents: 2000, paidInvoiceNumbers: ['INV-500'] } };
 
   it('fills a blank payment date and amount with the Read by Manila tag, and the tag goes when the person edits the box', async () => {
     const { sent, user } = await openFolder('filer', { reader: { answer: receiptRead } });

@@ -5,48 +5,48 @@ const v = (id: string, name: string, ...aliases: string[]) => ({ id, name, keys:
 
 describe('editDistance', () => {
   it('counts insertions, deletions, changes and swapped neighbours as one step each', () => {
-    expect(editDistance('permobil', 'permobil')).toBe(0);
-    expect(editDistance('permoibl', 'permobil')).toBe(1); // two letters swapped
-    expect(editDistance('permobl', 'permobil')).toBe(1);
-    expect(editDistance('permobile', 'permobil')).toBe(1);
-    expect(editDistance('pernobil', 'permobil')).toBe(1);
+    expect(editDistance('palmwood', 'palmwood')).toBe(0);
+    expect(editDistance('palmwodo', 'palmwood')).toBe(1); // two letters swapped
+    expect(editDistance('palmwod', 'palmwood')).toBe(1);
+    expect(editDistance('palmwoode', 'palmwood')).toBe(1);
+    expect(editDistance('palnwood', 'palmwood')).toBe(1);
     expect(editDistance('', 'abc')).toBe(3);
     expect(editDistance('abc', '')).toBe(3);
-    expect(editDistance('medline', 'invacare')).toBeGreaterThan(3);
+    expect(editDistance('marlowe', 'ironbark')).toBeGreaterThan(3);
   });
 });
 
 describe('suggestVendors', () => {
-  const vendors = [v('1', 'Permobil'), v('2', 'Invacare'), v('3', 'Permobile'), v('4', 'Medline'), v('5', 'Sunrise Medical', 'srm')];
+  const vendors = [v('1', 'Palmwood'), v('2', 'Ironbark'), v('3', 'Palmwoode'), v('4', 'Marlowe'), v('5', 'Sunrise Medical', 'srm')];
 
   it('suggests close spellings, closest first, then A to Z', () => {
-    expect(suggestVendors('permoibl', vendors)).toEqual([
-      { id: '1', name: 'Permobil' },
-      { id: '3', name: 'Permobile' },
+    expect(suggestVendors('palmwodo', vendors)).toEqual([
+      { id: '1', name: 'Palmwood' },
+      { id: '3', name: 'Palmwoode' },
     ]);
-    expect(suggestVendors('permobi', vendors)).toEqual([
-      { id: '1', name: 'Permobil' },
-      { id: '3', name: 'Permobile' },
+    expect(suggestVendors('palmwoo', vendors)).toEqual([
+      { id: '1', name: 'Palmwood' },
+      { id: '3', name: 'Palmwoode' },
     ]);
   });
 
   it('allows two steps for a short name and three for one longer than 8 characters', () => {
-    expect(suggestVendors('mdlne', [v('4', 'Medline')])).toEqual([{ id: '4', name: 'Medline' }]); // 2 steps
-    expect(suggestVendors('mdln', [v('4', 'Medline')])).toEqual([]); // 3 steps, short name
-    expect(suggestVendors('invcre', [v('2', 'Invacare')])).toEqual([{ id: '2', name: 'Invacare' }]); // 2 steps
+    expect(suggestVendors('mrlwe', [v('4', 'Marlowe')])).toEqual([{ id: '4', name: 'Marlowe' }]); // 2 steps
+    expect(suggestVendors('mrlw', [v('4', 'Marlowe')])).toEqual([]); // 3 steps, short name
+    expect(suggestVendors('irnbrk', [v('2', 'Ironbark')])).toEqual([{ id: '2', name: 'Ironbark' }]); // 2 steps
     expect(suggestVendors('sunrse medcl', [v('5', 'Sunrise Medical')])).toEqual([{ id: '5', name: 'Sunrise Medical' }]); // 3 steps, long name
     expect(suggestVendors('snrse mdcl', [v('5', 'Sunrise Medical')])).toEqual([]); // 5 steps
   });
 
   it('suggests a vendor whose name starts with what was typed, or the other way round, from 3 characters', () => {
     expect(suggestVendors('sunrise', vendors)).toEqual([{ id: '5', name: 'Sunrise Medical' }]);
-    expect(suggestVendors('medline industries', vendors)).toEqual([{ id: '4', name: 'Medline' }]);
-    expect(suggestVendors('me', [v('4', 'Medline')])).toEqual([]);
+    expect(suggestVendors('marlowe industries', vendors)).toEqual([{ id: '4', name: 'Marlowe' }]);
+    expect(suggestVendors('me', [v('4', 'Marlowe')])).toEqual([]);
   });
 
   it('matches through an alias, and lists each vendor once with its best spelling', () => {
     expect(suggestVendors('srn', vendors)).toEqual([{ id: '5', name: 'Sunrise Medical' }]);
-    expect(suggestVendors('permobil', [v('1', 'Permobil', 'permobil usa', 'permobl')])).toEqual([{ id: '1', name: 'Permobil' }]);
+    expect(suggestVendors('palmwood', [v('1', 'Palmwood', 'palmwood usa', 'palmwod')])).toEqual([{ id: '1', name: 'Palmwood' }]);
   });
 
   it('never suggests a short name that shares no letter with what was typed', () => {

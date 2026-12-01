@@ -52,12 +52,12 @@ describe('RequireRole', () => {
   });
 
   it('lets a viewer open a drawer and a folder', async () => {
-    const folder = { id: '00000000-0000-4000-8000-0000000c0001', year: 2027, title: 'Permobil' };
+    const folder = { id: '00000000-0000-4000-8000-0000000c0001', year: 2027, title: 'Palmwood' };
     useFakeApi({ user: makeUser('viewer'), folders: [folder] });
     renderApp('/years/2027');
     expect(await screen.findByRole('heading', { name: '2027' })).toBeInTheDocument();
     renderApp(`/folders/${folder.id}`);
-    expect(await screen.findByRole('heading', { name: 'Permobil' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Palmwood' })).toBeInTheDocument();
   });
 });
 

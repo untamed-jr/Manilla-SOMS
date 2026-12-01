@@ -36,8 +36,8 @@ export function diffDocument(before: DocumentDto, after: DocumentDto): FieldChan
 }
 
 /**
- * "Ana changed invoice 100 from Permobil: total $400.00 to $450.00; invoice date 2027-01-03 to 2027-01-04. Moved to the
- * Permobil folder for 2027." A `note` (for a bundle member, "(in the … bundle …)") goes before the first full stop.
+ * "Ana changed invoice 100 from Palmwood: total $400.00 to $450.00; invoice date 2027-01-03 to 2027-01-04. Moved to the
+ * Palmwood folder for 2027." A `note` (for a bundle member, "(in the … bundle …)") goes before the first full stop.
  */
 export function changeSummary(user: string, before: DocumentDto, changes: FieldChange[], moved: Moved | null, note = ''): string {
   const words = (v: string | null) => v ?? '(blank)';

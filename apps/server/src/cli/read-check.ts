@@ -149,7 +149,7 @@ export async function checkFolder(folder: string, answersFile: string | null, op
   for (const a of key ?? []) {
     if (a.vendors.length > 0) vendors.set(normalizeVendorName(a.vendors[0]!), { id: normalizeVendorName(a.vendors[0]!), name: a.vendors[0]!, spellings: a.vendors.slice(1) });
   }
-  const context: FindContext = { vendors: [...vendors.values()], markers: new Map(), hints: [], orgName: opts.orgName ?? 'Sherman Oaks Medical Supplies', today: todayString() };
+  const context: FindContext = { vendors: [...vendors.values()], markers: new Map(), hints: [], orgName: opts.orgName ?? 'Example Company', today: todayString() };
 
   const report: Report = { files: names.length, documents: 0, fromPicture: 0, unreadable: 0, missingFiles: 0, split: { offered: 0, expected: 0, right: 0, unexpected: 0 }, medianMs: 0, slowestMs: 0, first: null, second: null };
   const units: Unit[] = [];

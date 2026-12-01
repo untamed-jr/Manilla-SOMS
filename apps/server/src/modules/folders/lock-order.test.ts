@@ -32,32 +32,32 @@ afterEach(async () => {
   await t.close();
 });
 
-async function medline() {
+async function marlowe() {
   await t.db.insert(years).values({ organizationId: TEST_ORG_ID, year: 2027 }).onConflictDoNothing();
-  const [v] = await t.db.insert(vendors).values({ organizationId: TEST_ORG_ID, name: 'Medline', nameKey: normalizeVendorName('Medline') }).returning();
+  const [v] = await t.db.insert(vendors).values({ organizationId: TEST_ORG_ID, name: 'Marlowe', nameKey: normalizeVendorName('Marlowe') }).returning();
   return v!;
 }
 
 describe('the order of the folder locks (vendor and year, then folder name)', () => {
   it('makes "+ New folder" with a vendor\'s spelling take the vendor\'s lock before the name lock', async () => {
     const { ctx } = await t.as('filer');
-    const m = await medline();
-    await createFolder(t.db, ctx, { year: 2027, title: 'Medline, Inc.' });
-    expect(taken).toEqual([`vendor-folder:${m.id}:2027`, 'folder-name:2027:medline, inc.']);
+    const m = await marlowe();
+    await createFolder(t.db, ctx, { year: 2027, title: 'Marlowe, Inc.' });
+    expect(taken).toEqual([`vendor-folder:${m.id}:2027`, 'folder-name:2027:marlowe, inc.']);
   });
 
   it('takes no vendor lock for a name that is not a vendor\'s spelling', async () => {
     const { ctx } = await t.as('filer');
-    await medline();
+    await marlowe();
     await createFolder(t.db, ctx, { year: 2027, title: 'Tax papers' });
     expect(taken).toEqual(['folder-name:2027:tax papers']);
   });
 
   it('does the same when a hand-made folder is renamed to a vendor\'s spelling', async () => {
     const { ctx } = await t.as('admin');
-    const m = await medline();
+    const m = await marlowe();
     const [f] = await t.db.insert(folders).values({ organizationId: TEST_ORG_ID, year: 2027, title: 'Misc' }).returning();
-    await expect(updateFolder(t.db, ctx, f!.id, { title: 'Medline, Inc.' })).resolves.toMatchObject({ title: 'Medline, Inc.' });
-    expect(taken).toEqual([`vendor-folder:${m.id}:2027`, 'folder-name:2027:medline, inc.']);
+    await expect(updateFolder(t.db, ctx, f!.id, { title: 'Marlowe, Inc.' })).resolves.toMatchObject({ title: 'Marlowe, Inc.' });
+    expect(taken).toEqual([`vendor-folder:${m.id}:2027`, 'folder-name:2027:marlowe, inc.']);
   });
 });

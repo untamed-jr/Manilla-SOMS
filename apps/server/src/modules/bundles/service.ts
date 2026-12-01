@@ -72,7 +72,7 @@ export async function lockBundle(tx: Tx, ctx: Ctx, id: string): Promise<BundleRo
   return { ...row, year: folder.year };
 }
 
-/** "the Permobil bundle paid on 2027-01-03", so a refusal can name the bundle that already has a receipt. */
+/** "the Palmwood bundle paid on 2027-01-03", so a refusal can name the bundle that already has a receipt. */
 async function nameBundle(tx: Tx, ctx: Ctx, bundleId: string): Promise<string> {
   const [b] = await tx
     .select({ vendorName: vendors.name, paidOn: min(documents.docDate) })

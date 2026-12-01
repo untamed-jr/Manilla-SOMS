@@ -43,9 +43,9 @@ describe('database schema', () => {
     const db = await createTestDb();
     const [vendor] = await db
       .insert(vendors)
-      .values({ organizationId: TEST_ORG_ID, name: 'Permobil', nameKey: 'permobil' })
+      .values({ organizationId: TEST_ORG_ID, name: 'Palmwood', nameKey: 'palmwood' })
       .returning();
-    const folder = { organizationId: TEST_ORG_ID, year: 2026, title: 'Permobil', vendorId: vendor!.id };
+    const folder = { organizationId: TEST_ORG_ID, year: 2026, title: 'Palmwood', vendorId: vendor!.id };
     await db.insert(folders).values(folder);
     await expect(db.insert(folders).values(folder)).rejects.toThrow();
     await db.insert(folders).values({ ...folder, year: 2027 });

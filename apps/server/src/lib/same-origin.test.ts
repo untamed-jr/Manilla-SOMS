@@ -20,7 +20,7 @@ function upload(headers: Record<string, string>) {
   const boundary = '----guardtest';
   const part = (disp: string, body: Buffer | string, type = '') =>
     Buffer.concat([Buffer.from(`--${boundary}\r\nContent-Disposition: ${disp}${type}\r\n\r\n`), Buffer.from(body), Buffer.from('\r\n')]);
-  const meta = { kind: 'invoice', vendorName: 'Permobil', confirmNewVendor: true, invoiceNumber: `INV-${++invoiceNo}`, invoiceDate: '2026-10-01', totalCents: 1000, destination: 'open_bills' };
+  const meta = { kind: 'invoice', vendorName: 'Palmwood', confirmNewVendor: true, invoiceNumber: `INV-${++invoiceNo}`, invoiceDate: '2026-10-01', totalCents: 1000, destination: 'open_bills' };
   const payload = Buffer.concat([
     part('form-data; name="meta"', JSON.stringify(meta)),
     part('form-data; name="file"; filename="a.pdf"', PDF, '\r\nContent-Type: application/pdf'),

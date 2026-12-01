@@ -15,7 +15,7 @@ How Manila is put together and where code belongs. Behaviour is defined by the s
 | Classifier | Labels tray emails | `apps/server/src/modules/classifier/` | Plan 4 |
 | Search | Top search across Open Bills, the Cabinet and archives | `apps/server/src/modules/search/` | Plan 5 |
 | Years and archives | Close the year, archive and reopen | `apps/server/src/modules/years/` | Plan 5 |
-| Card wallet | Encrypted virtual card list (Sherman Oaks only) | `apps/server/src/modules/wallet/` | Plan 6 |
+| Card wallet | Encrypted virtual card list (first customer only) | `apps/server/src/modules/wallet/` | Plan 6 |
 | Backup job | Nightly copies, off-site copy | `ops/` | Plan 7 |
 
 Rules live in the server program, never in the screens. Each part can be built and tested on its own.

@@ -24,7 +24,7 @@
 | 3. Reader | 7, 5.4 suggestions by amount and number | To write |
 | 4. Inbox tray | 6 | To write |
 | 5. Search, Close the year, archives, settings | 4.4 close (now with the empty-folder step), 4.5, 8 | To write |
-| 6. Card wallet (Sherman Oaks only) | 6a | To write |
+| 6. Card wallet (first customer only) | 6a | To write |
 | 7. Windows Server install, backups, Tailscale | 10 | To write |
 
 ## Global Constraints
@@ -69,7 +69,7 @@ Everything in Plan 1's Global Constraints still holds. In addition:
 8. **An audit entry for every new change**, in the same transaction: new vendor, folder brought back, hand-made folder linked by choice, each edited field before and after (with the move, if any), Permanent on and off, a sign-in wait starting, an Admin reset. Never a password. Tests in Tasks 3, 7, 9, 11.
 9. **Organization scoping on every new query**: Receipts waiting, counts, vendor suggestions (never another organization's vendor), folder candidates, the vendor list, sign-in counters. Tests in Tasks 3, 5 and 11.
 10. **Year boundary in edits.** Changing a directly filed invoice from `2026-12-31` to `2027-01-01` moves it into 2027, and a receipt dated `2027-01-01` moving to `2026-12-31` moves its bundle into 2026, under `TZ=Pacific/Honolulu` and `TZ=Asia/Tokyo`. Test in Task 7.
-11. **Vendor name variants still need no question** (Plan 1 Review Focus 5): `Permobil`, `PERMOBIL `, `permobil` and `Permobil, Inc.` find the existing vendor without `VENDOR_NOT_FOUND`. Test in Task 3.
+11. **Vendor name variants still need no question** (Plan 1 Review Focus 5): `Palmwood`, `PALMWOOD `, `palmwood` and `Palmwood, Inc.` find the existing vendor without `VENDOR_NOT_FOUND`. Test in Task 3.
 12. **Sign-in slowdown gives nothing away.** An unknown username and a known one get the same status, message and wait; counters go up atomically; a wait is never permanent. Tests in Task 11.
 13. **Filing away a dollar amount needs both answers.** On the upload route, the one-click File directly route and an edit that gives a directly filed $0.00 document a total, a request without `confirmFileWithAmount: true` and a valid `noPaymentReason` changes nothing and gets `FILE_WITH_AMOUNT`; a $0.00 invoice files without it; the reason is stored, shown beside the tag and in the audit entry. Tests in Tasks 3, 4, 6 and 7.
 
@@ -82,7 +82,7 @@ Everything in Plan 1's Global Constraints still holds. In addition:
 
 - Write `schema.ts` first, run `drizzle-kit generate`, then hand-edit the SQL where drizzle does not produce the CHECK replacement (drop and add the constraint). Run `drizzle-kit generate` again and confirm it reports no changes, so the snapshot matches.
 - Nothing is in production. Every existing row already satisfies the new CHECKs (Zod never allowed a negative total). Both migrations are additive: no column is dropped or renamed. The PGlite test snapshot applies them on every run; Task 12 applies them to a real PostgreSQL 16 database that already holds Plan 1 data.
-- Rows made before this plan: an other document with no label shows its file name; an invoice or receipt with no total is refused by the bundle rules ("Invoice 123 from Permobil has no total. Add it with Edit details, then try again.") rather than counted as $0.00; a directly filed document with a total and no reason simply shows "No payment".
+- Rows made before this plan: an other document with no label shows its file name; an invoice or receipt with no total is refused by the bundle rules ("Invoice 123 from Palmwood has no total. Add it with Edit details, then try again.") rather than counted as $0.00; a directly filed document with a total and no reason simply shows "No payment".
 - `sign_in_throttles`: `id`, `organization_id`, `created_at`, `kind` (`username` or `address`, CHECK), `key` (lower-cased username, or the address), `failures int`, `last_failed_at timestamptz`, `blocked_until timestamptz` nullable; unique (`organization_id`, `kind`, `key`). These are counters, like `sessions.last_seen_at`; the audit entries are written when a wait starts (Task 11).
 
 ## File Structure
@@ -155,7 +155,7 @@ it('formats negative cents with a leading minus', () => {
 });
 // sort.test.ts
 it('puts a vendor's credit memos before its invoices, each by date then number', () => {
-  const rows = [r('Permobil', 'invoice', '2027-01-03', '7'), r('Permobil', 'credit_memo', '2027-01-05', 'CM-2'), r('Invacare', 'invoice', '2027-01-01', '1'), r('Permobil', 'credit_memo', '2027-01-02', 'CM-10')];
+  const rows = [r('Palmwood', 'invoice', '2027-01-03', '7'), r('Palmwood', 'credit_memo', '2027-01-05', 'CM-2'), r('Ironbark', 'invoice', '2027-01-01', '1'), r('Palmwood', 'credit_memo', '2027-01-02', 'CM-10')];
   expect(rows.sort(compareOpenBillRows).map((x) => x.invoiceNumber)).toEqual(['1', 'CM-10', 'CM-2', '7']);
 });
 // documents.test.ts
@@ -201,7 +201,7 @@ Web: a credit memo row shows `Credit memo` and `-$250.00` and no tick box; an ot
   - `replaceReceiptInput = { newReceiptId, confirmAmountMismatch? }`
   - `uploadMeta` receipt: `totalCents` becomes required (`cents`, not negative). Message "Enter the amount paid."
   - `BundleDto` gains `creditMemos: DocumentDto[]` (by date, then number, natural). `receipts` by date; `invoices` by `compareOpenBills`. `loadBundlePdfSources` returns receipts, then credit memos, then invoices.
-  - `bundleAmounts(receipts, invoices, credits): { receiptCents, invoicesCents, creditsCents, matches: boolean }` (pure). `creditsCents` is the sum of absolute values. A member without a total (a row from before this plan) is refused before this runs: `VALIDATION` "Invoice 123 from Permobil has no total. Add it with Edit details, then try again." (the same for a receipt or credit memo).
+  - `bundleAmounts(receipts, invoices, credits): { receiptCents, invoicesCents, creditsCents, matches: boolean }` (pure). `creditsCents` is the sum of absolute values. A member without a total (a row from before this plan) is refused before this runs: `VALIDATION` "Invoice 123 from Palmwood has no total. Add it with Edit details, then try again." (the same for a receipt or credit memo).
   - `amountMismatchMessage(d, where: 'ticked' | 'bundle')` in `messages.ts`, giving exactly:
     - one receipt, with credits: `The receipt says $4,210.50, but the bills you ticked come to $4,000.50 (invoices $4,500.50 minus credits $500.00). Attach anyway?`
     - no credits: `The receipt says $4,210.50, but the bills you ticked come to $4,500.50. Attach anyway?`
@@ -218,7 +218,7 @@ Web: a credit memo row shows `Credit memo` and `-$250.00` and no tick box; an ot
   - `unfileBundle` returns invoices and credit memos to `open_bills` and receipts to `unattached`
   - the audit entries list `creditMemoIds` and the three sums
 
-- **Notes from the Task 1 reviews (Task 2):** accessibility: the tick box of a credit memo is labelled "Select credit memo CM-7 from Permobil"; the hint "Tick at least one invoice. Credit memos are attached together with invoices." is linked to the disabled Attach receipt button with `aria-describedby`; a credit memo's amount has hidden text so "-$125.00" is read as "credit of $125.00". Also add `duplicateMessage(type)` to `messages.ts` (shared with the web fake), and the shared single sources: move `parseAmountCents` to `packages/shared` and use it from the web fake, add a shared `totalSignAllowed(type, cents)`, use `$type<DocumentType>()` on the schema columns, name the 2^31 limits once, and give the invoice-number lock key a namespace prefix.
+- **Notes from the Task 1 reviews (Task 2):** accessibility: the tick box of a credit memo is labelled "Select credit memo CM-7 from Palmwood"; the hint "Tick at least one invoice. Credit memos are attached together with invoices." is linked to the disabled Attach receipt button with `aria-describedby`; a credit memo's amount has hidden text so "-$125.00" is read as "credit of $125.00". Also add `duplicateMessage(type)` to `messages.ts` (shared with the web fake), and the shared single sources: move `parseAmountCents` to `packages/shared` and use it from the web fake, add a shared `totalSignAllowed(type, cents)`, use `$type<DocumentType>()` on the schema columns, name the 2^31 limits once, and give the invoice-number lock key a namespace prefix.
 
 - [ ] **Step 1: Write the failing tests**
 
@@ -268,22 +268,22 @@ Web: a credit memo can be ticked with its vendor's invoices; Attach receipt stay
 **Interfaces:**
 - Produces:
   - `findVendor(tx, ctx, name): Promise<Vendor | undefined>` (by name key or alias, never creates).
-  - `resolveVendor(tx, ctx, name, opts: { confirmNewVendor?: boolean }): Promise<Vendor>`. Unknown and no flag: `VENDOR_NOT_FOUND`, message `vendorNotFoundMessage(typed)` = `I don't know a vendor called "Permoibl".`, details `{ typed, suggestions }`. With the flag: creates it under the existing `lockVendorKey` and unique index, and writes `vendor.create`.
+  - `resolveVendor(tx, ctx, name, opts: { confirmNewVendor?: boolean }): Promise<Vendor>`. Unknown and no flag: `VENDOR_NOT_FOUND`, message `vendorNotFoundMessage(typed)` = `I don't know a vendor called "Palmwodo".`, details `{ typed, suggestions }`. With the flag: creates it under the existing `lockVendorKey` and unique index, and writes `vendor.create`.
   - `suggestVendors(typedKey, candidates: { id, name, keys: string[] }[], max = 3): { id, name }[]` (pure): Damerau-Levenshtein distance between normalized keys (a vendor's name key and its aliases, best one counts); a candidate qualifies at distance ≤ 2 (≤ 3 when the typed key is longer than 8 characters) or when one key starts with the other and both are at least 3 characters; sorted by distance, then name A to Z; one entry per vendor.
   - `type FolderChoice = { confirmCreateFolder?: boolean; useFolderId?: string; confirmUnarchive?: boolean }` and a Zod fragment `folderChoice` in `schemas.ts`.
   - `resolveVendorFolder(tx, ctx, vendorId, year, choice): Promise<Folder>`, replacing `ensureVendorFolder` (removed):
     1. `ensureYear(year)`, then `requireYearOpen(year)`.
-    2. With `useFolderId`: lock that folder; it must be this organization's, in `year`, and have no vendor or this vendor (else `VALIDATION`); if this vendor already has a different folder that year, `VALIDATION` ("Permobil already has a folder in 2027. Use that folder instead."). Archived and no `confirmUnarchive`: `FOLDER_ARCHIVED`. Then bring it back if needed (`folder.restore`) and link it if it had no vendor (`folder.adopt`).
+    2. With `useFolderId`: lock that folder; it must be this organization's, in `year`, and have no vendor or this vendor (else `VALIDATION`); if this vendor already has a different folder that year, `VALIDATION` ("Palmwood already has a folder in 2027. Use that folder instead."). Archived and no `confirmUnarchive`: `FOLDER_ARCHIVED`. Then bring it back if needed (`folder.restore`) and link it if it had no vendor (`folder.adopt`).
     3. Otherwise the vendor's own folder that year: archived and no `confirmUnarchive` gives `FOLDER_ARCHIVED`; with it, bring it back (`folder.restore`).
-    4. None: no `confirmCreateFolder` gives `FOLDER_NOT_FOUND` (`folderNotFoundMessage` = `Permobil has no folder in 2027 yet.`) with `handMadeCandidates`: that year's folders without a vendor whose normalized title is the vendor's name key or an alias, archived ones included and marked.
-    5. With `confirmCreateFolder`: the vendor-folder advisory lock, look again (use a folder made meanwhile), then insert with the vendor's name and write `folder.create`. If a folder of that title already exists in the year: archived gives `FOLDER_ARCHIVED` for it; otherwise `VALIDATION` ("A folder called "Medline" already exists in 2027. Choose Use an existing folder.").
+    4. None: no `confirmCreateFolder` gives `FOLDER_NOT_FOUND` (`folderNotFoundMessage` = `Palmwood has no folder in 2027 yet.`) with `handMadeCandidates`: that year's folders without a vendor whose normalized title is the vendor's name key or an alias, archived ones included and marked.
+    5. With `confirmCreateFolder`: the vendor-folder advisory lock, look again (use a folder made meanwhile), then insert with the vendor's name and write `folder.create`. If a folder of that title already exists in the year: archived gives `FOLDER_ARCHIVED` for it; otherwise `VALIDATION` ("A folder called "Marlowe" already exists in 2027. Choose Use an existing folder.").
   - **Filing away a dollar amount.** `createDocument` with `destination: 'direct'` and a total that is not 0 needs `confirmFileWithAmount: true` and a valid `noPaymentReason`, else `FILE_WITH_AMOUNT` with message `fileWithAmountMessage(type)` = `Are you sure you want to file away an invoice with a dollar amount?` (`… a credit memo with a dollar amount?`) and details `{ type, totalCents }`; the reason is stored. A $0.00 invoice needs neither.
-  - `POST /api/documents/:id/file-directly { confirmFileWithAmount?, noPaymentReason?, ...folderChoice } -> { document }` (admin, filer): `fileDirectly(tx, ctx, id, input)` in `documents/file-directly.ts`. The document must be an invoice or credit memo in `open_bills` (else `INVOICE_NOT_OPEN`); the same amount rule; then `resolveVendorFolder(vendor, year of its date, choice)` (year read from the text), `location: 'folder'`, `noPayment: true`; audit `document.file_directly` ("Ana filed invoice 100 from Permobil directly, no payment: refunded to our credit card") with before and after including the reason. Lock order: document, then folder.
+  - `POST /api/documents/:id/file-directly { confirmFileWithAmount?, noPaymentReason?, ...folderChoice } -> { document }` (admin, filer): `fileDirectly(tx, ctx, id, input)` in `documents/file-directly.ts`. The document must be an invoice or credit memo in `open_bills` (else `INVOICE_NOT_OPEN`); the same amount rule; then `resolveVendorFolder(vendor, year of its date, choice)` (year read from the text), `location: 'folder'`, `noPayment: true`; audit `document.file_directly` ("Ana filed invoice 100 from Palmwood directly, no payment: refunded to our credit card") with before and after including the reason. Lock order: document, then folder.
   - Requests that accept the flags (all optional): upload meta `invoice` and `credit_memo` (`confirmNewVendor` and, with `destination: 'direct'`, `confirmFileWithAmount`, `noPaymentReason` and the `folderChoice`); `receipt` (`confirmNewVendor`); `misc` (`confirmUnarchive`); `createBundleInput`, `addReceiptInput`, `replaceReceiptInput` (`folderChoice`); `POST /api/trash/:id/restore` body `folderChoice` (body optional); `POST /api/folders { year, title, confirmUnarchive? }`.
   - `createDocument` misc: the chosen folder archived and no `confirmUnarchive` gives `FOLDER_ARCHIVED`.
   - `restoreFromTrash`: the original folder still there but archived asks `FOLDER_ARCHIVED`; deleted, it uses `resolveVendorFolder(vendor, year, choice)`.
   - `createFolder`: the title of an archived folder that year gives `FOLDER_ARCHIVED`; with `confirmUnarchive` that folder is brought back and returned instead of a new one. `assertNotAVendorWithFolder` says `FOLDER_ARCHIVED` when the vendor's folder is archived.
-  - `updateFolder` rename: onto an archived folder's title, `VALIDATION`: `An archived folder in 2027 is already called "Medline". Bring it back from Show archived folders, or choose another name.`; onto a spelling of a vendor that already has a folder that year, the same refusal as `createFolder` (resolves the Plan 1 "rename bypass" carry-over).
+  - `updateFolder` rename: onto an archived folder's title, `VALIDATION`: `An archived folder in 2027 is already called "Marlowe". Bring it back from Show archived folders, or choose another name.`; onto a spelling of a vendor that already has a folder that year, the same refusal as `createFolder` (resolves the Plan 1 "rename bypass" carry-over).
   - `GET /api/vendors -> { vendors: [{ id, name }] }` (admin, filer), A to Z, for the vendor box's suggestions.
 - After this task the screens show these refusals only as messages until Task 4 adds the questions. No release happens in between.
 
@@ -291,23 +291,23 @@ Web: a credit memo can be ticked with its vendor's invoices; Attach receipt stay
 
 ```ts
 it('asks before creating a vendor, suggesting close spellings', async () => {
-  await addVendor('Permobil'); await addVendor('Invacare');
-  const res = await upload(inv({ vendorName: 'Permoibl' }));
+  await addVendor('Palmwood'); await addVendor('Ironbark');
+  const res = await upload(inv({ vendorName: 'Palmwodo' }));
   expect(res.statusCode).toBe(409);
   expect(res.json().error).toMatchObject({
     code: 'VENDOR_NOT_FOUND',
-    message: 'I don\'t know a vendor called "Permoibl".',
-    details: { typed: 'Permoibl', suggestions: [{ name: 'Permobil' }] },
+    message: 'I don\'t know a vendor called "Palmwodo".',
+    details: { typed: 'Palmwodo', suggestions: [{ name: 'Palmwood' }] },
   });
   expect(await countRows(vendors)).toBe(2);
 });
 it('creates the vendor on confirmNewVendor and records vendor.create', ...);
-it('never asks for a known spelling: "PERMOBIL ", "Permobil, Inc." or an alias', ...);  // Review Focus 11
+it('never asks for a known spelling: "PALMWOOD ", "Palmwood, Inc." or an alias', ...);  // Review Focus 11
 it('never suggests a vendor of another organization', ...);
 it('asks before making a vendor folder, offering matching hand-made folders', async () => {
-  /* hand-made "Medline" in 2027; file a Medline invoice dated 2027-02-01 directly */
-  expect(error).toMatchObject({ code: 'FOLDER_NOT_FOUND', message: 'Medline has no folder in 2027 yet.',
-    details: { year: 2027, vendorName: 'Medline', handMadeCandidates: [{ title: 'Medline', archived: false }] } });
+  /* hand-made "Marlowe" in 2027; file a Marlowe invoice dated 2027-02-01 directly */
+  expect(error).toMatchObject({ code: 'FOLDER_NOT_FOUND', message: 'Marlowe has no folder in 2027 yet.',
+    details: { year: 2027, vendorName: 'Marlowe', handMadeCandidates: [{ title: 'Marlowe', archived: false }] } });
   /* the hand-made folder is still unlinked, and no folder was added */ });
 it('creates the folder on confirmCreateFolder', ...);
 it('uses and links a chosen hand-made folder on useFolderId (folder.adopt)', ...);
@@ -352,13 +352,13 @@ it('keeps every other refusal when all flags are set', ...);                    
   - `type ConfirmFlags = { confirmNewVendor?: true; vendorName?: string; confirmDuplicate?: true; confirmMultipleReceipts?: true; confirmAmountMismatch?: true; confirmCreateFolder?: true; useFolderId?: string; confirmUnarchive?: true }`
   - `useConfirmFlow<T>(send: (flags: ConfirmFlags) => Promise<T>, onDone: (result: T) => void): { start(): void; busy: boolean; error: Error | null; dialog: ReactNode }`. `start` sends with no flags. On a confirmable refusal it shows that question; a yes adds the flag to the ones already given and sends again; **Go back** or **Cancel** ends the flow and sends nothing more. Any other refusal is shown as the server's message.
   - The questions (titles and buttons are exact):
-    - `VENDOR_NOT_FOUND`: title "Which vendor?"; the server's sentence, then "Did you mean Permobil? Or create it as a new vendor?" (several: "Did you mean Permobil or Permobile?"; none: "Create it as a new vendor?"); one button per suggestion ("Use Permobil", which repeats the request with `vendorName: 'Permobil'`), **Create new vendor**, **Go back**.
+    - `VENDOR_NOT_FOUND`: title "Which vendor?"; the server's sentence, then "Did you mean Palmwood? Or create it as a new vendor?" (several: "Did you mean Palmwood or Palmwoode?"; none: "Create it as a new vendor?"); one button per suggestion ("Use Palmwood", which repeats the request with `vendorName: 'Palmwood'`), **Create new vendor**, **Go back**.
     - `FOLDER_NOT_FOUND`: title "No folder yet"; the server's sentence; **Create the folder**, **Use an existing folder** (opens `FolderPicker`), **Cancel and go back**.
     - `FolderPicker`: that year's folders without a vendor; the `handMadeCandidates` first under "Matches the vendor's name", then the rest in natural A to Z order; archived ones marked "(archived)". Choosing one sends `useFolderId`.
     - `FOLDER_ARCHIVED`: title "Archived folder"; "<title> (<year>)" then "That folder is archived. Bring it back?"; **Bring it back**, **Go back**.
     - `AMOUNT_MISMATCH`: title "Amounts do not match"; the server's sentence; **Attach anyway**, **Go back**.
     - `FILE_WITH_AMOUNT`, two steps: title "File directly?", the server's sentence, **Yes, file it** / **Go back**; then title "Why?" with the choices **A refund was issued to our credit card** and **Other** (Other opens a required box "Reason", up to 120 characters), **File it** / **Go back**. Only **File it** sends, with `confirmFileWithAmount: true` and `noPaymentReason` together.
-  - **File directly** on every bill and credit memo in Open Bills (admins and filers): asks "File invoice 100 from Permobil directly, with no payment?" (**File directly** / **Cancel**) for a $0.00 invoice, otherwise goes straight to the two `FILE_WITH_AMOUNT` steps; then the folder questions if needed; on success "Filed in the Permobil folder for 2027, marked No payment."
+  - **File directly** on every bill and credit memo in Open Bills (admins and filers): asks "File invoice 100 from Palmwood directly, with no payment?" (**File directly** / **Cancel**) for a $0.00 invoice, otherwise goes straight to the two `FILE_WITH_AMOUNT` steps; then the folder questions if needed; on success "Filed in the Palmwood folder for 2027, marked No payment."
     - `DUPLICATE_INVOICE` and `MULTIPLE_RECEIPTS`: Plan 1's wording and buttons, now through the same flow.
   - `ConfirmFlags` also carries `confirmFileWithAmount?: true; noPaymentReason?: { code: 'card_refund' } | { code: 'other'; text: string }`.
   - Every request that can file uses the flow: Add invoice, Attach receipt, Add another receipt (its always-asked second-receipt step stays first), Replace receipt, folder Upload, Trash Restore, + New folder in the Drawer.
@@ -369,8 +369,8 @@ it('keeps every other refusal when all flags are set', ...);                    
 ```tsx
 it('sends the first request with no confirm flag', ...);                    // Review Focus 2
 it('asks which vendor and uses a suggestion', async () => {
-  /* type "Permoibl", Save; dialog "Which vendor?" shows the sentence; choose "Use Permobil";
-     second request has vendorName "Permobil" and no confirmNewVendor */ });
+  /* type "Palmwodo", Save; dialog "Which vendor?" shows the sentence; choose "Use Palmwood";
+     second request has vendorName "Palmwood" and no confirmNewVendor */ });
 it('creates a new vendor only after Create new vendor', ...);
 it('asks to create a folder, then files with confirmCreateFolder', ...);
 it('lists matching hand-made folders first in Use an existing folder', ...);
@@ -405,8 +405,8 @@ it('files a $0.00 bill directly after one plain question', ...);
   - `GET /api/open-bills/count -> { openBills: number; receiptsWaiting: number | null }`: the same permission as `/api/open-bills`; `receiptsWaiting` is null for a viewer. Home's `useOpenBillsCount` uses it (resolves the Plan 1 "light count" carry-over).
   - Home: the Open Bills folder adds "1 receipt waiting" or "N receipts waiting" when above 0.
   - Open Bills, for admins and filers, when there are some: a banner `There are 2 receipts waiting to be attached.` (`There is 1 receipt …`) and, above the bills, the section **Receipts waiting to be attached**: per receipt vendor, payment date, amount, **Open original**, **Attach to bills** and **Move to Trash** (Edit details is added in Task 8).
-  - `AttachWaitingReceiptDialog`: title "Attach to bills"; "Receipt from Permobil paid on Jan 14, 2027 for $4,000.50. Tick the bills it paid."; that vendor's open credit memos (on top) and invoices with tick boxes; other receipts waiting for that vendor, unticked; a live line "Ticked: invoices $4,500.50 minus credits $500.00 = $4,000.50." Sends `POST /api/bundles` through `useConfirmFlow`, so the receipts and amount questions apply.
-  - `AttachReceiptDialog` adds a note when the vendor has receipts waiting: "Permobil has 1 receipt waiting. To use it, close this window and choose Attach to bills on it."
+  - `AttachWaitingReceiptDialog`: title "Attach to bills"; "Receipt from Palmwood paid on Jan 14, 2027 for $4,000.50. Tick the bills it paid."; that vendor's open credit memos (on top) and invoices with tick boxes; other receipts waiting for that vendor, unticked; a live line "Ticked: invoices $4,500.50 minus credits $500.00 = $4,000.50." Sends `POST /api/bundles` through `useConfirmFlow`, so the receipts and amount questions apply.
+  - `AttachReceiptDialog` adds a note when the vendor has receipts waiting: "Palmwood has 1 receipt waiting. To use it, close this window and choose Attach to bills on it."
 
 - [ ] **Step 1: Write the failing tests**
 
@@ -492,8 +492,8 @@ it('asks why before filing away a credit memo directly', ...);
     - In a bundle: a vendor change is `VALIDATION`: "This document is part of a bundle, and a bundle has one vendor. Unfile the bundle first, then change the vendor." A receipt date change that changes the year of the earliest receipt moves the bundle to `resolveVendorFolder(vendor, new year, choice)`. Invoice and credit memo dates do not move a bundle. A changed total sets `bundleAmountsChanged: true`; the amount check is not run.
     - The duplicate check runs again when the number or the vendor changes (`DUPLICATE_INVOICE`, `confirmDuplicate`).
     - Locks in the order of the Global Constraints (bundle before document).
-  - `diffDocument(before, after): Array<{ field: string; name: string; before: string | null; after: string | null }>` and `changeSummary(user, doc, diffs, moved)`, for example: `Ana changed invoice 100 from Permobil: total $400.00 to $450.00; invoice date 2027-01-03 to 2027-01-04. Moved to the Permobil folder for 2027.`
-  - Audit `document.update`: `before` and `after` as today, plus `changes` (the list above), `moved` and `bundleId`; the summary above; in a bundle it adds "(in the Permobil bundle paid on 2027-01-14; amounts not checked again)" when a total changed. A moved bundle is also recorded (`bundle.move`, with its old and new folder and year).
+  - `diffDocument(before, after): Array<{ field: string; name: string; before: string | null; after: string | null }>` and `changeSummary(user, doc, diffs, moved)`, for example: `Ana changed invoice 100 from Palmwood: total $400.00 to $450.00; invoice date 2027-01-03 to 2027-01-04. Moved to the Palmwood folder for 2027.`
+  - Audit `document.update`: `before` and `after` as today, plus `changes` (the list above), `moved` and `bundleId`; the summary above; in a bundle it adds "(in the Palmwood bundle paid on 2027-01-14; amounts not checked again)" when a total changed. A moved bundle is also recorded (`bundle.move`, with its old and new folder and year).
 
 - **Note (Task 7):** `documents/service.ts` is 374 lines; moving `updateDocument` to `edit.ts` must bring it under 300.
 
@@ -501,8 +501,8 @@ it('asks why before filing away a credit memo directly', ...);
 
 ```ts
 it('moves a directly filed invoice when its date moves into another year', async () => {
-  /* filed directly with date 2026-12-31 in Permobil 2026; PATCH docDate 2027-01-01 with confirmCreateFolder;
-     document.folderId is Permobil 2027; moved.year 2027 */ });
+  /* filed directly with date 2026-12-31 in Palmwood 2026; PATCH docDate 2027-01-01 with confirmCreateFolder;
+     document.folderId is Palmwood 2027; moved.year 2027 */ });
 it('asks before moving into a year where the vendor has no folder', ...);   // FOLDER_NOT_FOUND
 it('asks before moving into an archived folder', ...);                      // FOLDER_ARCHIVED
 it('moves a filed document to the new vendor's folder', ...);
@@ -538,7 +538,7 @@ it('a receipt date edit and an added receipt on one bundle take turns', ...); //
 - Produces:
   - **Edit details** on every bill and credit memo in Open Bills, every receipt waiting, and every document in a folder including bundle members; for admins and filers; not shown to viewers, in the Trash, or (on the folder page) when the year is closed. The server refuses all of these anyway.
   - `EditDetailsDialog`: title "Edit details"; the fields for the document's type, filled in; sends only the fields that changed; **Save** and **Cancel**.
-  - After saving: "Saved." or, when `moved`, "Saved. Moved to the Permobil folder for 2027."; when `bundleAmountsChanged`, "Saved. This changes the amounts in its bundle. Manila does not check the receipt amount again."
+  - After saving: "Saved." or, when `moved`, "Saved. Moved to the Palmwood folder for 2027."; when `bundleAmountsChanged`, "Saved. This changes the amounts in its bundle. Manila does not check the receipt amount again."
   - For a bundle member the vendor box is read-only, with "To change the vendor, unfile the bundle first."
   - A document filed directly with a dollar amount shows its No payment reason (the two choices and the box), editable.
 
@@ -606,7 +606,7 @@ it('Cancel at either question sends nothing', ...);
 **Interfaces:**
 - Produces:
   - `listFolders` sorts by `naturalCompare(a.title, b.title)`, then id (spec 4.2). `FolderPicker` and the web fake use the same order.
-  - **Archive** in the folder menu asks "Archive the folder "Medline"? It will be hidden from the drawer. You can bring it back from Show archived folders." (**Archive** / **Cancel**). **Restore** happens at once.
+  - **Archive** in the folder menu asks "Archive the folder "Marlowe"? It will be hidden from the drawer. You can bring it back from Show archived folders." (**Archive** / **Cancel**). **Restore** happens at once.
   - **Archiving and restoring in a closed year** (spec 4.3, 4.4): `updateFolder` skips `requireYearOpen` when the request changes only `archived` (a comment says why); a rename, also one sent together with `archived`, still needs an open year, as do `createFolder` and `deleteFolder`. `lockFolder` takes a flag for this. The audit entries are unchanged (`folder.archive`, `folder.restore`). In a closed year the Drawer's folder menu shows Archive or Restore but not Rename or Delete, and + New folder is hidden.
 
 - [ ] **Step 1: Write the failing tests**
@@ -686,7 +686,7 @@ it('the command resets one username, or everything with --all', ...);
   6. **Sign-in slowdown:** five wrong passwords for `e2e-filer` show the wait message; the Admin presses **Reset sign-in attempts** on the Users screen; the filer signs in. (Also covers the Users screen in the real browser, a Plan 1 carry-over.)
   7. **Filing away a dollar amount:** Add document: a credit memo typed as 75 for an existing vendor, choose File directly, Save: "Are you sure you want to file away a credit memo with a dollar amount?"; yes; "Why?": **A refund was issued to our credit card**; the folder shows "No payment: refunded to our credit card". Then, in Open Bills, **File directly** on an invoice with a total, choose **Other** and type a reason; the folder shows it.
 - **Real PostgreSQL pass** on PostgreSQL 16 (re-run on the Windows server in Plan 7): run the whole server suite once against it, and specifically the Plan 1 concurrency tests plus Review Focus 6, the simultaneous wrong-password count, a burst of 40 simultaneous sign-ins (at most 5 passwords checked per username, 20 per address) and the stale-row cleanup (`forgetStale`) and the Admin **Reset all sign-in waits** (`resetEverything`, which locks usernames before addresses) each running beside wrong-password transactions with no deadlock (40P01). Apply migrations 0006 and 0007 to a database that already holds Plan 1 data.
-  - Also race a hand-made folder named with a vendor's spelling (**+ New folder** "Medline, Inc.") against **Create the folder** for that vendor ("Medline"). The two titles differ, so the folder-name lock does not serialize them, and the "is this a vendor that already has a folder" check in `createFolder` (`vendorFolderFor` in `folders/service.ts`) runs without the vendor-folder lock; both may succeed. If it reproduces, fix it here (for example, `createFolder` takes the vendor-folder lock for the vendor its title spells, before the folder-name lock).
+  - Also race a hand-made folder named with a vendor's spelling (**+ New folder** "Marlowe, Inc.") against **Create the folder** for that vendor ("Marlowe"). The two titles differ, so the folder-name lock does not serialize them, and the "is this a vendor that already has a folder" check in `createFolder` (`vendorFolderFor` in `folders/service.ts`) runs without the vendor-folder lock; both may succeed. If it reproduces, fix it here (for example, `createFolder` takes the vendor-folder lock for the vendor its title spells, before the folder-name lock).
 - **Clock pass:** run the whole suite with the clock set into December 2026 and January 2027 under several time zones, as at the end of Plan 1.
 - **Owner checklist:** numbered plain-English steps mirroring the seven journeys, which ones only screen tests check, and the questions in "Still open for the owner" below.
 - **CHANGELOG** `0.2.0-beta` in plain English.
@@ -740,7 +740,7 @@ Start only after the final whole-branch review has passed and the owner has seen
 Two questions are left, and the plan builds the default for each.
 
 1. **The Admin button Reset all sign-in waits.** It goes a little beyond spec section 3 and the owner has not yet agreed to it. Default: keep it. (The server command `reset-sign-in --all` stays either way.)
-2. **Remembering a corrected vendor spelling.** When someone picks "Permobil" after typing "Permoibl", the typo is not remembered as a spelling of Permobil. Not built (the default); the owner can ask for it later.
+2. **Remembering a corrected vendor spelling.** When someone picks "Palmwood" after typing "Palmwodo", the typo is not remembered as a spelling of Palmwood. Not built (the default); the owner can ask for it later.
 
 Decided on October 8, 2026 (built by this plan): invoice and credit memo totals are required ($0.00 allowed for invoices); credit memo numbers are required; filing directly a document with a dollar amount asks "Are you sure?" and "Why?", at Add document and with a one-click File directly in Open Bills.
 
@@ -760,4 +760,4 @@ Notes picked up while building this plan. Each belongs to the task named.
 - The shared package relies on `"sideEffects": false` so the web bundle leaves out Zod: no top-level side effects are allowed in `packages/shared/src` (also worth one line in `ARCHITECTURE.md`).
 - The Trash page labels a credit memo's date "Date"; use "Credit memo date".
 - The disabled Upload button in the folder dialog needs a hint explaining why (no file or no "What is it?" yet).
-- Task 4 (or Task 6 at the latest): `e2e/server.ts` starts with the vendors Permobil and Trash Test Co and Permobil's 2027 folder, added in Task 3 only because the screens could not yet answer the vendor and folder questions. Remove that seed data once the screens ask them, so the journeys go through the questions.
+- Task 4 (or Task 6 at the latest): `e2e/server.ts` starts with the vendors Palmwood and Trash Test Co and Palmwood's 2027 folder, added in Task 3 only because the screens could not yet answer the vendor and folder questions. Remove that seed data once the screens ask them, so the journeys go through the questions.

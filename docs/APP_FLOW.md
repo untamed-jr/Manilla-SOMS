@@ -52,8 +52,8 @@ Every page has the top bar (the Manila name and a Home link back to the filing c
   - On a phone: **Scan with camera** is offered next to **Choose a file**. Scan pages: Take a photo (or Add photos already taken), then **Check page** (Use this page, Retake, Use the whole photo), then the Pages list (Turn, Retake, Move up, Remove) and **Use these pages**. Add document then says "Scan, N pages" and the rest is the same as for a chosen file. Over 50 pages the screen says "This scan will be saved as Part 1 and Part 2"; only an Other document can be saved so, as "Statement, part 1 of 2" and "Statement, part 2 of 2". Pressing Save again after a lost connection never files twice.
   - On a phone the top bar is a **Menu** button (links, name, Sign out); in the iPhone app a **Back** button goes up one step.
 - **Questions Manila may ask while filing** (each answer is sent back to the server, which checks again):
-  - "I don't know a vendor called "Permoibl". Did you mean Permobil? Or create it as a new vendor?": one button per suggestion, Create new vendor, Go back.
-  - "Permobil has no folder in 2027 yet.": Create the folder, Use an existing folder (matching hand-made folders first), Cancel and go back.
+  - "I don't know a vendor called "Palmwodo". Did you mean Palmwood? Or create it as a new vendor?": one button per suggestion, Create new vendor, Go back.
+  - "Palmwood has no folder in 2027 yet.": Create the folder, Use an existing folder (matching hand-made folders first), Cancel and go back.
   - "That folder is archived. Bring it back?": Bring it back, Go back.
   - "The receipt says $4,210.50, but the bills you ticked come to $4,000.50 (invoices $4,500.50 minus credits $500.00). Attach anyway?": Attach anyway, Go back.
   - Filing directly an invoice or credit memo that is not $0.00: "Are you sure you want to file away an invoice with a dollar amount?" (Yes, file it / Go back), then "Why?": A refund was issued to our credit card, or Other with a reason (File it / Go back).

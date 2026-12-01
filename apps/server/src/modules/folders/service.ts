@@ -172,7 +172,7 @@ function titleTaken(title: string, year: number): AppError {
 
 /**
  * Takes the vendor-and-year lock of the vendor this title spells, if any, before the folder-name lock (lock order, Plan 1b).
- * Without it, "+ New folder" named "Medline, Inc." and "Create the folder" for Medline (a different title, so a different
+ * Without it, "+ New folder" named "Marlowe, Inc." and "Create the folder" for Marlowe (a different title, so a different
  * name lock) could run together, and the hand-made folder would miss the vendor's folder made at that moment.
  */
 async function lockSpelledVendorFolder(tx: Tx, ctx: Ctx, year: number, title: string): Promise<void> {

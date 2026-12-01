@@ -47,7 +47,7 @@ Every person has their own login. The full permission table is spec section 3.
 - Seven years kept by default (Admin setting). Older years are archived by the Admin into one compressed file with an index, never shredded, and stay findable in search.
 
 ### Inbox tray
-- Shows the shared accounting mailbox with all its folders; changes match the Rackspace portal.
+- Shows the shared accounting mailbox with all its folders; changes match the mail provider's portal.
 - Labels: Invoice, Receipt, Other, Likely junk, Ask the Accountant. Corrections are remembered per sender.
 - File this, Attach to bills (with suggestions), forward to rehab, forward anywhere, move, delete. Manila never files, moves or deletes mail by itself.
 - The email moves to RECEIVED only after its document is saved, and an owed move is retried.
@@ -58,7 +58,7 @@ Every person has their own login. The full permission table is spec section 3.
 ### Search
 - Top search: invoice number, PO number or amount, across everything including archives. Drawer search finds vendor folders; Open Bills search finds bills. Viewers see only what they may.
 
-### Card wallet (Sherman Oaks only)
+### Card wallet (first customer only)
 - Replaces the Excel list of vendor virtual cards. Masked by default, reveal needs the password again, hides itself after 30 seconds, locks after 5 idle minutes. Separate encryption; never in search, downloads or audit contents. Left out of any published build.
 
 ### Access, audit and safety
@@ -77,5 +77,5 @@ Every person has their own login. The full permission table is spec section 3.
 ## Out of scope
 
 - After 1.0.0: QuickBooks Desktop link, 3D view, multi-company accounts, installer, subscription billing.
-- Never planned: writing new emails or replies (stays in the Rackspace portal), approval workflows, payment processing, anything that changes the books.
+- Never planned: writing new emails or replies (stays in the mail provider's portal), approval workflows, payment processing, anything that changes the books.
 - Records from 2026 and earlier stay on paper; only 2026 invoices still unpaid at go-live are entered into Open Bills.

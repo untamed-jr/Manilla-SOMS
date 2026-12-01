@@ -16,9 +16,9 @@ import { SAMPLE_PAGE_LINES } from './samplePage.ts';
 import { DEMO_BANNER, DemoApp, installDemoApi } from './DemoApp.tsx';
 import { DEMO_PASSWORD, demoOptions } from './sample-data.ts';
 
-// Real companies the owner's business deals with, plus other well known names in the trade. None may appear in the demo.
+// Names of real companies in the trade. None may appear in the demo.
 const REAL_VENDORS = [
-  'permobil', 'invacare', 'medline', 'sunrise medical', 'quickie', 'drive medical', 'mckesson', 'cardinal health',
+  'sunrise medical', 'quickie', 'drive medical', 'mckesson', 'cardinal health',
   'owens', 'graham-field', 'pride mobility', 'ottobock', 'hoveround', 'stryker', 'hill-rom', 'medical depot',
   'compass health', 'ki mobility', 'tilite', 'motion composites', 'golden technologies', 'handicare', 'hoyer',
   'trash test',

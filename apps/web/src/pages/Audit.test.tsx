@@ -20,13 +20,13 @@ const entry = (o: Partial<FakeAuditEntry> & { id: string }): FakeAuditEntry => (
   ...o,
 });
 const ENTRIES = [
-  entry({ id: '1', action: 'bundle.create', summary: 'Fran Filer bundled 2 invoices from Permobil', vendorId: 'v-perm', vendorName: 'Permobil', before: null, after: { year: 2027, totalCents: 123456, invoiceIds: ['x', 'y'] } }),
+  entry({ id: '1', action: 'bundle.create', summary: 'Fran Filer bundled 2 invoices from Palmwood', vendorId: 'v-perm', vendorName: 'Palmwood', before: null, after: { year: 2027, totalCents: 123456, invoiceIds: ['x', 'y'] } }),
   entry({ id: '2', action: 'folder.rename' }),
   entry({ id: '3', action: 'something.new', summary: 'A future thing happened', before: null, after: null }),
 ];
 const FILTERS = {
   users: [{ id: 'u-fran', name: 'Fran Filer' }, { id: 'u-bea', name: 'Bea Boss' }],
-  vendors: [{ id: 'v-perm', name: 'Permobil' }, { id: 'v-other', name: 'Other Co' }],
+  vendors: [{ id: 'v-perm', name: 'Palmwood' }, { id: 'v-other', name: 'Other Co' }],
 };
 
 async function openAudit(entries: FakeAuditEntry[] = ENTRIES) {
@@ -44,7 +44,7 @@ describe('Audit page', () => {
     await waitFor(() => expect(rows()).toHaveLength(3));
     const first = within(rows()[0]!);
     expect(first.getByText('Bundled invoices with a receipt')).toBeInTheDocument();
-    expect(first.getByText('Fran Filer bundled 2 invoices from Permobil')).toBeInTheDocument();
+    expect(first.getByText('Fran Filer bundled 2 invoices from Palmwood')).toBeInTheDocument();
     expect(first.getByText(/Jan 1[34], 2027/)).toBeInTheDocument();
     expect(within(rows()[1]!).getByText('Renamed a folder')).toBeInTheDocument();
     expect(document.title).toBe('Audit trail - Manila');
@@ -60,8 +60,8 @@ describe('Audit page', () => {
     const { sent, user } = await openAudit();
     await waitFor(() => expect(rows()).toHaveLength(3));
     expect(sent.admin.auditQueries.at(-1)).toBe('');
-    await screen.findByRole('option', { name: 'Permobil' });
-    await user.selectOptions(screen.getByLabelText('Vendor'), 'Permobil');
+    await screen.findByRole('option', { name: 'Palmwood' });
+    await user.selectOptions(screen.getByLabelText('Vendor'), 'Palmwood');
     await waitFor(() => expect(rows()).toHaveLength(1));
     expect(sent.admin.auditQueries.at(-1)).toBe('?vendorId=v-perm');
     await user.selectOptions(screen.getByLabelText('Who'), 'Fran Filer');

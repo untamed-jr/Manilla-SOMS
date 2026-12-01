@@ -2,7 +2,7 @@
 
 - **Date:** October 6, 2026 (amended October 8, October 12 and November 17, 2026)
 - **Status:** Approved by the owner, with the amendments below
-- **First customer:** Sherman Oaks Medical Supplies
+- **First customer:** Example Medical Supplies
 - **Target:** Beta testing in December 2026, version 1.0.0 live on January 1, 2027
 
 ### Amendments, October 8, 2026
@@ -82,7 +82,7 @@ The design must also suit other small businesses that still file paper invoices,
 
 ### Not planned
 
-- Writing new emails or replies. That stays in the Rackspace portal.
+- Writing new emails or replies. That stays in the mail provider's portal.
 - Approval workflows, payment processing, or anything that changes the books.
 
 ## 3. People and permissions
@@ -138,7 +138,7 @@ One folder holding every invoice that is waiting to be paid, and every credit me
 - **Create:** any title, by hand. Manila never makes a folder on its own while filing: when a vendor has no folder in the year something is filed in, Manila asks first (section 5.7).
 - **One vendor, one folder per year.** A vendor's spellings all lead to the same folder.
 - **A folder name is never used twice in a year**, not even when the first folder is archived. Making a new folder with the name of an archived folder asks "That folder is archived. Bring it back?" instead; yes restores the archived folder. Renaming a folder to the name of an archived folder is refused with a message saying so; bring the archived folder back, or choose another name.
-- **Rename:** allowed. Vendors keep alternate spellings so "Permobil Inc." and "PERMOBIL" go to one folder. Renaming a vendor's folder makes the new name another spelling of that vendor; it does not rename the vendor's folders in other years.
+- **Rename:** allowed. Vendors keep alternate spellings so "Palmwood Inc." and "PALMWOOD" go to one folder. Renaming a vendor's folder makes the new name another spelling of that vendor; it does not rename the vendor's folders in other years.
 - **Archive:** always allowed, in a closed year too, after an "Are you sure?". Archived folders are hidden from the main view and can be restored, also in a closed year (**Restore** does not ask). Archiving changes nothing inside the folder. Creating, renaming and deleting folders in a closed year stay refused until the Admin reopens the year.
 - **Anything that would land in an archived folder asks first.** Filing into it, restoring a Trash item into it, an edit that moves a document into it, or adding a document to it asks "That folder is archived. Bring it back?". Yes restores the folder (recorded in the audit trail) and continues; no changes nothing.
 - **Permanently delete:** offered only when the folder is empty. If anything is in it, including items in the Trash that came from it and Permanent documents shown in it, only Archive is available.
@@ -280,8 +280,8 @@ For invoices with nothing to pay, such as $0.00 invoices, and for credit memos t
 
 Manila never creates a vendor or a folder on its own. Only the year's drawer is created automatically.
 
-- **A vendor Manila does not know.** When a typed vendor name is not a known vendor or one of its spellings, Manila asks: "I don't know a vendor called "Permoibl". Did you mean Permobil? Or create it as a new vendor?", with a button for each of up to three close matches, **Create new vendor**, and **Go back**. Choosing a match files the document under that vendor; the typed spelling is not remembered. Creating a vendor is recorded in the audit trail.
-- **A vendor with no folder in that year.** When filing would need a vendor folder that does not exist yet (filing a bundle, filing directly, restoring from the Trash, or a correction that moves a document), Manila says "Permobil has no folder in 2027 yet." and offers **Create the folder**, **Use an existing folder** (a list of that year's folders, with hand-made folders whose name matches the vendor first, for example a hand-made "Medline"), or **Cancel and go back**. Using a hand-made folder links it to the vendor from then on, recorded in the audit trail. Hand-made folders are never taken over without being chosen.
+- **A vendor Manila does not know.** When a typed vendor name is not a known vendor or one of its spellings, Manila asks: "I don't know a vendor called "Palmwodo". Did you mean Palmwood? Or create it as a new vendor?", with a button for each of up to three close matches, **Create new vendor**, and **Go back**. Choosing a match files the document under that vendor; the typed spelling is not remembered. Creating a vendor is recorded in the audit trail.
+- **A vendor with no folder in that year.** When filing would need a vendor folder that does not exist yet (filing a bundle, filing directly, restoring from the Trash, or a correction that moves a document), Manila says "Palmwood has no folder in 2027 yet." and offers **Create the folder**, **Use an existing folder** (a list of that year's folders, with hand-made folders whose name matches the vendor first, for example a hand-made "Marlowe"), or **Cancel and go back**. Using a hand-made folder links it to the vendor from then on, recorded in the audit trail. Hand-made folders are never taken over without being chosen.
 - **An archived folder.** See section 4.3: "That folder is archived. Bring it back?"
 - Close the year (section 4.4) still copies folders into the next year: that is an Admin's explicit action.
 
@@ -289,7 +289,7 @@ Manila never creates a vendor or a folder on its own. Only the year's drawer is 
 
 ## 6. Inbox tray
 
-The tray shows the shared mailbox **accounting@shermanoaksmedical.com**, hosted at Rackspace, including every mail folder (Inbox, RECEIVED and the rest). Changes made in the tray appear in the Rackspace portal and the reverse.
+The tray shows the shared mailbox **accounting@example.com**, hosted at the mail provider, including every mail folder (Inbox, RECEIVED and the rest). Changes made in the tray appear in the mail provider's portal and the reverse.
 
 **Manila never files, moves or deletes an email on its own.** It labels and suggests; a person decides.
 
@@ -328,10 +328,10 @@ If the receipt is the email itself with no attachment, Manila saves the email as
 
 ### 6.4 Forward to rehab
 
-- After an invoice is filed, Manila can ask: **"Forward to rehab@shermanoaksmedical.com?"**
+- After an invoice is filed, Manila can ask: **"Forward to rehab@example.com?"**
 - The box is pre-ticked when the PO is five digits followed by two letters, with or without a dash (`12345-PM` or `12345PM`). It is only a suggestion; the Filer can tick or untick it.
 - Subject line, all capitals: `VENDOR INVOICE # <invoice number> PO # <PO number>`
-  - Example: `PERMOBIL INVOICE # 123456 PO # 12345-PM`
+  - Example: `PALMWOOD INVOICE # 123456 PO # 12345-PM`
   - The PO is always written with the dash, even if the invoice shows none.
 - The invoice PDF is attached.
 - The forwarding address is an Admin setting.
@@ -339,7 +339,7 @@ If the receipt is the email itself with no attachment, Manila saves the email as
 
 ### 6.5 Other tray actions
 
-Forward to any address, move to any mail folder, and delete. Replies and new messages are written in the Rackspace portal.
+Forward to any address, move to any mail folder, and delete. Replies and new messages are written in the mail provider's portal.
 
 ### 6.6 When the mailbox cannot be reached
 
@@ -349,9 +349,9 @@ Forward to any address, move to any mail folder, and delete. Replies and new mes
 
 ## 6a. Card wallet
 
-The company issues a virtual card number for each vendor through its Capital One portal. Each number works only at that vendor. Today the list is kept in Excel. The Card wallet replaces that spreadsheet.
+The company issues a virtual card number for each vendor through its card issuer's portal. Each number works only at that vendor. Today the list is kept in Excel. The Card wallet replaces that spreadsheet.
 
-The wallet is for Sherman Oaks Medical Supplies only. It is built as a separate module, switched on in this company's installation, and is left out of any version of Manila published or sold to other businesses.
+The wallet is for Example Medical Supplies only. It is built as a separate module, switched on in this company's installation, and is left out of any version of Manila published or sold to other businesses.
 
 ### What it holds
 
@@ -432,7 +432,7 @@ Every entry records the date and time, the user's name, the action, the item it 
 |---|---|---|
 | Screens | What users see, on computer and phone | Server program |
 | Server program | Enforces every rule and permission | Database, file store |
-| Mail connector | Lists folders, fetches, moves, deletes and forwards mail | Rackspace mailbox |
+| Mail connector | Lists folders, fetches, moves, deletes and forwards mail | hosted mailbox |
 | Reader | Extracts details from PDFs and images | File store |
 | Classifier | Labels tray emails | Reader, sender history |
 | Database | Records for everything below | none |
@@ -538,12 +538,12 @@ If time runs short, the first thing reduced is automatic reading of scanned or u
 - **Restore test:** one full restore from backup before go-live.
 - **Go-live:** test data is cleared, the 2027 drawer is created, and every 2026 invoice still unpaid is entered into Open Bills so that Manila starts with the real open bills.
 
-## 15. Needed from Sherman Oaks Medical Supplies
+## 15. Needed from Example Medical Supplies
 
 | When | What |
 |---|---|
 | Now | Sample invoices and receipts from several vendors, including a rehab invoice and a $0 invoice |
-| Early November | Windows Server version and access; a test mailbox at Rackspace |
+| Early November | Windows Server version and access; a test mailbox at the mail provider |
 | December | The accounting@ mailbox login; a backup drive; about an hour a week of the accountant's time |
 
 ## 16. Decisions still open
@@ -551,5 +551,5 @@ If time runs short, the first thing reduced is automatic reading of scanned or u
 These do not block the build.
 
 1. **Name:** "Manila" is a working name only. Its domains are taken and the name is in use by other software, so a final name is still to be chosen.
-2. **Remembering a corrected vendor spelling.** When someone picks "Permobil" after typing "Permoibl", Manila does not remember the typo as a spelling of Permobil. Should it offer to? (Suggested: not now.)
-3. **Software licence before any sale.** The iPhone photo reader includes a component under the LGPL-3.0 licence. It is fine for Sherman Oaks; check it before Manila is sold to other businesses. Not urgent.
+2. **Remembering a corrected vendor spelling.** When someone picks "Palmwood" after typing "Palmwodo", Manila does not remember the typo as a spelling of Palmwood. Should it offer to? (Suggested: not now.)
+3. **Software licence before any sale.** The iPhone photo reader includes a component under the LGPL-3.0 licence. It is fine for the first customer; check it before Manila is sold to other businesses. Not urgent.

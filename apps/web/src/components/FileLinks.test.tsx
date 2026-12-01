@@ -24,10 +24,10 @@ function show(ui: ReactElement) {
 }
 
 const noop = () => {};
-const bill = makeDocument({ type: 'invoice', vendorName: 'Permobil', invoiceNumber: 'A1' });
-const receipt = makeDocument({ type: 'receipt', vendorName: 'Permobil' });
+const bill = makeDocument({ type: 'invoice', vendorName: 'Palmwood', invoiceNumber: 'A1' });
+const receipt = makeDocument({ type: 'receipt', vendorName: 'Palmwood' });
 const bundle = bundleItem();
-const part = makeDocument({ type: 'invoice', vendorName: 'Permobil', invoiceNumber: 'A2', originalName: 'bills, pages 3 to 4.pdf', splitFrom: { first: 3, last: 4, originalName: 'bills.pdf' } });
+const part = makeDocument({ type: 'invoice', vendorName: 'Palmwood', invoiceNumber: 'A2', originalName: 'bills, pages 3 to 4.pdf', splitFrom: { first: 3, last: 4, originalName: 'bills.pdf' } });
 
 /** Every place a stored file or bundle PDF is linked from, each with the link that opens it. */
 const PLACES: { name: string; ui: () => ReactElement; link: () => HTMLElement; open?: () => Promise<void> }[] = [
@@ -40,7 +40,7 @@ const PLACES: { name: string; ui: () => ReactElement; link: () => HTMLElement; o
     name: 'a document inside a bundle',
     ui: () => <BundleRow bundle={bundle.kind === 'bundle' ? bundle.bundle : (undefined as never)} canFile={false} canEdit={false} onSaved={noop} />,
     link: () => screen.getAllByRole('link').find((a) => a.getAttribute('href')?.includes('/api/documents/'))!,
-    open: async () => void (await userEvent.setup().click(screen.getByRole('button', { name: /Permobil/ }))),
+    open: async () => void (await userEvent.setup().click(screen.getByRole('button', { name: /Palmwood/ }))),
   },
 ];
 

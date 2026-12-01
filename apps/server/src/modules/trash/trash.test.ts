@@ -68,7 +68,7 @@ afterEach(async () => {
   await t.close();
 });
 
-async function makeVendor(name = 'Permobil', orgId = TEST_ORG_ID) {
+async function makeVendor(name = 'Palmwood', orgId = TEST_ORG_ID) {
   const [v] = await t.db.insert(vendors).values({ organizationId: orgId, name, nameKey: name.toLowerCase() }).returning();
   return v!;
 }
@@ -166,7 +166,7 @@ describe('moving a document to the Trash', () => {
     expect(after.trashedFrom).toMatchObject({ location: 'open_bills', folderId: null, trashedBy: filer.ctx.user.id });
     const items = (await list(filer)).json().items;
     expect(items.map((i: { id: string }) => i.id)).toEqual([d.id]);
-    expect(items[0]).toMatchObject({ id: d.id, location: 'trash', vendorName: 'Permobil', trashedBy: filer.ctx.user.id });
+    expect(items[0]).toMatchObject({ id: d.id, location: 'trash', vendorName: 'Palmwood', trashedBy: filer.ctx.user.id });
     expect(typeof items[0].trashedAt).toBe('string');
     expect(onDisk(d.sha256)).toBe(true); // the file stays until it is deleted for good
   });
@@ -184,7 +184,7 @@ describe('moving a document to the Trash', () => {
 
   it('refuses a document inside a bundle and says to unfile it first', async () => {
     const v = await makeVendor();
-    const f = await makeFolder(2026, 'Permobil', { vendorId: v.id });
+    const f = await makeFolder(2026, 'Palmwood', { vendorId: v.id });
     const [b] = await t.db.insert(bundles).values({ organizationId: TEST_ORG_ID, vendorId: v.id, folderId: f.id, createdBy: filer.ctx.user.id }).returning();
     const d = await addDoc({ vendorId: v.id, location: 'bundle', bundleId: b!.id });
     const res = await trash(filer, d.id);
@@ -253,7 +253,7 @@ describe('restoring from the Trash', () => {
 
   it('restores a receipt, a Permanent misc document and a direct-filed invoice as they were', async () => {
     const v = await makeVendor();
-    const f = await makeFolder(2026, 'Permobil', { vendorId: v.id });
+    const f = await makeFolder(2026, 'Palmwood', { vendorId: v.id });
     const receipt = await addDoc({ type: 'receipt', vendorId: v.id, location: 'unattached', invoiceNumber: null, invoiceNumberKey: null });
     const misc = await addDoc({ type: 'misc', location: 'folder', folderId: f.id, permanent: true, invoiceNumber: null, invoiceNumberKey: null });
     const direct = await addDoc({ vendorId: v.id, location: 'folder', folderId: f.id, noPayment: true });
@@ -268,7 +268,7 @@ describe('restoring from the Trash', () => {
 
   it('sends a document to its vendor\'s folder for the right year when the original folder was deleted', async () => {
     const v = await makeVendor();
-    const f = await makeFolder(2026, 'Permobil', { vendorId: v.id });
+    const f = await makeFolder(2026, 'Palmwood', { vendorId: v.id });
     const d = await addDoc({ vendorId: v.id, location: 'folder', folderId: f.id, noPayment: true, docDate: '2026-12-30' });
     await trash(filer, d.id);
     // The folder cannot be removed through the app while the Trash holds this item, so remove it directly.
@@ -278,13 +278,13 @@ describe('restoring from the Trash', () => {
     const after = (await row(d.id))!;
     expect(after.location).toBe('folder');
     const [nf] = await t.db.select().from(folders).where(eq(folders.id, after.folderId!));
-    expect(nf).toMatchObject({ year: 2026, vendorId: v.id, title: 'Permobil' });
+    expect(nf).toMatchObject({ year: 2026, vendorId: v.id, title: 'Palmwood' });
     expect(nf!.id).not.toBe(f.id);
   });
 
   it('uses the year of the original folder, not the date, when they differ', async () => {
     const v = await makeVendor();
-    const f = await makeFolder(2025, 'Permobil', { vendorId: v.id });
+    const f = await makeFolder(2025, 'Palmwood', { vendorId: v.id });
     const d = await addDoc({ vendorId: v.id, location: 'folder', folderId: f.id, noPayment: true, docDate: '2026-01-02' });
     await trash(filer, d.id);
     await t.db.delete(folders).where(eq(folders.id, f.id));
@@ -316,7 +316,7 @@ describe('restoring from the Trash', () => {
 
   it('refuses to restore into a closed year (YEAR_CLOSED), whether the folder still exists or not', async () => {
     const v = await makeVendor();
-    const f = await makeFolder(2026, 'Permobil', { vendorId: v.id });
+    const f = await makeFolder(2026, 'Palmwood', { vendorId: v.id });
     const a = await addDoc({ vendorId: v.id, location: 'folder', folderId: f.id, noPayment: true });
     await trash(filer, a.id);
     await t.db.update(years).set({ status: 'closed' }).where(and(eq(years.organizationId, TEST_ORG_ID), eq(years.year, 2026)));
@@ -369,7 +369,7 @@ describe('restoring from the Trash', () => {
 describe('restoring asks before using a missing or archived folder', () => {
   it('asks before restoring into an archived folder, and brings it back on yes', async () => {
     const v = await makeVendor();
-    const f = await makeFolder(2026, 'Permobil', { vendorId: v.id });
+    const f = await makeFolder(2026, 'Palmwood', { vendorId: v.id });
     const d = await addDoc({ vendorId: v.id, location: 'folder', folderId: f.id, noPayment: true });
     await trash(filer, d.id);
     await t.db.update(folders).set({ archivedAt: new Date() }).where(eq(folders.id, f.id));
@@ -378,7 +378,7 @@ describe('restoring asks before using a missing or archived folder', () => {
     expect(asked.json().error).toMatchObject({
       code: 'FOLDER_ARCHIVED',
       message: 'That folder is archived. Bring it back?',
-      details: { folderId: f.id, title: 'Permobil', year: 2026 },
+      details: { folderId: f.id, title: 'Palmwood', year: 2026 },
     });
     expect((await row(d.id))!.location).toBe('trash');
     const ok = await restore(filer, d.id, { confirmUnarchive: true });
@@ -390,16 +390,16 @@ describe('restoring asks before using a missing or archived folder', () => {
 
   it('asks before restoring into a missing vendor folder, offering hand-made ones, and uses the chosen one', async () => {
     const v = await makeVendor();
-    const f = await makeFolder(2026, 'Permobil', { vendorId: v.id });
+    const f = await makeFolder(2026, 'Palmwood', { vendorId: v.id });
     const d = await addDoc({ vendorId: v.id, location: 'folder', folderId: f.id, noPayment: true });
     await trash(filer, d.id);
     await t.db.delete(folders).where(eq(folders.id, f.id));
-    const custom = await makeFolder(2026, 'permobil');
+    const custom = await makeFolder(2026, 'palmwood');
     const asked = await restore(filer, d.id);
     expect(asked.json().error).toMatchObject({
       code: 'FOLDER_NOT_FOUND',
-      message: 'Permobil has no folder in 2026 yet.',
-      details: { vendorId: v.id, year: 2026, handMadeCandidates: [{ id: custom.id, title: 'permobil', archived: false }] },
+      message: 'Palmwood has no folder in 2026 yet.',
+      details: { vendorId: v.id, year: 2026, handMadeCandidates: [{ id: custom.id, title: 'palmwood', archived: false }] },
     });
     expect((await row(d.id))!.location).toBe('trash');
     expect(await t.db.select().from(folders)).toHaveLength(1);
@@ -545,8 +545,8 @@ describe('deleting from the Trash for good', () => {
     expect(deletes.map((e) => e.entityId).sort()).toEqual([...ids].sort());
     for (const e of deletes) {
       expect(e.userId).toBe(admin.ctx.user.id);
-      expect(e.before).toMatchObject({ vendorName: 'Permobil', type: 'invoice' });
-      expect(e.summary).toContain('Permobil');
+      expect(e.before).toMatchObject({ vendorName: 'Palmwood', type: 'invoice' });
+      expect(e.summary).toContain('Palmwood');
     }
     expect(deletes.map((e) => (e.before as { invoiceNumber: string }).invoiceNumber).sort()).toEqual(['N-0', 'N-1', 'N-2']);
     const emptied = entries.find((e) => e.action === 'trash.empty')!;
@@ -572,7 +572,7 @@ describe('deleting from the Trash for good', () => {
       expect((await purge(admin, first.id)).statusCode).toBe(204);
     };
     const boundary = '----race';
-    const meta = JSON.stringify({ kind: 'invoice', vendorName: 'Permobil', confirmNewVendor: true, invoiceNumber: 'INV-NEW', invoiceDate: '2026-10-01', totalCents: 1000, destination: 'open_bills' });
+    const meta = JSON.stringify({ kind: 'invoice', vendorName: 'Palmwood', confirmNewVendor: true, invoiceNumber: 'INV-NEW', invoiceDate: '2026-10-01', totalCents: 1000, destination: 'open_bills' });
     const payload = Buffer.concat([
       Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="meta"\r\n\r\n${meta}\r\n`),
       Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="bill.pdf"\r\nContent-Type: application/pdf\r\n\r\n`),

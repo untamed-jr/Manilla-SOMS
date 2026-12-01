@@ -75,14 +75,14 @@ export const bundleItem = (
 ): FolderItem => {
   const id = over.id ?? nextId();
   const inBundle = (d: Partial<DocumentDto>, type: 'invoice' | 'receipt' | 'credit_memo') =>
-    makeDocument({ type, location: 'bundle', bundleId: id, vendorName: over.vendorName ?? 'Permobil', ...d });
+    makeDocument({ type, location: 'bundle', bundleId: id, vendorName: over.vendorName ?? 'Palmwood', ...d });
   const receipts = (over.receipts ?? [{}]).map((d) => inBundle(d, 'receipt'));
   const creditMemos = (over.creditMemos ?? []).map((d) => inBundle(d, 'credit_memo'));
   const invoices = (over.invoices ?? [{}]).map((d) => inBundle(d, 'invoice'));
   const bundle: BundleDto = {
     id,
     vendorId: over.vendorId ?? 'vendor-1',
-    vendorName: over.vendorName ?? 'Permobil',
+    vendorName: over.vendorName ?? 'Palmwood',
     folderId: over.folderId ?? 'folder',
     year: over.year ?? 2026,
     receiptDate: over.receiptDate ?? receipts[0]?.docDate ?? '2026-01-01',

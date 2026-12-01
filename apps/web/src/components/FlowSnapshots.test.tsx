@@ -33,10 +33,10 @@ describe('Attach receipt', () => {
       user: makeUser('filer'),
       folders: [],
       openBills: [
-        { vendorName: 'Permobil', invoiceNumber: 'INV-1', docDate: '2026-12-01', totalCents: 421000 },
-        { vendorName: 'Permobil', invoiceNumber: 'INV-2', docDate: '2026-12-02', totalCents: 1000 },
-        { vendorName: 'Permobil', invoiceNumber: 'CM-1', docDate: '2026-12-03', totalCents: -21000, type: 'credit_memo' },
-        { vendorName: 'Permobil', invoiceNumber: 'CM-2', docDate: '2026-12-04', totalCents: -500, type: 'credit_memo' },
+        { vendorName: 'Palmwood', invoiceNumber: 'INV-1', docDate: '2026-12-01', totalCents: 421000 },
+        { vendorName: 'Palmwood', invoiceNumber: 'INV-2', docDate: '2026-12-02', totalCents: 1000 },
+        { vendorName: 'Palmwood', invoiceNumber: 'CM-1', docDate: '2026-12-03', totalCents: -21000, type: 'credit_memo' },
+        { vendorName: 'Palmwood', invoiceNumber: 'CM-2', docDate: '2026-12-04', totalCents: -500, type: 'credit_memo' },
       ],
     });
     // Read now: once filed, the bills leave Open Bills.
@@ -45,7 +45,7 @@ describe('Attach receipt', () => {
     const user = userEvent.setup();
     const { change } = mount((n) => (
       <AttachReceiptDialog
-        vendorName="Permobil"
+        vendorName="Palmwood"
         invoiceIds={n === 0 ? [id('INV-1')] : [id('INV-2')]}
         creditMemoIds={n === 0 ? [id('CM-1')] : [id('CM-2')]}
         onClose={() => undefined}
@@ -69,7 +69,7 @@ const BUNDLE_ID = 'bundle-1';
 const bundleFolder = (): FakeFolder => ({
   id: FOLDER_ID,
   year: 2027,
-  title: 'Permobil',
+  title: 'Palmwood',
   vendorId: 'v-pm',
   items: [
     bundleItem({
@@ -141,7 +141,7 @@ describe('Receipt amounts tidy themselves when the person leaves the box', () =>
     const sent = useFakeApi({
       user: makeUser('filer'),
       folders: which === 'Replace receipt' ? [folder] : [],
-      openBills: which === 'Replace receipt' ? 0 : [{ vendorName: 'Permobil', invoiceNumber: 'INV-1', docDate: '2026-12-01', totalCents: 421050 }],
+      openBills: which === 'Replace receipt' ? 0 : [{ vendorName: 'Palmwood', invoiceNumber: 'INV-1', docDate: '2026-12-01', totalCents: 421050 }],
     });
     const bundle = bundleOf(folder);
     const ids = sent.model.openBills.map((d: DocumentDto) => d.id);
@@ -150,7 +150,7 @@ describe('Receipt amounts tidy themselves when the person leaves the box', () =>
       which === 'Replace receipt' ? (
         <ReplaceReceiptDialog bundle={bundle} receipt={bundle.receipts[0]!} onClose={() => undefined} />
       ) : (
-        <AttachReceiptDialog vendorName="Permobil" invoiceIds={ids} creditMemoIds={[]} onClose={() => undefined} onFiled={() => undefined} />
+        <AttachReceiptDialog vendorName="Palmwood" invoiceIds={ids} creditMemoIds={[]} onClose={() => undefined} onFiled={() => undefined} />
       ),
     );
     await user.upload(dialog().getByLabelText(/^Receipt file/), pdf('r.pdf'));

@@ -19,19 +19,19 @@ What has already been checked by a computer, so you know how much weight to put 
 
 1. Sign in with a Filer login.
 2. Choose **Open Bills**, then **Add invoice**.
-3. Choose a PDF, type the vendor (for example Permobil), an invoice number, and the date 2026-12-18. Choose **Save invoice**. You should see it in the list.
-4. Do the same for a second Permobil invoice dated 2026-12-29.
+3. Choose a PDF, type the vendor (for example Palmwood), an invoice number, and the date 2026-12-18. Choose **Save invoice**. You should see it in the list.
+4. Do the same for a second Palmwood invoice dated 2026-12-29.
 5. Tick both bills, then choose **Attach receipt**.
 6. Choose a receipt file and type the payment date 2027-01-14. Choose **Attach and file**.
-7. You should see "Filed in the Permobil folder for 2027." and Open Bills should say there are no open bills.
+7. You should see "Filed in the Palmwood folder for 2027." and Open Bills should say there are no open bills.
 8. Go back to the home page. The Open Bills folder should say "0 open".
-9. Open the **2027** drawer, then the **Permobil** folder. You should see one **Paid** bundle with 2 invoices.
+9. Open the **2027** drawer, then the **Palmwood** folder. You should see one **Paid** bundle with 2 invoices.
 10. Choose **Download bundle**. You should get one PDF with the receipt first and then the two invoices.
 
 ### B. A viewer can look but not change (sign in as a Viewer)
 
 1. Sign in with a Viewer login.
-2. You should see the cabinet and be able to open the 2027 drawer and the Permobil folder, and download the bundle.
+2. You should see the cabinet and be able to open the 2027 drawer and the Palmwood folder, and download the bundle.
 3. You should see no Open Bills link, no Trash link, and no buttons to upload, unfile or move to the Trash.
 4. If you type the Open Bills address by hand, you should be told you do not have permission.
 
@@ -39,7 +39,7 @@ What has already been checked by a computer, so you know how much weight to put 
 
 1. Sign in with an Admin login and choose **Audit**.
 2. You should see the documents being added and the bundle being made.
-3. Under **Vendor** choose **Permobil**. You should see only entries about Permobil.
+3. Under **Vendor** choose **Palmwood**. You should see only entries about Palmwood.
 4. Choose **Details** on the bundle entry. You should see what it looked like before and after.
 5. There should be no way to edit or delete an entry.
 
@@ -85,14 +85,14 @@ You answered every question. Your answers are now in the design and are built by
 21. **Renaming a vendor's folder.** Kept to the folder you renamed.
 22. **Correcting a document's details.** Built in Plan 1b (see 4).
 23. **Permanent documents and deleting folders.** Kept: a folder showing a Permanent document is not empty.
-24. **A folder you made with a vendor's name.** No longer taken over silently. When a vendor has no folder in a year, Manila asks: create the folder, use an existing one (your "Medline" folder is offered first), or go back.
+24. **A folder you made with a vendor's name.** No longer taken over silently. When a vendor has no folder in a year, Manila asks: create the folder, use an existing one (your "Marlowe" folder is offered first), or go back.
 25. **Filing into an archived folder.** Asks "That folder is archived. Bring it back?".
 
 Also decided: Manila never creates a vendor on its own (a misspelt vendor gets "Did you mean …?"); repeated wrong passwords slow sign-in down, and the Admin can reset it; Close the year (Plan 5) first shows the empty folders it will delete.
 
 ## Still open
 
-1. **Remembering a corrected vendor spelling.** When you pick "Permobil" after typing "Permoibl", Manila does not remember the typo. Not built; say if you want it later.
+1. **Remembering a corrected vendor spelling.** When you pick "Palmwood" after typing "Palmwodo", Manila does not remember the typo. Not built; say if you want it later.
 
 Also decided on October 8, 2026, after the first answers:
 
@@ -107,7 +107,7 @@ Also decided on October 8, 2026, after the first answers:
 - The Inbox tray for the shared mailbox (Plan 4)
 - Search across Open Bills, the Cabinet and archives (Plan 5)
 - Closing the year, archives and reopening (Plan 5)
-- The card wallet (Plan 6, Sherman Oaks only)
+- The card wallet (Plan 6, the first customer only)
 - Installing on the Windows server, backups and remote access (Plan 7)
 - A settings screen (Plan 5)
 - Everything in section 3 above (Plan 1b, next)

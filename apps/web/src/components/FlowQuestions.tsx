@@ -77,7 +77,7 @@ function suggestionsOf(asked: Asked): string[] {
   return list.map((s) => (s as { name?: unknown }).name).filter((n): n is string => typeof n === 'string');
 }
 
-/** "Permobil", "Permobil or Permobile", "A, B or C". */
+/** "Palmwood", "Palmwood or Palmwoode", "A, B or C". */
 const orList = (names: string[]) => (names.length < 2 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} or ${names.at(-1)}`);
 
 function VendorQuestion(p: QuestionProps) {

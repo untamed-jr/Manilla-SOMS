@@ -12,7 +12,7 @@ The build is seven plans, plus Plan 1b for the owner's changes after trying Plan
 | 3. Reader and the confirm screen | 7, 5.4 suggestions by amount and number, amendments of October 12, 2026 | 5 | Written, 9 tasks, ends at `0.4.0-beta`; with the owner's decisions of October 12 (a PDF holding several documents can be split, keeping the original; the total, not the balance due) (`docs/superpowers/plans/2026-10-12-plan-3-the-reader.md`) |
 | 4. Inbox tray | 6 | 6 | To write |
 | 5. Search, Close the year, archives, settings | 4.4 close, 4.5, 8 | 7 | To write |
-| 6. Card wallet (Sherman Oaks only) | 6a | none (own module) | To write |
+| 6. Card wallet (first customer only) | 6a | none (own module) | To write |
 | 7. Windows Server install, backups, Tailscale | 10 | 8 | To write |
 
 Plans 2 to 7 are written with Opus at high effort. Execution is subagent-driven (see `AGENTS.md`); models are in the "Models and effort" section below.
@@ -45,10 +45,10 @@ From spec section 15.
 |---|---|
 | Received October 12 | 53 sample PDFs from 25 vendors with an answer key (invoices, credit memos, receipts, one scan), for Plan 3. They are kept outside the repository and must be provided again to the session that runs Plan 3's Task 7 (the accuracy check) |
 | During Plan 3 | A few phone scans or photos of real paper invoices and receipts, to check reading from pictures (only one scanned sample so far) |
-| Early November | Windows Server version and access; a test mailbox at Rackspace (Plan 4) |
+| Early November | Windows Server version and access; a test mailbox at the mail provider (Plan 4) |
 | December | The accounting@ mailbox login; a backup drive; about an hour a week of the accountant's time (Plan 7 and the trial) |
 
-Also worth one question to Capital One: whether they restrict storing virtual card numbers and security codes outside their portal (Plan 6).
+Also worth one question to the card issuer: whether they restrict storing virtual card numbers and security codes outside their portal (Plan 6).
 
 ## Go-live steps (January 1, 2027)
 
@@ -156,7 +156,7 @@ The owner asked to save usage after Plan 1 and Plan 1b, where most of it went on
 - Version 1.0.0 has the Simple view only. A 3D view was explored and deferred until after 1.0.0.
 - Records older than seven years are **archived, never shredded**.
 - The top search matches invoice number, PO number and dollar amount only, not vendor names.
-- The card wallet is for Sherman Oaks Medical Supplies only and stays out of any published build.
+- The card wallet is for Example Medical Supplies only and stays out of any published build.
 - 2026 and earlier records stay on paper. Only 2026 invoices still unpaid at go-live are entered, into Open Bills.
 - The accountant will learn one finished workflow. Everything in the spec's 1.0.0 scope must be live on January 1, 2027, except the QuickBooks link.
 
@@ -165,5 +165,5 @@ The owner asked to save usage after Plan 1 and Plan 1b, where most of it went on
 - **Handed to Plan 7 from Plan 2:** the live camera scanner (Stage 2: live page outline and automatic capture) and installing Manila as an app on a computer both need the secure (HTTPS) address; see Plan 2's "Notes for later plans".
 - **Owner questions from Plan 1b:** keep or remove the Admin button **Reset all sign-in waits** (kept, the default; it goes a little beyond spec section 3), and whether to remember a corrected vendor spelling (not built, the default).
 - **The product name.** "Manila" is a working name. The owner has rejected Manila, TabFile, FileDrawer, FolderClerk, Paid & Filed, eVendorFile, eBillFolder, eManilaFolder, Filed Away, Kraftfile and TopTab, and likes an "e-" prefix in principle. Names containing "cabinet" with an e- prefix are too close to the existing company eFileCabinet. Do not spend more time on this unless the owner raises it; the name is one setting.
-- **Needed from the owner:** the sample PDFs and answer key again for Plan 3's Task 7 (they are not in the repository), and a few phone scans of real paper; the Windows Server version and access, and a test mailbox at Rackspace (early November); the accounting@ mailbox login and a backup drive (December).
-- **Worth one question to Capital One:** whether they restrict storing virtual card numbers and security codes outside their portal.
+- **Needed from the owner:** the sample PDFs and answer key again for Plan 3's Task 7 (they are not in the repository), and a few phone scans of real paper; the Windows Server version and access, and a test mailbox at the mail provider (early November); the accounting@ mailbox login and a backup drive (December).
+- **Worth one question to the card issuer:** whether they restrict storing virtual card numbers and security codes outside their portal.

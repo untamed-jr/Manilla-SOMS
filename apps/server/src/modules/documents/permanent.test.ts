@@ -182,7 +182,7 @@ describe('who and what', () => {
   });
 
   it('refuses the tag on an invoice, a receipt and a credit memo', async () => {
-    const [v] = await t.db.insert(vendors).values({ organizationId: TEST_ORG_ID, name: 'Permobil', nameKey: 'permobil' }).returning();
+    const [v] = await t.db.insert(vendors).values({ organizationId: TEST_ORG_ID, name: 'Palmwood', nameKey: 'palmwood' }).returning();
     for (const type of ['invoice', 'receipt', 'credit_memo'] as const) {
       const d = await makeDoc({
         type,

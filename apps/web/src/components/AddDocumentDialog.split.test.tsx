@@ -10,7 +10,7 @@ import { makeUser, useFakeApi, type FakeOptions } from '../test/server.ts';
 /** A PDF that holds more than one document (plan 3, task 8): Manila offers to make separate documents from its pages. */
 
 const fields = (over: Partial<ReadFields>): ReadFields => ({
-  vendorName: 'Permobil', number: null, date: null, poNumber: null, totalCents: null, paidInvoiceNumbers: [], ...over,
+  vendorName: 'Palmwood', number: null, date: null, poNumber: null, totalCents: null, paidInvoiceNumbers: [], ...over,
 });
 const twoParts: Reading = {
   status: 'read',
@@ -24,7 +24,7 @@ const twoParts: Reading = {
 };
 const OFFER = 'This PDF seems to hold 2 documents: pages 1 to 2 (credit memo CM-7) and pages 3 to 4 (invoice 100).';
 
-const bills = (): FakeBill[] => [{ vendorName: 'Permobil', invoiceNumber: 'INV-100', docDate: '2026-12-18', totalCents: 421000 }];
+const bills = (): FakeBill[] => [{ vendorName: 'Palmwood', invoiceNumber: 'INV-100', docDate: '2026-12-18', totalCents: 421000 }];
 
 async function open(extra: FakeOptions = {}) {
   const sent = useFakeApi({ user: makeUser('filer'), openBills: bills(), reader: { answer: twoParts }, ...extra });

@@ -6,7 +6,7 @@ Written October 10, 2026 for the company's IT person, kept in the repository so 
 
 Nothing is needed from IT yet. This page shows what the install will involve, so you can ask questions or ask for changes early.
 
-Manila is a digital filing cabinet for vendor invoices, built for Sherman Oaks Medical Supplies. Open bills wait in one folder. Paid bills are filed by vendor and year, with the receipt on top. QuickBooks Desktop stays the accounting record.
+Manila is a digital filing cabinet for vendor invoices, built for Example Medical Supplies. Open bills wait in one folder. Paid bills are filed by vendor and year, with the receipt on top. QuickBooks Desktop stays the accounting record.
 
 - **Built and tested:** version 0.3.0-beta. It covers phone screens and a camera scan (photos of paper become one PDF), adding documents, bundling invoices with receipts and credit memos, editing details, folders, the Trash, an audit trail, users with three roles, and a sign-in slowdown.
 - **Still to build:** automatic reading of invoices, the mailbox tray, search and closing a year, the card list, and then the Windows install, backups and hardening.
@@ -20,7 +20,7 @@ Manila is a digital filing cabinet for vendor invoices, built for Sherman Oaks M
 3. Install Manila, apply its database migrations and set up its settings file.
 4. Run Manila as a Windows service, behind HTTPS, with the firewall locked down.
 5. Create the first Admin account.
-6. Set up the nightly backups and the encrypted copy to iDrive.
+6. Set up the nightly backups and the encrypted copy to the off-site backup service.
 7. Take part in one full restore test on a spare machine.
 8. Help with go-live: clear test data, create the 2027 drawer, and sit in on the December trial.
 
@@ -67,7 +67,7 @@ Manila is never put on the public internet. Staff away from the office reach it 
 Two layers, using what the company already has.
 
 1. **Nightly to a second drive.** A database dump, plus a copy of the stored files folder. Stored files never change once written, so each night only new files need copying.
-2. **Off-site to iDrive.** The nightly copy is encrypted on the server before it is uploaded, so iDrive never holds readable data. The encryption key is held by the owner and kept apart from the server.
+2. **Off-site to the backup service.** The nightly copy is encrypted on the server before it is uploaded, so the service never holds readable data. The encryption key is held by the owner and kept apart from the server.
 
 **Keeping history:** 7 daily, 4 weekly and 12 monthly copies.
 
@@ -75,11 +75,11 @@ Two layers, using what the company already has.
 
 **Also back up** a sealed copy of the server's settings file. Without it a restore cannot start. It goes in a password manager, not into the backup folder.
 
-Questions for you about iDrive are listed below.
+Questions for you about the off-site backup service are listed below.
 
 ## Restore test and handoff
 
-Before go-live, one full restore is done onto a spare machine from the iDrive copy, then repeated every few months. A backup nobody has restored is not trustworthy.
+Before go-live, one full restore is done onto a spare machine from the off-site copy, then repeated every few months. A backup nobody has restored is not trustworthy.
 
 What you will receive:
 
@@ -95,7 +95,7 @@ Answers now save rework later. Anything here can be changed.
 
 1. Which Windows Server version is available, and is there a spare machine for the restore test?
 2. Is there a UPS, and a fixed address for the server?
-3. Does the company's iDrive plan support a scheduled backup of a Windows Server folder, with room for the expected size and a private encryption key you control? If not, what would you use to encrypt before upload?
+3. Does the company's off-site backup plan support a scheduled backup of a Windows Server folder, with room for the expected size and a private encryption key you control? If not, what would you use to encrypt before upload?
 4. Which way would you prefer to run Manila as a Windows service?
 5. What is your preference for HTTPS on an internal name?
 6. Is Tailscale acceptable to you, and who will manage its accounts?

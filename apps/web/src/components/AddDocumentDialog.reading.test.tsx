@@ -22,11 +22,11 @@ afterEach(() => setTouchFirst(null));
 /** Reading in the Add document window (plan 3, task 5): the server reads, the screen fills only boxes the person has not touched. */
 
 const fields = (over: Partial<ReadFields> = {}): ReadFields => ({
-  vendorName: 'Permobil', number: 'INV-500', date: '2026-12-18', poNumber: 'PO-7', totalCents: 421050, paidInvoiceNumbers: [], ...over,
+  vendorName: 'Palmwood', number: 'INV-500', date: '2026-12-18', poNumber: 'PO-7', totalCents: 421050, paidInvoiceNumbers: [], ...over,
 });
 const read = (type: ReadType | null, over: Partial<ReadFields> = {}, fromPicture = false): Reading => ({ status: 'read', type, fields: fields(over), fromPicture, parts: null });
 
-const bills = (): FakeBill[] => [{ vendorName: 'Permobil', invoiceNumber: 'INV-100', docDate: '2026-12-18', totalCents: 421000 }];
+const bills = (): FakeBill[] => [{ vendorName: 'Palmwood', invoiceNumber: 'INV-100', docDate: '2026-12-18', totalCents: 421000 }];
 const folders = (): FakeFolder[] => [{ id: 'f-w2', year: 2027, title: 'Folder 2' }];
 const hold = () => {
   let release!: () => void;
@@ -50,7 +50,7 @@ describe('Add document: Manila reads the chosen file', () => {
     await choose(user);
     expect(await dialog().findByText(READ_FILLED_MESSAGE)).toBeInTheDocument();
     expect(dialog().getByRole('radio', { name: 'Invoice' })).toBeChecked();
-    expect(dialog().getByLabelText('Vendor')).toHaveValue('Permobil');
+    expect(dialog().getByLabelText('Vendor')).toHaveValue('Palmwood');
     expect(dialog().getByLabelText('Invoice number')).toHaveValue('INV-500');
     expect(dialog().getByLabelText('Invoice date')).toHaveValue('2026-12-18');
     expect(dialog().getByLabelText('PO number (optional)')).toHaveValue('PO-7');
@@ -102,12 +102,12 @@ describe('Add document: Manila reads the chosen file', () => {
   it('keeps Save working while reading: it sends what is on screen and the late reading is ignored', async () => {
     const gate = hold();
     const { sent, user } = await open({ reader: { answer: read('invoice', { vendorName: 'Other Name', number: 'READ-1' }), hold: gate.promise } });
-    await fillInvoice(user, { vendor: 'Permobil', number: 'INV-400', date: '2026-12-31', total: '10.00' });
+    await fillInvoice(user, { vendor: 'Palmwood', number: 'INV-400', date: '2026-12-31', total: '10.00' });
     await saveDocument(user);
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     gate.release();
     expect(sent.cabinet.uploads).toHaveLength(1);
-    expect(sent.cabinet.uploads[0]!.meta).toMatchObject({ vendorName: 'Permobil', invoiceNumber: 'INV-400' });
+    expect(sent.cabinet.uploads[0]!.meta).toMatchObject({ vendorName: 'Palmwood', invoiceNumber: 'INV-400' });
     // The first request carries no answer to a question, as before.
     expect(Object.keys(sent.cabinet.uploads[0]!.meta)).not.toContain('confirmNewVendor');
   });
@@ -156,7 +156,7 @@ describe('Add document: Manila reads the chosen file', () => {
     await choose(user, pdf('first.pdf'));
     await choose(user, pdf('second.pdf'));
     await waitFor(() => expect(sent.cancelled).toEqual(['first.pdf']));
-    await fillInvoice(user, { vendor: 'Permobil', number: 'INV-400', date: '2026-12-31', file: null });
+    await fillInvoice(user, { vendor: 'Palmwood', number: 'INV-400', date: '2026-12-31', file: null });
     await saveDocument(user);
     await waitFor(() => expect(sent.cancelled).toEqual(['first.pdf', 'second.pdf']));
     gate.release();
@@ -195,7 +195,7 @@ describe('Add document: Manila reads the chosen file', () => {
     expect(await dialog().findByText(READ_FILLED_MESSAGE)).toBeInTheDocument();
     expect(dialog().queryByRole('radio', { checked: true })).not.toBeInTheDocument();
     await user.click(dialog().getByRole('radio', { name: 'Invoice' }));
-    expect(dialog().getByLabelText('Vendor')).toHaveValue('Permobil');
+    expect(dialog().getByLabelText('Vendor')).toHaveValue('Palmwood');
     expect(dialog().getAllByText(READ_TAG).length).toBeGreaterThan(0);
   });
 });

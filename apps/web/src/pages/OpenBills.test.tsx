@@ -11,9 +11,9 @@ import type { FakeBill } from '../test/bills.ts';
 import type { FakeFolder } from '../test/cabinet.ts';
 
 const bills = (): FakeBill[] => [
-  { vendorName: 'Permobil', invoiceNumber: 'INV-100', docDate: '2026-12-18', poNumber: 'PO-1', totalCents: 421000 },
-  { vendorName: 'Permobil', invoiceNumber: 'INV-200', docDate: '2026-12-29', poNumber: 'PO-2', totalCents: 100050 },
-  { vendorName: 'Invacare', invoiceNumber: 'INV-300', docDate: '2026-12-20', poNumber: 'PO-9', totalCents: 25000 },
+  { vendorName: 'Palmwood', invoiceNumber: 'INV-100', docDate: '2026-12-18', poNumber: 'PO-1', totalCents: 421000 },
+  { vendorName: 'Palmwood', invoiceNumber: 'INV-200', docDate: '2026-12-29', poNumber: 'PO-2', totalCents: 100050 },
+  { vendorName: 'Ironbark', invoiceNumber: 'INV-300', docDate: '2026-12-20', poNumber: 'PO-9', totalCents: 25000 },
 ];
 
 const pdf = (name = 'receipt.pdf') => new File(['%PDF-1.4 test'], name, { type: 'application/pdf' });
@@ -21,8 +21,8 @@ const pdf = (name = 'receipt.pdf') => new File(['%PDF-1.4 test'], name, { type: 
 /** Both vendors have their folders for both years, so filing asks no folder question; those are tested in Questions.test.tsx. */
 const folders = (): FakeFolder[] =>
   [2026, 2027].flatMap((year) => [
-    { id: `permobil-${year}`, year, title: 'Permobil', vendorId: 'vendor-permobil' },
-    { id: `invacare-${year}`, year, title: 'Invacare', vendorId: 'vendor-invacare' },
+    { id: `palmwood-${year}`, year, title: 'Palmwood', vendorId: 'vendor-palmwood' },
+    { id: `ironbark-${year}`, year, title: 'Ironbark', vendorId: 'vendor-ironbark' },
   ]);
 
 async function openPage(role: 'admin' | 'filer' | 'viewer' = 'filer', extra: FakeOptions = {}) {
@@ -53,9 +53,9 @@ describe('Open Bills page', () => {
   it('groups bills by vendor, in the server order, with the invoice, date, PO and total', async () => {
     await openPage();
     const headings = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent);
-    expect(headings).toEqual(['Invacare', 'Permobil']);
-    const permobil = within(screen.getByRole('region', { name: 'Permobil' }));
-    const rows = permobil.getAllByRole('listitem');
+    expect(headings).toEqual(['Ironbark', 'Palmwood']);
+    const palmwood = within(screen.getByRole('region', { name: 'Palmwood' }));
+    const rows = palmwood.getAllByRole('listitem');
     expect(rows).toHaveLength(2);
     expect(rows[0]).toHaveTextContent('INV-100');
     expect(rows[0]).toHaveTextContent('Dec 18, 2026');
@@ -70,31 +70,31 @@ describe('Open Bills page', () => {
   });
 
   it('shows "Amount unavailable" for an amount the server should never send', async () => {
-    await openPage('filer', { openBills: [{ vendorName: 'Permobil', invoiceNumber: 'INV-1', totalCents: 1.5 }] });
+    await openPage('filer', { openBills: [{ vendorName: 'Palmwood', invoiceNumber: 'INV-1', totalCents: 1.5 }] });
     expect(screen.getByText('Amount unavailable')).toBeInTheDocument();
   });
 
   it('filters by the search box and by a vendor button, and shows the counts', async () => {
     const { sent, user } = await openPage();
-    expect(screen.getByRole('button', { name: 'Permobil 2' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Invacare 1' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Palmwood 2' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Ironbark 1' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'All vendors' })).toHaveAttribute('aria-pressed', 'true');
 
     await user.type(screen.getByRole('searchbox', { name: 'Find an open bill' }), 'inv-2');
     await screen.findByText('Showing 1 of 3 open bills');
-    expect(billsShown()).toEqual(['Select invoice INV-200 from Permobil']);
+    expect(billsShown()).toEqual(['Select invoice INV-200 from Palmwood']);
     expect(sent.bills.listRequests.at(-1)).toBe('?q=inv-2');
     // The vendor counts come from every open bill, not from the search.
-    expect(screen.getByRole('button', { name: 'Invacare 1' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Ironbark 1' })).toBeInTheDocument();
 
     await user.clear(screen.getByRole('searchbox', { name: 'Find an open bill' }));
     await screen.findByText('Showing 3 of 3 open bills');
-    await user.click(screen.getByRole('button', { name: 'Invacare 1' }));
+    await user.click(screen.getByRole('button', { name: 'Ironbark 1' }));
     await screen.findByText('Showing 1 of 3 open bills');
-    expect(screen.getByRole('button', { name: 'Invacare 1' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: 'Ironbark 1' })).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByRole('button', { name: 'All vendors' })).toHaveAttribute('aria-pressed', 'false');
-    expect(billsShown()).toEqual(['Select invoice INV-300 from Invacare']);
-    expect(sent.bills.listRequests.at(-1)).toBe('?vendorId=vendor-invacare');
+    expect(billsShown()).toEqual(['Select invoice INV-300 from Ironbark']);
+    expect(sent.bills.listRequests.at(-1)).toBe('?vendorId=vendor-ironbark');
 
     await user.click(screen.getByRole('button', { name: 'All vendors' }));
     await screen.findByText('Showing 3 of 3 open bills');
@@ -104,7 +104,7 @@ describe('Open Bills page', () => {
     const { user } = await openPage();
     await user.type(screen.getByRole('searchbox', { name: 'Find an open bill' }), '$4,210');
     await screen.findByText('Showing 1 of 3 open bills');
-    expect(billsShown()).toEqual(['Select invoice INV-100 from Permobil']);
+    expect(billsShown()).toEqual(['Select invoice INV-100 from Palmwood']);
   });
 
   it('says so when nothing matches, and when there are no open bills at all', async () => {
@@ -125,23 +125,23 @@ describe('Open Bills page', () => {
     expect(attach).toBeDisabled();
     expect(screen.getByText('Tick the bills a receipt paid, then choose Attach receipt.')).toBeInTheDocument();
 
-    await tick(user, 'INV-100', 'Permobil');
+    await tick(user, 'INV-100', 'Palmwood');
     expect(attach).toBeEnabled();
-    await tick(user, 'INV-200', 'Permobil');
+    await tick(user, 'INV-200', 'Palmwood');
     expect(attach).toBeEnabled();
     expect(screen.getByText('2 bills ticked')).toBeInTheDocument();
 
-    await tick(user, 'INV-300', 'Invacare');
+    await tick(user, 'INV-300', 'Ironbark');
     expect(attach).toBeDisabled();
     expect(screen.getByText('Tick bills from one vendor to attach a receipt.')).toBeInTheDocument();
 
-    await tick(user, 'INV-300', 'Invacare');
+    await tick(user, 'INV-300', 'Ironbark');
     expect(attach).toBeEnabled();
   });
 
   it('lets the tick boxes be reached and ticked from the keyboard', async () => {
     const { user } = await openPage();
-    const box = screen.getByRole('checkbox', { name: 'Select invoice INV-300 from Invacare' });
+    const box = screen.getByRole('checkbox', { name: 'Select invoice INV-300 from Ironbark' });
     box.focus();
     await user.keyboard(' ');
     expect(box).toBeChecked();
@@ -149,10 +149,10 @@ describe('Open Bills page', () => {
 
   it('drops a tick that a search has hidden, so only visible bills are attached', async () => {
     const { user } = await openPage();
-    await tick(user, 'INV-300', 'Invacare');
-    await tick(user, 'INV-100', 'Permobil');
+    await tick(user, 'INV-300', 'Ironbark');
+    await tick(user, 'INV-100', 'Palmwood');
     expect(screen.getByRole('button', { name: 'Attach receipt' })).toBeDisabled();
-    await user.click(screen.getByRole('button', { name: 'Permobil 2' }));
+    await user.click(screen.getByRole('button', { name: 'Palmwood 2' }));
     await screen.findByText('Showing 2 of 3 open bills');
     expect(screen.getByRole('button', { name: 'Attach receipt' })).toBeEnabled();
     expect(screen.getByText('1 bill ticked')).toBeInTheDocument();
@@ -160,20 +160,20 @@ describe('Open Bills page', () => {
 
   it('creates a bundle and removes its bills from the list', async () => {
     const { sent, user } = await openPage();
-    await tick(user, 'INV-100', 'Permobil');
-    await tick(user, 'INV-200', 'Permobil');
+    await tick(user, 'INV-100', 'Palmwood');
+    await tick(user, 'INV-200', 'Palmwood');
     await user.click(screen.getByRole('button', { name: 'Attach receipt' }));
     await fillReceipt(user, 'receipt.pdf', '2027-01-14', '5,210.50');
     await user.click(dialog().getByRole('button', { name: 'Attach and file' }));
 
-    expect(await screen.findByText('Filed in the Permobil folder for 2027.')).toBeInTheDocument();
+    expect(await screen.findByText('Filed in the Palmwood folder for 2027.')).toBeInTheDocument();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     await screen.findByText('Showing 1 of 1 open bills');
-    expect(billsShown()).toEqual(['Select invoice INV-300 from Invacare']);
-    expect(screen.queryByRole('button', { name: /^Permobil/ })).not.toBeInTheDocument();
+    expect(billsShown()).toEqual(['Select invoice INV-300 from Ironbark']);
+    expect(screen.queryByRole('button', { name: /^Palmwood/ })).not.toBeInTheDocument();
 
     expect(sent.cabinet.uploads).toHaveLength(1);
-    expect(sent.cabinet.uploads[0]!.meta).toEqual({ kind: 'receipt', vendorName: 'Permobil', paymentDate: '2027-01-14', totalCents: 521050 });
+    expect(sent.cabinet.uploads[0]!.meta).toEqual({ kind: 'receipt', vendorName: 'Palmwood', paymentDate: '2027-01-14', totalCents: 521050 });
     expect(sent.bills.bundleRequests).toHaveLength(1);
     const body = sent.bills.bundleRequests[0]!.body;
     expect(body.invoiceIds).toHaveLength(2);
@@ -185,16 +185,16 @@ describe('Open Bills page', () => {
 
   it('reads the year from the server answer, not from the receipt date', async () => {
     const { user } = await openPage();
-    await tick(user, 'INV-300', 'Invacare');
+    await tick(user, 'INV-300', 'Ironbark');
     await user.click(screen.getByRole('button', { name: 'Attach receipt' }));
     await fillReceipt(user, 'receipt.pdf', '2026-12-31', '250.00');
     await user.click(dialog().getByRole('button', { name: 'Attach and file' }));
-    expect(await screen.findByText('Filed in the Invacare folder for 2026.')).toBeInTheDocument();
+    expect(await screen.findByText('Filed in the Ironbark folder for 2026.')).toBeInTheDocument();
   });
 
   it('asks for the amount paid before it uploads anything, and no longer calls it optional', async () => {
     const { sent, user } = await openPage();
-    await tick(user, 'INV-300', 'Invacare');
+    await tick(user, 'INV-300', 'Ironbark');
     await user.click(screen.getByRole('button', { name: 'Attach receipt' }));
     await fillReceipt(user, 'receipt.pdf', '2027-01-14', '');
     expect(dialog().queryByText(/optional/)).not.toBeInTheDocument();
@@ -205,7 +205,7 @@ describe('Open Bills page', () => {
 
   it('asks for the payment date before it uploads anything', async () => {
     const { sent, user } = await openPage();
-    await tick(user, 'INV-300', 'Invacare');
+    await tick(user, 'INV-300', 'Ironbark');
     await user.click(screen.getByRole('button', { name: 'Attach receipt' }));
     await user.upload(dialog().getByLabelText('Receipt files'), pdf());
     await user.click(dialog().getByRole('button', { name: 'Attach and file' }));
@@ -215,7 +215,7 @@ describe('Open Bills page', () => {
 
   it('asks before bundling two receipts, using the server wording, and proceeds on confirm without uploading again', async () => {
     const { sent, user } = await openPage();
-    await tick(user, 'INV-100', 'Permobil');
+    await tick(user, 'INV-100', 'Palmwood');
     await user.click(screen.getByRole('button', { name: 'Attach receipt' }));
     await fillReceipt(user, 'first.pdf', '2027-01-14', '4,000.00');
     await fillReceipt(user, 'second.pdf', '2027-01-20', '210.00');
@@ -226,7 +226,7 @@ describe('Open Bills page', () => {
     expect(sent.bills.bundleRequests).toHaveLength(1);
 
     await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Yes, include them' }));
-    expect(await screen.findByText('Filed in the Permobil folder for 2027.')).toBeInTheDocument();
+    expect(await screen.findByText('Filed in the Palmwood folder for 2027.')).toBeInTheDocument();
     expect(sent.cabinet.uploads).toHaveLength(2);
     expect(sent.bills.bundleRequests).toHaveLength(2);
     expect(sent.bills.bundleRequests[1]!.body).toMatchObject({ confirmMultipleReceipts: true });
@@ -235,7 +235,7 @@ describe('Open Bills page', () => {
 
   it('goes back to the receipts when the person cancels the two-receipt question', async () => {
     const { sent, user } = await openPage();
-    await tick(user, 'INV-100', 'Permobil');
+    await tick(user, 'INV-100', 'Palmwood');
     await user.click(screen.getByRole('button', { name: 'Attach receipt' }));
     await fillReceipt(user, 'first.pdf', '2027-01-14', '4,000.00');
     await fillReceipt(user, 'second.pdf', '2027-01-20', '210.00');
@@ -249,15 +249,15 @@ describe('Open Bills page', () => {
     expect(dialog().getByRole('button', { name: 'Remove second.pdf' })).toBeDisabled();
     await user.click(dialog().getByRole('button', { name: 'Attach and file' }));
     await user.click(await dialog().findByRole('button', { name: 'Yes, include them' }));
-    expect(await screen.findByText('Filed in the Permobil folder for 2027.')).toBeInTheDocument();
+    expect(await screen.findByText('Filed in the Palmwood folder for 2027.')).toBeInTheDocument();
     expect(sent.cabinet.uploads).toHaveLength(2);
   });
 
   it('shows which bundle already has a receipt when the server says RECEIPT_IN_USE', async () => {
-    const message = 'This receipt is already attached to the Permobil bundle paid on 2027-01-03. A receipt can belong to only one bundle.';
+    const message = 'This receipt is already attached to the Palmwood bundle paid on 2027-01-03. A receipt can belong to only one bundle.';
     const { user } = await openPage();
     server.use(http.post('/api/bundles', () => errorBody('RECEIPT_IN_USE', message, 409, { bundleId: 'b1' })));
-    await tick(user, 'INV-100', 'Permobil');
+    await tick(user, 'INV-100', 'Palmwood');
     await user.click(screen.getByRole('button', { name: 'Attach receipt' }));
     await fillReceipt(user);
     await user.click(dialog().getByRole('button', { name: 'Attach and file' }));
@@ -272,7 +272,7 @@ describe('Open Bills page', () => {
         errorBody('MIXED_VENDORS', 'All invoices and receipts in a bundle must be from the same vendor.', 409),
       ),
     );
-    await tick(user, 'INV-100', 'Permobil');
+    await tick(user, 'INV-100', 'Palmwood');
     await user.click(screen.getByRole('button', { name: 'Attach receipt' }));
     await fillReceipt(user);
     await user.click(dialog().getByRole('button', { name: 'Attach and file' }));
@@ -293,7 +293,7 @@ describe('Open Bills page', () => {
         );
       }),
     );
-    await tick(user, 'INV-100', 'Permobil');
+    await tick(user, 'INV-100', 'Palmwood');
     await user.click(screen.getByRole('button', { name: 'Attach receipt' }));
     await fillReceipt(user);
     await user.click(dialog().getByRole('button', { name: 'Attach and file' }));
@@ -304,14 +304,14 @@ describe('Open Bills page', () => {
     expect(dialog().getByText('Saved')).toBeInTheDocument();
 
     await user.click(dialog().getByRole('button', { name: 'Attach and file' }));
-    expect(await screen.findByText('Filed in the Permobil folder for 2027.')).toBeInTheDocument();
+    expect(await screen.findByText('Filed in the Palmwood folder for 2027.')).toBeInTheDocument();
     expect(sent.cabinet.uploads).toHaveLength(1);
   });
 
   it('tells the person when Attach receipt is closed after a receipt was saved', async () => {
     const { user } = await openPage();
     server.use(http.post('/api/bundles', () => errorBody('INVOICE_NOT_OPEN', 'One of these bills is no longer in Open Bills.', 409)));
-    await tick(user, 'INV-100', 'Permobil');
+    await tick(user, 'INV-100', 'Palmwood');
     await user.click(screen.getByRole('button', { name: 'Attach receipt' }));
     await fillReceipt(user);
     await user.click(dialog().getByRole('button', { name: 'Attach and file' }));
@@ -327,7 +327,7 @@ describe('Open Bills page', () => {
 
   it('does not upload a receipt again when a later receipt in the same batch failed', async () => {
     const { sent, user } = await openPage();
-    await tick(user, 'INV-100', 'Permobil');
+    await tick(user, 'INV-100', 'Palmwood');
     await user.click(screen.getByRole('button', { name: 'Attach receipt' }));
     await fillReceipt(user, 'good.pdf', '2027-01-14');
     await fillReceipt(user, 'notes.txt', '2027-01-15');
@@ -339,13 +339,13 @@ describe('Open Bills page', () => {
 
     await user.click(dialog().getByRole('button', { name: 'Remove notes.txt' }));
     await user.click(dialog().getByRole('button', { name: 'Attach and file' }));
-    expect(await screen.findByText('Filed in the Permobil folder for 2027.')).toBeInTheDocument();
+    expect(await screen.findByText('Filed in the Palmwood folder for 2027.')).toBeInTheDocument();
     expect(sent.cabinet.uploads.map((u) => u.name)).toEqual(['good.pdf', 'notes.txt']);
   });
 
   it('shows the server message when a receipt is dated in a closed year, and keeps the dialog open', async () => {
     const { user } = await openPage('filer', { years: [{ year: 2027, status: 'closed', folderCount: 1 }] });
-    await tick(user, 'INV-100', 'Permobil');
+    await tick(user, 'INV-100', 'Palmwood');
     await user.click(screen.getByRole('button', { name: 'Attach receipt' }));
     await fillReceipt(user);
     await user.click(dialog().getByRole('button', { name: 'Attach and file' }));
@@ -354,13 +354,13 @@ describe('Open Bills page', () => {
 
   it('moves a bill to the Trash after asking, and it leaves the list', async () => {
     const { sent, user } = await openPage();
-    await user.click(screen.getByRole('button', { name: 'Move to Trash invoice INV-300 from Invacare' }));
-    expect(screen.getByRole('dialog')).toHaveTextContent('Move invoice INV-300 from Invacare to the Trash?');
+    await user.click(screen.getByRole('button', { name: 'Move to Trash invoice INV-300 from Ironbark' }));
+    expect(screen.getByRole('dialog')).toHaveTextContent('Move invoice INV-300 from Ironbark to the Trash?');
     await user.click(dialog().getByRole('button', { name: 'Move to Trash' }));
     await screen.findByText('Showing 2 of 2 open bills');
     expect(sent.cabinet.trashed).toHaveLength(1);
-    expect(billsShown()).not.toContain('Select invoice INV-300 from Invacare');
-    expect(screen.queryByRole('button', { name: 'Invacare 1' })).not.toBeInTheDocument();
+    expect(billsShown()).not.toContain('Select invoice INV-300 from Ironbark');
+    expect(screen.queryByRole('button', { name: 'Ironbark 1' })).not.toBeInTheDocument();
   });
 });
 
@@ -372,8 +372,8 @@ describe('Add document: an invoice on the Open Bills page', () => {
   };
 
   it('files directly into the year of the invoice date, so it never shows in Open Bills', async () => {
-    const { sent, user } = await open({ folders: [...folders(), { id: 'permobil-2025', year: 2025, title: 'Permobil', vendorId: 'vendor-permobil' }] });
-    await fillInvoice(user, { vendor: 'Permobil', number: 'CM-1', date: '2025-12-31', total: '0.00' });
+    const { sent, user } = await open({ folders: [...folders(), { id: 'palmwood-2025', year: 2025, title: 'Palmwood', vendorId: 'vendor-palmwood' }] });
+    await fillInvoice(user, { vendor: 'Palmwood', number: 'CM-1', date: '2025-12-31', total: '0.00' });
     await user.click(dialog().getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(sent.cabinet.uploads[0]!.meta).toMatchObject({ invoiceDate: '2025-12-31', destination: 'direct' });
@@ -382,18 +382,18 @@ describe('Add document: an invoice on the Open Bills page', () => {
 
   it('goes back to the form, with everything typed, when the duplicate question is cancelled', async () => {
     const { sent, user } = await open();
-    await fillInvoice(user, { vendor: 'Permobil', number: 'INV-100', date: '2026-12-31' });
+    await fillInvoice(user, { vendor: 'Palmwood', number: 'INV-100', date: '2026-12-31' });
     await user.click(dialog().getByRole('button', { name: 'Save' }));
     await screen.findByText('This vendor already has invoice # INV-100. File it anyway?');
     await user.click(dialog().getByRole('button', { name: 'Cancel' }));
     expect(await screen.findByLabelText('Invoice number')).toHaveValue('INV-100');
-    expect(screen.getByLabelText('Vendor')).toHaveValue('Permobil');
+    expect(screen.getByLabelText('Vendor')).toHaveValue('Palmwood');
     expect(sent.cabinet.uploads).toHaveLength(1);
   });
 
   it('shows a refused file in the dialog and keeps it open', async () => {
     const { user } = await open();
-    await fillInvoice(user, { vendor: 'Permobil', number: 'INV-400', date: '2026-12-31', file: pdf('notes.txt') });
+    await fillInvoice(user, { vendor: 'Palmwood', number: 'INV-400', date: '2026-12-31', file: pdf('notes.txt') });
     await user.click(dialog().getByRole('button', { name: 'Save' }));
     expect(await dialog().findByRole('alert')).toHaveTextContent('Only PDF, JPG, PNG and HEIC files can be stored.');
     expect(screen.getByRole('dialog')).toBeInTheDocument();
@@ -401,7 +401,7 @@ describe('Add document: an invoice on the Open Bills page', () => {
 
   it('shows a closed year in the dialog when filing directly into it', async () => {
     const { user } = await open({ years: [{ year: 2025, status: 'closed', folderCount: 1 }] });
-    await fillInvoice(user, { vendor: 'Permobil', number: 'CM-9', date: '2025-06-01', total: '0' });
+    await fillInvoice(user, { vendor: 'Palmwood', number: 'CM-9', date: '2025-06-01', total: '0' });
     await user.click(dialog().getByRole('button', { name: 'Save' }));
     expect(await dialog().findByRole('alert')).toHaveTextContent('2025 is closed. An admin has to reopen it before it can be changed.');
     expect(screen.getByRole('dialog')).toBeInTheDocument();
@@ -409,7 +409,7 @@ describe('Add document: an invoice on the Open Bills page', () => {
 
   it('shows a plain message for a total that is not an amount, and sends nothing', async () => {
     const { sent, user } = await open();
-    await fillInvoice(user, { vendor: 'Permobil', number: 'INV-400', date: '2026-12-31', total: '1.234' });
+    await fillInvoice(user, { vendor: 'Palmwood', number: 'INV-400', date: '2026-12-31', total: '1.234' });
     await user.click(dialog().getByRole('button', { name: 'Save' }));
     expect(await dialog().findByRole('alert')).toHaveTextContent('Use at most two digits after the point');
     expect(sent.cabinet.uploads).toHaveLength(0);
@@ -418,7 +418,7 @@ describe('Add document: an invoice on the Open Bills page', () => {
   it('asks for the invoice total, and no longer calls it optional', async () => {
     const { sent, user } = await open();
     expect(dialog().queryByText(/Total \(optional\)/)).not.toBeInTheDocument();
-    await fillInvoice(user, { vendor: 'Permobil', number: 'INV-400', date: '2026-12-31', total: '' });
+    await fillInvoice(user, { vendor: 'Palmwood', number: 'INV-400', date: '2026-12-31', total: '' });
     await user.click(dialog().getByRole('button', { name: 'Save' }));
     expect(await dialog().findByRole('alert')).toHaveTextContent('Enter the invoice total.');
     expect(sent.cabinet.uploads).toHaveLength(0);
@@ -450,7 +450,7 @@ describe('Add document: an invoice on the Open Bills page', () => {
       },
     });
     try {
-      await fillInvoice(user, { vendor: 'Permobil', number: 'INV-400', date: '2026-12-31' });
+      await fillInvoice(user, { vendor: 'Palmwood', number: 'INV-400', date: '2026-12-31' });
       await user.click(dialog().getByRole('button', { name: 'Save' }));
       await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     } finally {
@@ -463,12 +463,12 @@ describe('Add document: an invoice on the Open Bills page', () => {
 describe('credit memos in Open Bills', () => {
   const withCredit = (): FakeBill[] => [
     ...bills(),
-    { vendorName: 'Permobil', invoiceNumber: 'CM-7', type: 'credit_memo', docDate: '2027-01-02', poNumber: 'PO-5', totalCents: -12500 },
+    { vendorName: 'Palmwood', invoiceNumber: 'CM-7', type: 'credit_memo', docDate: '2027-01-02', poNumber: 'PO-5', totalCents: -12500 },
   ];
 
   it('lists a credit memo on top of its vendor\'s invoices, marked, with its amount below zero and a tick box', async () => {
     await openPage('filer', { openBills: withCredit() });
-    const rows = within(screen.getByRole('region', { name: 'Permobil' })).getAllByRole('listitem');
+    const rows = within(screen.getByRole('region', { name: 'Palmwood' })).getAllByRole('listitem');
     expect(rows).toHaveLength(3);
     const credit = within(rows[0]!);
     expect(credit.getByText('Credit memo', { selector: '.tag' })).toBeInTheDocument();
@@ -481,9 +481,9 @@ describe('credit memos in Open Bills', () => {
     // A screen reader hears "credit of $125.00" rather than a minus sign.
     expect(credit.getByText('-$125.00')).toHaveAttribute('aria-hidden', 'true');
     expect(credit.getByText('credit of $125.00')).toHaveClass('sr-only');
-    expect(credit.getByRole('checkbox', { name: 'Select credit memo CM-7 from Permobil' })).not.toBeChecked();
+    expect(credit.getByRole('checkbox', { name: 'Select credit memo CM-7 from Palmwood' })).not.toBeChecked();
     expect(credit.getByRole('link', { name: /Open original/ })).toBeInTheDocument();
-    expect(credit.getByRole('button', { name: /Move to Trash credit memo CM-7 from Permobil/ })).toBeInTheDocument();
+    expect(credit.getByRole('button', { name: /Move to Trash credit memo CM-7 from Palmwood/ })).toBeInTheDocument();
     expect(within(rows[1]!).getByText('INV-100')).toBeInTheDocument();
     expect(within(rows[1]!).queryByText('Credit memo', { selector: '.tag' })).not.toBeInTheDocument();
   });
@@ -491,27 +491,27 @@ describe('credit memos in Open Bills', () => {
   it('keeps Attach receipt off while only credit memos are ticked, and says why', async () => {
     const { user } = await openPage('filer', { openBills: withCredit() });
     const attach = screen.getByRole('button', { name: 'Attach receipt' });
-    await user.click(screen.getByRole('checkbox', { name: 'Select credit memo CM-7 from Permobil' }));
+    await user.click(screen.getByRole('checkbox', { name: 'Select credit memo CM-7 from Palmwood' }));
     expect(attach).toBeDisabled();
     expect(attach).toHaveAccessibleDescription('Tick at least one invoice. Credit memos are attached together with invoices.');
-    await tick(user, 'INV-100', 'Permobil');
+    await tick(user, 'INV-100', 'Palmwood');
     expect(attach).toBeEnabled();
     expect(attach).toHaveAccessibleDescription('2 bills ticked');
     // A credit memo of another vendor cannot be attached with these invoices.
-    await tick(user, 'INV-300', 'Invacare');
+    await tick(user, 'INV-300', 'Ironbark');
     expect(attach).toBeDisabled();
   });
 
   it('attaches a receipt to an invoice and a credit memo, sending the credit memo apart', async () => {
     const { sent, user } = await openPage('filer', { openBills: withCredit() });
-    await user.click(screen.getByRole('checkbox', { name: 'Select credit memo CM-7 from Permobil' }));
-    await tick(user, 'INV-100', 'Permobil');
+    await user.click(screen.getByRole('checkbox', { name: 'Select credit memo CM-7 from Palmwood' }));
+    await tick(user, 'INV-100', 'Palmwood');
     await user.click(screen.getByRole('button', { name: 'Attach receipt' }));
     expect(dialog().getByText(/paying 1 bill, less 1 credit memo/)).toBeInTheDocument();
     // $4,210.00 minus $125.00.
     await fillReceipt(user, 'receipt.pdf', '2027-01-14', '4,085.00');
     await user.click(dialog().getByRole('button', { name: 'Attach and file' }));
-    expect(await screen.findByText('Filed in the Permobil folder for 2027.')).toBeInTheDocument();
+    expect(await screen.findByText('Filed in the Palmwood folder for 2027.')).toBeInTheDocument();
     expect(sent.bills.bundleRequests).toHaveLength(1);
     const body = sent.bills.bundleRequests[0]!.body;
     const cm = sent.model.everyDocument().find((d) => d.invoiceNumber === 'CM-7')!;
@@ -522,8 +522,8 @@ describe('credit memos in Open Bills', () => {
 
   it('asks the amount question with the server\'s sentence and attaches only on Attach anyway', async () => {
     const { sent, user } = await openPage('filer', { openBills: withCredit() });
-    await user.click(screen.getByRole('checkbox', { name: 'Select credit memo CM-7 from Permobil' }));
-    await tick(user, 'INV-100', 'Permobil');
+    await user.click(screen.getByRole('checkbox', { name: 'Select credit memo CM-7 from Palmwood' }));
+    await tick(user, 'INV-100', 'Palmwood');
     await user.click(screen.getByRole('button', { name: 'Attach receipt' }));
     await fillReceipt(user, 'receipt.pdf', '2027-01-14', '4,210.00');
     await user.click(dialog().getByRole('button', { name: 'Attach and file' }));
@@ -546,7 +546,7 @@ describe('credit memos in Open Bills', () => {
     await screen.findByText(sentence);
     expect(sent.bills.bundleRequests[1]!.body).not.toHaveProperty('confirmAmountMismatch');
     await user.click(dialog().getByRole('button', { name: 'Attach anyway' }));
-    expect(await screen.findByText('Filed in the Permobil folder for 2027.')).toBeInTheDocument();
+    expect(await screen.findByText('Filed in the Palmwood folder for 2027.')).toBeInTheDocument();
     expect(sent.bills.bundleRequests).toHaveLength(3);
     expect(sent.bills.bundleRequests[2]!.body).toMatchObject({ confirmAmountMismatch: true });
     expect(sent.bills.bundleRequests[2]!.body).not.toHaveProperty('confirmMultipleReceipts');
@@ -556,8 +556,8 @@ describe('credit memos in Open Bills', () => {
   it('lists a receipt under Receipts waiting as soon as the window is closed after an amount question was answered with Go back', async () => {
     const { user } = await openPage('filer', { openBills: withCredit() });
     expect(screen.queryByRole('heading', { name: 'Receipts waiting to be attached' })).not.toBeInTheDocument();
-    await user.click(screen.getByRole('checkbox', { name: 'Select credit memo CM-7 from Permobil' }));
-    await tick(user, 'INV-100', 'Permobil');
+    await user.click(screen.getByRole('checkbox', { name: 'Select credit memo CM-7 from Palmwood' }));
+    await tick(user, 'INV-100', 'Palmwood');
     await user.click(screen.getByRole('button', { name: 'Attach receipt' }));
     await fillReceipt(user, 'receipt.pdf', '2027-01-14', '4,210.00');
     await user.click(dialog().getByRole('button', { name: 'Attach and file' }));
@@ -569,8 +569,8 @@ describe('credit memos in Open Bills', () => {
 
   it('confirms exactly the bills the question was about, even if the list changes behind it', async () => {
     const { sent, user } = await openPage('filer', { openBills: withCredit() });
-    await user.click(screen.getByRole('checkbox', { name: 'Select credit memo CM-7 from Permobil' }));
-    await tick(user, 'INV-100', 'Permobil');
+    await user.click(screen.getByRole('checkbox', { name: 'Select credit memo CM-7 from Palmwood' }));
+    await tick(user, 'INV-100', 'Palmwood');
     await user.click(screen.getByRole('button', { name: 'Attach receipt' }));
     await fillReceipt(user, 'receipt.pdf', '2027-01-14', '4,210.00');
     await user.click(dialog().getByRole('button', { name: 'Attach and file' }));
@@ -587,7 +587,7 @@ describe('credit memos in Open Bills', () => {
       focusManager.setFocused(true);
     });
     await waitFor(() => expect(sent.bills.listRequests.length).toBeGreaterThan(reads));
-    await waitFor(() => expect(screen.queryByRole('checkbox', { name: 'Select credit memo CM-7 from Permobil' })).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByRole('checkbox', { name: 'Select credit memo CM-7 from Palmwood' })).not.toBeInTheDocument());
 
     // "Attach anyway" answers the question that was shown: the same bills, never a smaller set picked up meanwhile.
     await user.click(screen.getByRole('button', { name: 'Attach anyway' }));
@@ -598,7 +598,7 @@ describe('credit memos in Open Bills', () => {
 
   it('keeps the earlier answer: two receipts, then the amounts, sends both', async () => {
     const { sent, user } = await openPage('filer', { openBills: withCredit() });
-    await tick(user, 'INV-100', 'Permobil');
+    await tick(user, 'INV-100', 'Palmwood');
     await user.click(screen.getByRole('button', { name: 'Attach receipt' }));
     await fillReceipt(user, 'first.pdf', '2027-01-14', '100.00');
     await fillReceipt(user, 'second.pdf', '2027-01-20', '100.00');
@@ -608,14 +608,14 @@ describe('credit memos in Open Bills', () => {
     expect(sent.bills.bundleRequests[1]!.body).toMatchObject({ confirmMultipleReceipts: true });
     expect(sent.bills.bundleRequests[1]!.body).not.toHaveProperty('confirmAmountMismatch');
     await user.click(dialog().getByRole('button', { name: 'Attach anyway' }));
-    expect(await screen.findByText('Filed in the Permobil folder for 2027.')).toBeInTheDocument();
+    expect(await screen.findByText('Filed in the Palmwood folder for 2027.')).toBeInTheDocument();
     expect(sent.bills.bundleRequests[2]!.body).toMatchObject({ confirmMultipleReceipts: true, confirmAmountMismatch: true });
   });
 
   it('counts credit memos with the bills and finds one by amount with or without the minus', async () => {
     const { sent, user } = await openPage('filer', { openBills: withCredit() });
     expect(screen.getByText('Showing 4 of 4 open bills')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Permobil 3' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Palmwood 3' })).toBeInTheDocument();
     const box = screen.getByRole('searchbox', { name: 'Find an open bill' });
     for (const typed of ['125', '-125', '-$125.00']) {
       await user.clear(box);
@@ -635,14 +635,14 @@ describe('credit memos in Open Bills', () => {
       form.append('meta', JSON.stringify(meta));
       return api.postForm('/api/documents', form).then(() => 'ok', (e: { code?: string }) => e.code);
     };
-    const inv = { kind: 'invoice', vendorName: 'Permobil', invoiceDate: '2027-01-02', destination: 'open_bills' };
-    const cm = { kind: 'credit_memo', vendorName: 'Permobil', creditMemoDate: '2027-01-02', destination: 'open_bills' };
+    const inv = { kind: 'invoice', vendorName: 'Palmwood', invoiceDate: '2027-01-02', destination: 'open_bills' };
+    const cm = { kind: 'credit_memo', vendorName: 'Palmwood', creditMemoDate: '2027-01-02', destination: 'open_bills' };
     expect(await send({ ...inv, invoiceNumber: 'A', totalCents: 2_147_483_647 })).toBe('ok');
     expect(await send({ ...inv, invoiceNumber: 'B', totalCents: 2_147_483_648 })).toBe('VALIDATION');
     expect(await send({ ...inv, invoiceNumber: 'C', totalCents: -1 })).toBe('VALIDATION');
     expect(await send({ ...inv, invoiceNumber: 'D', totalCents: 0 })).toBe('ok');
-    expect(await send({ kind: 'receipt', vendorName: 'Permobil', paymentDate: '2027-01-02', totalCents: -1 })).toBe('VALIDATION');
-    expect(await send({ kind: 'receipt', vendorName: 'Permobil', paymentDate: '2027-01-02', totalCents: 2_147_483_648 })).toBe('VALIDATION');
+    expect(await send({ kind: 'receipt', vendorName: 'Palmwood', paymentDate: '2027-01-02', totalCents: -1 })).toBe('VALIDATION');
+    expect(await send({ kind: 'receipt', vendorName: 'Palmwood', paymentDate: '2027-01-02', totalCents: 2_147_483_648 })).toBe('VALIDATION');
     expect(await send({ ...cm, creditMemoNumber: 'E', totalCents: -2_147_483_648 })).toBe('ok');
     expect(await send({ ...cm, creditMemoNumber: 'F', totalCents: -2_147_483_649 })).toBe('VALIDATION');
     expect(await send({ ...cm, creditMemoNumber: 'G', totalCents: 0 })).toBe('VALIDATION');
@@ -660,20 +660,20 @@ describe('credit memos in Open Bills', () => {
 describe('Open Bills for each role', () => {
   it('shows a viewer who is allowed a read-only list', async () => {
     await openPage('viewer', { viewersSeeOpenBills: true });
-    expect(screen.getByRole('region', { name: 'Permobil' })).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Palmwood' })).toBeInTheDocument();
     expect(screen.queryAllByRole('checkbox')).toHaveLength(0);
     expect(screen.queryByRole('button', { name: 'Add document' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Attach receipt' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Move to Trash/ })).not.toBeInTheDocument();
     expect(screen.getAllByRole('link', { name: /Open original/ })).toHaveLength(3);
-    expect(screen.getByRole('button', { name: 'Permobil 2' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Palmwood 2' })).toBeInTheDocument();
   });
 
   it('shows a viewer who is not allowed the message from the server', async () => {
     useFakeApi({ user: makeUser('viewer'), openBills: bills(), viewersSeeOpenBills: false });
     renderApp('/open-bills');
     expect(await screen.findByRole('alert')).toHaveTextContent('You do not have permission to do that.');
-    expect(screen.queryByRole('region', { name: 'Permobil' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Palmwood' })).not.toBeInTheDocument();
     expect(screen.queryByRole('searchbox')).not.toBeInTheDocument();
   });
 
@@ -710,7 +710,7 @@ describe('Open Bills while a request is running', () => {
     const hold = gate();
     const { sent, user } = await openPage('filer', { holdUpload: hold.promise });
     await user.click(screen.getByRole('button', { name: 'Add document' }));
-    await fillInvoice(user, { vendor: 'Permobil', number: 'INV-400', date: '2026-12-31' });
+    await fillInvoice(user, { vendor: 'Palmwood', number: 'INV-400', date: '2026-12-31' });
     await user.dblClick(dialog().getByRole('button', { name: 'Save' }));
     await user.keyboard('{Escape}');
     expect(screen.getByRole('dialog')).toBeInTheDocument();
@@ -723,14 +723,14 @@ describe('Open Bills while a request is running', () => {
   it('makes one bundle when Attach and file is double-clicked', async () => {
     const hold = gate();
     const { sent, user } = await openPage('filer', { holdUpload: hold.promise });
-    await tick(user, 'INV-100', 'Permobil');
+    await tick(user, 'INV-100', 'Palmwood');
     await user.click(screen.getByRole('button', { name: 'Attach receipt' }));
     await fillReceipt(user);
     await user.dblClick(dialog().getByRole('button', { name: 'Attach and file' }));
     await user.keyboard('{Escape}');
     expect(screen.getByRole('dialog')).toBeInTheDocument();
     hold.open();
-    expect(await screen.findByText('Filed in the Permobil folder for 2027.')).toBeInTheDocument();
+    expect(await screen.findByText('Filed in the Palmwood folder for 2027.')).toBeInTheDocument();
     expect(sent.cabinet.uploads).toHaveLength(1);
     expect(sent.bills.bundleRequests).toHaveLength(1);
   });
@@ -745,7 +745,7 @@ describe('Open Bills while a request is running', () => {
         return undefined;
       }),
     );
-    await tick(user, 'INV-100', 'Permobil');
+    await tick(user, 'INV-100', 'Palmwood');
     await user.click(screen.getByRole('button', { name: 'Attach receipt' }));
     await fillReceipt(user, 'first.pdf', '2027-01-14', '4,000.00');
     await fillReceipt(user, 'second.pdf', '2027-01-20', '210.00');
@@ -756,15 +756,15 @@ describe('Open Bills while a request is running', () => {
     await user.keyboard('{Escape}');
     expect(screen.getByRole('dialog')).toHaveTextContent('Did you mean to include both?');
     hold.open();
-    expect(await screen.findByText('Filed in the Permobil folder for 2027.')).toBeInTheDocument();
+    expect(await screen.findByText('Filed in the Palmwood folder for 2027.')).toBeInTheDocument();
     expect(sent.bills.bundleRequests).toHaveLength(2);
     expect(sent.cabinet.uploads).toHaveLength(2);
   });
 
   it('reads the list again when a bill was filed behind the screen, and retries without the stale bill', async () => {
     const { sent, user } = await openPage();
-    await tick(user, 'INV-100', 'Permobil');
-    await tick(user, 'INV-200', 'Permobil');
+    await tick(user, 'INV-100', 'Palmwood');
+    await tick(user, 'INV-200', 'Palmwood');
     await user.click(screen.getByRole('button', { name: 'Attach receipt' }));
     await fillReceipt(user, 'receipt.pdf', '2027-01-14', '1,000.50');
     // Someone else files INV-100 now.
@@ -772,9 +772,9 @@ describe('Open Bills while a request is running', () => {
     sent.model.openBills.splice(gone, 1);
     await user.click(dialog().getByRole('button', { name: 'Attach and file' }));
     expect(await dialog().findByRole('alert')).toHaveTextContent('Refresh and try again.');
-    await waitFor(() => expect(billsShown()).not.toContain('Select invoice INV-100 from Permobil'));
+    await waitFor(() => expect(billsShown()).not.toContain('Select invoice INV-100 from Palmwood'));
     await user.click(dialog().getByRole('button', { name: 'Attach and file' }));
-    expect(await screen.findByText('Filed in the Permobil folder for 2027.')).toBeInTheDocument();
+    expect(await screen.findByText('Filed in the Palmwood folder for 2027.')).toBeInTheDocument();
     expect(sent.bills.bundleRequests).toHaveLength(2);
     expect(sent.bills.bundleRequests[1]!.body.invoiceIds).toHaveLength(1);
     expect(sent.cabinet.uploads).toHaveLength(1);
@@ -784,7 +784,7 @@ describe('Open Bills while a request is running', () => {
     const { user } = await openPage();
     server.use(http.post('/api/documents', () => errorBody('FILE_TOO_LARGE', 'That file is too large (limit 50 MB).', 413)));
     await user.click(screen.getByRole('button', { name: 'Add document' }));
-    await fillInvoice(user, { vendor: 'Permobil', number: 'INV-400', date: '2026-12-31' });
+    await fillInvoice(user, { vendor: 'Palmwood', number: 'INV-400', date: '2026-12-31' });
     await user.click(dialog().getByRole('button', { name: 'Save' }));
     expect(await dialog().findByRole('alert')).toHaveTextContent('That file is too large (limit 50 MB).');
     expect(screen.getByRole('dialog')).toBeInTheDocument();
@@ -793,7 +793,7 @@ describe('Open Bills while a request is running', () => {
   it('leaves the receipts alone when the file picker is closed without a choice, and keeps a saved receipt from being removed', async () => {
     const { user } = await openPage();
     server.use(http.post('/api/bundles', () => errorBody('INVOICE_NOT_OPEN', 'One of these bills is no longer in Open Bills.', 409)));
-    await tick(user, 'INV-100', 'Permobil');
+    await tick(user, 'INV-100', 'Palmwood');
     await user.click(screen.getByRole('button', { name: 'Attach receipt' }));
     fireEvent.change(dialog().getByLabelText('Receipt files'), { target: { files: [] } });
     expect(dialog().queryByRole('list', { name: 'Chosen receipts' })).not.toBeInTheDocument();
@@ -808,14 +808,14 @@ describe('Open Bills while a request is running', () => {
 describe('Open Bills on a phone: the ticked bar and the whole row', () => {
   const credit = (): FakeBill[] => [
     ...bills(),
-    { vendorName: 'Permobil', invoiceNumber: 'CM-7', type: 'credit_memo', docDate: '2027-01-02', poNumber: 'PO-5', totalCents: -12500 },
+    { vendorName: 'Palmwood', invoiceNumber: 'CM-7', type: 'credit_memo', docDate: '2027-01-02', poNumber: 'PO-5', totalCents: -12500 },
   ];
 
   it('says how many bills are ticked next to Attach receipt, and has one Attach receipt button', async () => {
     const { user } = await openPage();
-    await tick(user, 'INV-100', 'Permobil');
+    await tick(user, 'INV-100', 'Palmwood');
     expect(screen.getByText('1 bill ticked')).toBeInTheDocument();
-    await tick(user, 'INV-200', 'Permobil');
+    await tick(user, 'INV-200', 'Palmwood');
     const attach = screen.getByRole('button', { name: 'Attach receipt' });
     const bar = attach.closest('.attach-bar') as HTMLElement;
     expect(bar).not.toBeNull();
@@ -827,8 +827,8 @@ describe('Open Bills on a phone: the ticked bar and the whole row', () => {
 
   it('counts a ticked credit memo with the bills', async () => {
     const { user } = await openPage('filer', { openBills: credit() });
-    await tick(user, 'INV-100', 'Permobil');
-    await user.click(screen.getByRole('checkbox', { name: 'Select credit memo CM-7 from Permobil' }));
+    await tick(user, 'INV-100', 'Palmwood');
+    await user.click(screen.getByRole('checkbox', { name: 'Select credit memo CM-7 from Palmwood' }));
     expect(screen.getByText('2 bills ticked')).toBeInTheDocument();
   });
 
@@ -837,15 +837,15 @@ describe('Open Bills on a phone: the ticked bar and the whole row', () => {
     const attach = screen.getByRole('button', { name: 'Attach receipt' });
     expect(screen.queryByText(/bills? ticked/)).not.toBeInTheDocument();
     expect(attach.closest('.attach-bar')).toHaveAttribute('data-ticked', 'false');
-    await tick(user, 'INV-100', 'Permobil');
-    await tick(user, 'INV-100', 'Permobil');
+    await tick(user, 'INV-100', 'Palmwood');
+    await tick(user, 'INV-100', 'Palmwood');
     expect(screen.queryByText(/bills? ticked/)).not.toBeInTheDocument();
     expect(attach.closest('.attach-bar')).toHaveAttribute('data-ticked', 'false');
   });
 
   it('ticks a bill when its details are tapped, but not when its own link or buttons are', async () => {
     const { user } = await openPage();
-    const box = screen.getByRole('checkbox', { name: 'Select invoice INV-300 from Invacare' });
+    const box = screen.getByRole('checkbox', { name: 'Select invoice INV-300 from Ironbark' });
     const row = box.closest('li') as HTMLElement;
     await user.click(within(row).getByText('INV-300'));
     expect(box).toBeChecked();
@@ -861,7 +861,7 @@ describe('Open Bills on a phone: the ticked bar and the whole row', () => {
 
   it('does not tick a bill when the person is selecting its text', async () => {
     await openPage();
-    const box = screen.getByRole('checkbox', { name: 'Select invoice INV-300 from Invacare' });
+    const box = screen.getByRole('checkbox', { name: 'Select invoice INV-300 from Ironbark' });
     const number = within(box.closest('li') as HTMLElement).getByText('INV-300');
     const range = document.createRange();
     range.selectNodeContents(number);

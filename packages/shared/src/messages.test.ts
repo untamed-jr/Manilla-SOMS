@@ -7,7 +7,11 @@ import {
   folderNotFoundMessage,
   multipleReceiptsMessage,
   noTotalMessage,
+  pagesText,
   plural,
+  splitOfferMessage,
+  splitStoppedMessage,
+  madeFromText,
   SCAN_NOT_PDF_MESSAGE,
   SCAN_PART_LABEL_TOO_LONG_MESSAGE,
   SCAN_PART_NOT_SCAN_MESSAGE,
@@ -139,5 +143,38 @@ describe('scan and upload sentences', () => {
       'An invoice, credit memo or receipt can have at most 50 pages. Remove pages with Change pages, or choose Other document to save this scan as Part 1 and Part 2.',
     );
     expect(m.UPLOAD_KEY_REUSED_MESSAGE).toBe('This upload was already used for a different file. Close the window and add the document again.');
+  });
+});
+
+describe('split sentences', () => {
+  it('names pages as the screens and the audit trail say them', () => {
+    expect(pagesText(3, 4)).toBe('pages 3 to 4');
+    expect(pagesText(2, 2)).toBe('page 2');
+    expect(madeFromText(3, 4, 'bills.pdf')).toBe('Made from pages 3 to 4 of bills.pdf');
+  });
+
+  it('offers the parts with their type and number, as the plan words it', () => {
+    expect(
+      splitOfferMessage([
+        { first: 1, last: 2, type: 'credit_memo', number: 'CM-7' },
+        { first: 3, last: 4, type: 'invoice', number: '100' },
+      ]),
+    ).toBe('This PDF seems to hold 2 documents: pages 1 to 2 (credit memo CM-7) and pages 3 to 4 (invoice 100).');
+    expect(
+      splitOfferMessage([
+        { first: 1, last: 1, type: 'receipt', number: null },
+        { first: 2, last: 3, type: null, number: 'A-1' },
+        { first: 4, last: 4, type: null, number: null },
+      ]),
+    ).toBe('This PDF seems to hold 3 documents: page 1 (receipt), pages 2 to 3 (A-1) and page 4.');
+  });
+
+  it('says what was left unsaved when the window closes part way', () => {
+    expect(splitStoppedMessage(1, [{ first: 1, last: 2 }, { first: 3, last: 4 }])).toBe(
+      'Document 1 of 2 was saved. Pages 3 to 4 were not saved as a document; they stay in the original, which you can open from document 1.',
+    );
+    expect(splitStoppedMessage(2, [{ first: 1, last: 1 }, { first: 2, last: 2 }, { first: 3, last: 3 }])).toBe(
+      'Documents 1 to 2 of 3 were saved. Page 3 was not saved as a document; it stays in the original, which you can open from document 1.',
+    );
   });
 });

@@ -53,9 +53,15 @@ export function checkScanPart(meta: UploadMeta): void {
   if (meta.label.trim().length > MAX_PART_LABEL_LENGTH) throw new AppError('VALIDATION', SCAN_PART_LABEL_TOO_LONG_MESSAGE);
 }
 
-/** Where the route says a file came from, read from the request's details once the file has been checked. */
-export function originOf(meta: UploadMeta, pages: number | null): DocumentOrigin {
-  const key = meta.uploadKey ? { uploadKey: meta.uploadKey } : {};
+/**
+ * Where the route says a file came from, read from the request's details once the file has been checked. `sha256` is
+ * the uploaded file's fingerprint, which a part split from it records.
+ */
+export function originOf(meta: UploadMeta, pages: number | null, sha256: string): DocumentOrigin {
+  const key = {
+    ...(meta.uploadKey ? { uploadKey: meta.uploadKey } : {}),
+    ...(meta.split ? { splitFrom: { sha256, first: meta.split.first, last: meta.split.last } } : {}),
+  };
   if (meta.source !== 'scan' || pages === null) return { source: 'upload', ...key };
   const part = meta.kind === 'misc' && meta.scanPart ? { part: meta.scanPart } : {};
   return { source: 'scan', pages, ...part, ...key };

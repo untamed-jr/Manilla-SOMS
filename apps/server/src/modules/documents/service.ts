@@ -17,14 +17,15 @@ import { bringBackIfArchived, lockFolderRow, requireYearOpen, resolveVendor, res
 import { learnFromReading } from '../reader/hints.ts';
 import { reasonColumns, reasonInWords, requireNoPaymentAnswers } from './no-payment.ts';
 import { scanAudit, storedLabel } from './scan.ts';
+import { originalNameOf, splitAudit, type SplitFrom } from './split.ts';
 
 /**
  * Where a document's file came from. A scan carries its page count and, for a long scan, which part it is. The upload
  * key is kept on the row (never shown) so a repeated request finds it. `email` is for the Inbox tray (Plan 4).
  */
 export type DocumentOrigin =
-  | { source: 'upload'; uploadKey?: string }
-  | { source: 'scan'; pages: number; part?: { index: number; of: number }; uploadKey?: string }
+  | { source: 'upload'; uploadKey?: string; splitFrom?: SplitFrom }
+  | { source: 'scan'; pages: number; part?: { index: number; of: number }; uploadKey?: string; splitFrom?: SplitFrom }
   | { source: 'email' };
 
 type DocRow = typeof documents.$inferSelect;
@@ -87,7 +88,14 @@ export function toDto(d: DocRow, vendorName: string | null): DocumentDto {
     source: d.source,
     originalName: d.originalName,
     mime: d.mime,
+    splitFrom: splitOf(d),
   };
+}
+
+/** A part's pages in its original, and the original's name; null for a document that was not split from a PDF. */
+function splitOf(d: DocRow): DocumentDto['splitFrom'] {
+  if (d.splitFromSha256 === null || d.splitFirstPage === null || d.splitLastPage === null) return null;
+  return { first: d.splitFirstPage, last: d.splitLastPage, originalName: originalNameOf(d.originalName, d.splitFirstPage, d.splitLastPage) };
 }
 
 /** What the audit trail keeps about a document: its details, never the file itself. */
@@ -169,6 +177,8 @@ export async function createDocument(
   requireFiler(ctx);
   // A part of a long scan is an Other document only; checked before any question.
   const label = storedLabel(meta.kind, meta.kind === 'misc' ? checkLabel(meta.label) : '', origin);
+  // A part split from a PDF: `file` is the part, and the original was stored under the same transaction's lock.
+  const split = origin.source === 'email' ? undefined : origin.splitFrom;
   const base = {
     organizationId: ctx.orgId,
     sha256: file.sha256,
@@ -178,6 +188,9 @@ export async function createDocument(
     source: origin.source,
     uploadKey: origin.source === 'email' ? null : (origin.uploadKey ?? null),
     createdBy: ctx.user.id,
+    splitFromSha256: split?.sha256 ?? null,
+    splitFirstPage: split?.first ?? null,
+    splitLastPage: split?.last ?? null,
   };
 
   let row: DocRow;
@@ -246,30 +259,32 @@ export async function createDocument(
 
   const dto = await loadDto(tx, ctx, row!.id);
   // What Manila learns from this save, if it read the file first (plan 3, D6). Named in the audit entry, in this transaction.
-  const reading = await learnFromReading(tx, ctx, file.sha256, null, dto);
+  // A part was read as pages of its original, so its reading is kept under the original's fingerprint and its pages.
+  const reading = await learnFromReading(tx, ctx, split?.sha256 ?? file.sha256, split ? { first: split.first, last: split.last } : null, dto);
   const done = filedDirectly === null ? `added ${describe(dto)}` : `filed ${describe(dto)}${filedDirectly}`;
-  // A scan ends with " (scanned, 3 pages)"; its pages and part go in `after`.
+  // A scan ends with " (scanned, 3 pages)"; its pages and part go in `after`. A part ends with " (pages 3 to 4 of the uploaded file)".
   const scan = scanAudit(origin);
+  const parted = splitAudit(split, dto.splitFrom?.originalName ?? dto.originalName);
   await recordAudit(tx, ctx, {
     action: 'document.create',
     vendorId: dto.vendorId,
     entityType: 'document',
     entityId: dto.id,
-    summary: `${ctx.user.name} ${done}${scan.suffix}`,
-    after: { ...auditView(dto), ...scan.after, ...(reading ? { reading } : {}) },
+    summary: `${ctx.user.name} ${done}${scan.suffix}${parted.suffix}`,
+    after: { ...auditView(dto), ...scan.after, ...parted.after, ...(reading ? { reading } : {}) },
   });
   return dto;
 }
 
 /**
- * Finds the stored original for download. Viewers may open only documents that are filed in a folder or
+ * Finds the stored file for download, and for a part split from a PDF its original. Viewers may open only documents that are filed in a folder or
  * bundle; open bills, unattached receipts and the Trash are for Admins and Filers.
  */
 export async function getDocumentFile(
   db: Db,
   ctx: Ctx,
   id: string,
-): Promise<{ sha256: string; mime: string; originalName: string }> {
+): Promise<{ sha256: string; mime: string; originalName: string; original: { sha256: string; originalName: string } | null }> {
   const [row] = await db
     .select()
     .from(documents)
@@ -278,5 +293,7 @@ export async function getDocumentFile(
   if (ctx.user.role === 'viewer' && row.location !== 'folder' && row.location !== 'bundle') {
     throw new AppError('FORBIDDEN', 'You do not have permission to do that.');
   }
-  return { sha256: row.sha256, mime: row.mime, originalName: row.originalName };
+  const split = splitOf(row);
+  const original = row.splitFromSha256 && split ? { sha256: row.splitFromSha256, originalName: split.originalName } : null;
+  return { sha256: row.sha256, mime: row.mime, originalName: row.originalName, original };
 }

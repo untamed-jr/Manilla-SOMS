@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import type { DocumentType } from './document-types.ts';
 import { MAX_SCAN_PARTS } from './limits.ts';
+import { SPLIT_WITH_SCAN_PART_MESSAGE } from './messages.ts';
 import { MAX_CENTS, MIN_CENTS } from './money.ts';
 
 /** True only for a real calendar day written exactly as YYYY-MM-DD. Pure arithmetic: no Date is built. */
@@ -93,6 +94,12 @@ export const scanPart = z
   .refine((p) => p.index <= p.of, 'A part number cannot be more than the number of parts.');
 export type ScanPart = z.infer<typeof scanPart>;
 
+/** Which pages of the uploaded PDF become this document (a PDF that holds several): `first` to `last`, counted from 1. */
+export const splitPages = z
+  .strictObject({ first: z.int().min(1), last: z.int().min(1) })
+  .refine((p) => p.last >= p.first, 'The last page cannot come before the first.');
+export type SplitPages = z.infer<typeof splitPages>;
+
 export const uploadMeta = z.discriminatedUnion('kind', [
   z.strictObject({
     kind: z.literal('invoice'),
@@ -108,6 +115,7 @@ export const uploadMeta = z.discriminatedUnion('kind', [
     ...fileWithAmountAnswers,
     ...folderChoice.shape,
     ...uploadOrigin,
+    split: splitPages.optional(),
   }),
   z.strictObject({
     kind: z.literal('credit_memo'),
@@ -123,6 +131,7 @@ export const uploadMeta = z.discriminatedUnion('kind', [
     ...fileWithAmountAnswers,
     ...folderChoice.shape,
     ...uploadOrigin,
+    split: splitPages.optional(),
   }),
   z.strictObject({
     kind: z.literal('receipt'),
@@ -131,6 +140,7 @@ export const uploadMeta = z.discriminatedUnion('kind', [
     totalCents: receiptAmount,
     confirmNewVendor: z.boolean().optional(),
     ...uploadOrigin,
+    split: splitPages.optional(),
   }),
   z.strictObject({
     kind: z.literal('misc'),
@@ -139,7 +149,8 @@ export const uploadMeta = z.discriminatedUnion('kind', [
     confirmUnarchive: z.boolean().optional(),
     ...uploadOrigin,
     scanPart: scanPart.optional(),
-  }),
+    split: splitPages.optional(),
+  }).refine((m) => !(m.scanPart && m.split), SPLIT_WITH_SCAN_PART_MESSAGE),
 ]);
 export type UploadMeta = z.infer<typeof uploadMeta>;
 
@@ -213,6 +224,8 @@ export type DocumentDto = {
   source: 'upload' | 'email' | 'scan';
   originalName: string;
   mime: string;
+  /** For a document split from a PDF: its pages in the original, and the original's file name. */
+  splitFrom: { first: number; last: number; originalName: string } | null;
 };
 
 // Bundles. Repeated ids are allowed here and ignored by the server.

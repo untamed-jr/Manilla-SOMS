@@ -21,6 +21,7 @@ const base: DocumentDto = {
   source: 'upload',
   originalName: 'bill.pdf',
   mime: 'application/pdf',
+  splitFrom: null,
 };
 const doc = (o: Partial<DocumentDto>): DocumentDto => ({ ...base, ...o });
 

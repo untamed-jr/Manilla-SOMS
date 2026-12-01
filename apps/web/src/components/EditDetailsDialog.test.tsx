@@ -37,6 +37,15 @@ const bill = (name: string) => within(screen.getByText(name).closest('li')!);
 const sentPatches = (sent: ReturnType<typeof useFakeApi>) => sent.cabinet.documentsPatched;
 
 describe('Edit details on Open Bills', () => {
+  it('says which pages of which file a split bill was made from, and opens the original', async () => {
+    const { user } = await openBills('filer', {
+      openBills: [{ id: 'split-1', vendorName: 'Permobil', invoiceNumber: 'INV-300', docDate: '2026-12-18', totalCents: 5000, splitFrom: { first: 3, last: 4, originalName: 'bills.pdf' } }],
+    });
+    await user.click(editButton(bill('INV-300')));
+    expect(dialog().getByText('Made from pages 3 to 4 of bills.pdf')).toBeInTheDocument();
+    expect(dialog().getByRole('link', { name: /Open the original/ })).toHaveAttribute('href', '/api/documents/split-1/original');
+  });
+
   it('edits an open bill and sends only what changed, with no answer attached', async () => {
     const { sent, user } = await openBills();
     await user.click(editButton(bill('INV-100')));

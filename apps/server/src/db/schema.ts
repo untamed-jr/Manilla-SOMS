@@ -206,6 +206,10 @@ export const documents = pgTable(
       .references(() => users.id),
     /** The random key a screen sends with an upload, so a repeated request returns this document instead of saving it twice. Never shown. */
     uploadKey: uuid('upload_key'),
+    /** For a document split from a PDF (plan 3, Task 8): the stored original's fingerprint and the pages copied from it. */
+    splitFromSha256: text('split_from_sha256'),
+    splitFirstPage: integer('split_first_page'),
+    splitLastPage: integer('split_last_page'),
   },
   (t) => [
     index('documents_org_location_idx').on(t.organizationId, t.location),
@@ -236,6 +240,12 @@ export const documents = pgTable(
     check(
       'documents_location_valid',
       sql`${t.location} in ('open_bills', 'unattached', 'bundle', 'folder', 'trash')`,
+    ),
+    // Not by organization: the Trash asks whether any document anywhere still uses a stored original.
+    index('documents_split_from_idx').on(t.splitFromSha256),
+    check(
+      'documents_split_shape',
+      sql`(${t.splitFromSha256} is null and ${t.splitFirstPage} is null and ${t.splitLastPage} is null) or (${t.splitFromSha256} is not null and ${t.splitFirstPage} is not null and ${t.splitLastPage} is not null and ${t.splitFirstPage} >= 1 and ${t.splitLastPage} >= ${t.splitFirstPage})`,
     ),
   ],
 );

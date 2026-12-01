@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { OTHER_DOCUMENT_SUGGESTIONS } from './document-types.ts';
+import { SPLIT_WITH_SCAN_PART_MESSAGE } from './messages.ts';
 import {
   addReceiptInput,
   createBundleInput,
@@ -229,5 +230,18 @@ describe('uploadMeta: scans, parts and upload keys', () => {
     for (const k of kinds.slice(0, 3)) {
       expect(uploadMeta.safeParse({ ...k, source: 'scan', scanPart: { index: 1, of: 2 } }).success).toBe(false);
     }
+  });
+
+  it('accepts split pages on every kind, first at least 1 and last not before first, never with scanPart', () => {
+    for (const k of kinds) {
+      expect(uploadMeta.parse({ ...k, split: { first: 3, last: 4 } })).toMatchObject({ split: { first: 3, last: 4 } });
+      expect(uploadMeta.safeParse({ ...k, split: { first: 2, last: 2 } }).success).toBe(true);
+      for (const split of [{ first: 0, last: 1 }, { first: 3, last: 2 }, { first: 1.5, last: 2 }, { first: 1 }, { first: 1, last: 2, extra: 1 }]) {
+        expect(uploadMeta.safeParse({ ...k, split }).success).toBe(false);
+      }
+    }
+    const both = uploadMeta.safeParse({ ...kinds[3]!, source: 'scan', scanPart: { index: 1, of: 2 }, split: { first: 1, last: 2 } });
+    expect(both.success).toBe(false);
+    expect(both.error?.issues[0]?.message).toBe(SPLIT_WITH_SCAN_PART_MESSAGE);
   });
 });

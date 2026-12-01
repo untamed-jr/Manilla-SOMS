@@ -104,6 +104,50 @@ export const READ_BUSY_MESSAGE = 'Manila is busy reading other documents. Type t
 /** The tag beside a box Manila filled in. */
 export const READ_TAG = 'Read by Manila';
 
+// A PDF that holds more than one document (Plan 3, Task 8; spec 5.1).
+export const SPLIT_NOT_PDF_MESSAGE = 'Only a PDF can be split.';
+export const SPLIT_PAGES_MESSAGE = 'Those pages are not in this file.';
+export const SPLIT_UNREADABLE_MESSAGE = 'This PDF could not be split. Add it as one document.';
+export const SPLIT_WITH_SCAN_PART_MESSAGE = 'A scan saved in two parts cannot also be split.';
+export const KEEP_AS_ONE_LABEL = 'Keep as one document';
+export const OPEN_ORIGINAL_LABEL = 'Open the original';
+
+/** "pages 3 to 4", or "page 2" for one page. */
+export function pagesText(first: number, last: number): string {
+  return first === last ? `page ${first}` : `pages ${first} to ${last}`;
+}
+
+/** "Made from pages 3 to 4 of bills.pdf", shown on a document split from a PDF. */
+export function madeFromText(first: number, last: number, originalName: string): string {
+  return `Made from ${pagesText(first, last)} of ${originalName}`;
+}
+
+const READ_TYPE_WORDS = { invoice: 'invoice', credit_memo: 'credit memo', receipt: 'receipt' } as const;
+
+/** "This PDF seems to hold 2 documents: pages 1 to 2 (credit memo CM-7) and pages 3 to 4 (invoice 100)." */
+export function splitOfferMessage(parts: { first: number; last: number; type: keyof typeof READ_TYPE_WORDS | null; number: string | null }[]): string {
+  const named = parts.map((p) => {
+    const what = [p.type && READ_TYPE_WORDS[p.type], p.number].filter(Boolean).join(' ');
+    return what ? `${pagesText(p.first, p.last)} (${what})` : pagesText(p.first, p.last);
+  });
+  return `This PDF seems to hold ${parts.length} documents: ${named.slice(0, -1).join(', ')} and ${named.at(-1)}.`;
+}
+
+/** The button that splits: "Make 2 separate documents". */
+export const makeSeparateLabel = (n: number): string => `Make ${n} separate documents`;
+
+/** The heading while one part is checked: "Document 1 of 2: pages 1 to 2". */
+export const splitHeading = (index: number, parts: { first: number; last: number }[]): string =>
+  `Document ${index + 1} of ${parts.length}: ${pagesText(parts[index]!.first, parts[index]!.last)}`;
+
+/** Said when the window closes after `saved` of the parts were saved. The pages left are those after the last saved part. */
+export function splitStoppedMessage(saved: number, parts: { first: number; last: number }[]): string {
+  const done = saved === 1 ? `Document 1 of ${parts.length} was saved.` : `Documents 1 to ${saved} of ${parts.length} were saved.`;
+  const left = pagesText(parts[saved]!.first, parts.at(-1)!.last);
+  const one = parts[saved]!.first === parts.at(-1)!.last;
+  return `${done} ${left[0]!.toUpperCase()}${left.slice(1)} ${one ? 'was' : 'were'} not saved as a document; ${one ? 'it stays' : 'they stay'} in the original, which you can open from document 1.`;
+}
+
 // Suggested invoices for a receipt (Plan 3, spec 5.4). Suggestions are never ticked for the person.
 export const SUGGESTED_TAG = 'Suggested';
 export const ACCEPT_SUGGESTIONS_LABEL = 'Accept suggestions';

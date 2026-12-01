@@ -31,7 +31,10 @@ const MEMORY_SAMPLE_MS = 20;
 export const pdfSlots = new Slots(PDF_JOBS_AT_ONCE, PDF_QUEUE_WAIT_MS, PDF_BUSY_MESSAGE);
 
 /** The worker files. A test may point one at a file that does not exist, to see a failing worker reported. */
-export const pdfWorkerFiles = { pages: new URL('./pdf-pages.worker.ts', import.meta.url) };
+export const pdfWorkerFiles = {
+  pages: new URL('./pdf-pages.worker.ts', import.meta.url),
+  split: new URL('./pdf-split.worker.ts', import.meta.url),
+};
 
 /**
  * A worker that crashed or could not start: a fault of the server (for example a Node.js without TypeScript type
@@ -169,6 +172,22 @@ export async function countPdfPages(
       opts.workerMs?.(performance.now() - t0);
     }
   });
+  if ('done' in outcome) return outcome.done;
+  return { refused: outcome.stopped };
+}
+
+/** A part of a PDF made by makePdfPart, or why it could not be made. `pages`: the PDF has fewer pages than `last`. */
+export type PdfPart = { bytes: Uint8Array } | { refused: 'pages' | 'locked' | 'unreadable' | 'timeout' | 'memory' | 'budget' };
+
+/**
+ * Makes a new PDF of pages `first` to `last` (counted from 1) of an untrusted PDF, in its own worker: whole pages copied
+ * unchanged, the same bytes every time (pdf-split.worker.ts). The original is only read. Waits in line like
+ * countPdfPages; a long wait throws SERVICE_BUSY, a worker that fails to run throws PdfWorkerFailed.
+ */
+export async function makePdfPart(input: Uint8Array, first: number, last: number): Promise<PdfPart> {
+  const outcome = await pdfSlots.run(() =>
+    runPdfWorker<PdfPart>(pdfWorkerFiles.split, { input, first, last }, { heapMb: PDF_WORKER_HEAP_MB, memoryMb: PDF_WORKER_MEMORY_MB }),
+  );
   if ('done' in outcome) return outcome.done;
   return { refused: outcome.stopped };
 }

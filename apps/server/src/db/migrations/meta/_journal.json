@@ -71,6 +71,13 @@
       "when": 1791843246425,
       "tag": "0009_vendor_reading_hints",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1794953867112,
+      "tag": "0010_split_documents",
+      "breakpoints": true
     }
   ]
 }

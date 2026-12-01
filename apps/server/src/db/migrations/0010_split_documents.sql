@@ -1,0 +1,5 @@
+ALTER TABLE "documents" ADD COLUMN "split_from_sha256" text;--> statement-breakpoint
+ALTER TABLE "documents" ADD COLUMN "split_first_page" integer;--> statement-breakpoint
+ALTER TABLE "documents" ADD COLUMN "split_last_page" integer;--> statement-breakpoint
+CREATE INDEX "documents_split_from_idx" ON "documents" USING btree ("split_from_sha256");--> statement-breakpoint
+ALTER TABLE "documents" ADD CONSTRAINT "documents_split_shape" CHECK (("documents"."split_from_sha256" is null and "documents"."split_first_page" is null and "documents"."split_last_page" is null) or ("documents"."split_from_sha256" is not null and "documents"."split_first_page" is not null and "documents"."split_last_page" is not null and "documents"."split_first_page" >= 1 and "documents"."split_last_page" >= "documents"."split_first_page"));

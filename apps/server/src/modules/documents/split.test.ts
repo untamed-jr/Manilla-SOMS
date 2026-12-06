@@ -392,3 +392,44 @@ describe('bundles of split parts', () => {
     expect(pages).toEqual([{ width: 604, height: 804 }, { width: 601, height: 801 }, { width: 602, height: 802 }]);
   });
 });
+
+describe('what a part must not carry along', () => {
+  it('holds only the pages asked for, even when a link on a page points at another page', async () => {
+    const pdf = await PDFDocument.create();
+    const font = await pdf.embedFont(StandardFonts.Helvetica);
+    const one = pdf.addPage([600, 800]);
+    const two = pdf.addPage([600, 800]);
+    one.drawText('FIRST PAGE', { x: 50, y: 700, size: 14, font });
+    two.drawText('SIBLING INVOICE PAGE', { x: 50, y: 700, size: 14, font });
+    // A link on page 1 whose destination is page 2, and an ordinary web link that must stay.
+    const dest = pdf.context.obj({ Type: 'Annot', Subtype: 'Link', Rect: [0, 0, 100, 20], Dest: [two.ref, 'Fit'] });
+    const goto = pdf.context.obj({ Type: 'Annot', Subtype: 'Link', Rect: [0, 30, 100, 50], A: { S: 'GoTo', D: [two.ref, 'Fit'] } });
+    const web = pdf.context.obj({ Type: 'Annot', Subtype: 'Link', Rect: [0, 60, 100, 80], A: { S: 'URI', URI: pdf.context.obj('https://example.com/pay') } });
+    one.node.set(PDFName.of('Annots'), pdf.context.obj([pdf.context.register(dest), pdf.context.register(goto), pdf.context.register(web)]));
+    const original = Buffer.from(await pdf.save({ useObjectStreams: false }));
+
+    const part = await makePdfPart(original, 1, 1);
+    if (!('bytes' in part)) throw new Error('not split');
+    const out = await PDFDocument.load(part.bytes, { updateMetadata: false });
+    const pageObjects = out.context.enumerateIndirectObjects().filter(([, o]) => o instanceof PDFDict && o.get(PDFName.of('Type')) === PDFName.of('Page'));
+    expect(pageObjects).toHaveLength(1); // no copy of page 2 hidden inside the part
+    expect(Buffer.from(part.bytes).toString('latin1')).not.toContain('SIBLING');
+    const links = out.getPage(0).node.Annots()?.size() ?? 0;
+    expect(links).toBe(1); // only the web link stays
+  });
+
+  it('says the part\'s own page count in the audit entry of a split scan', async () => {
+    // A phone scan is only pictures, one per page.
+    const scan = await PDFDocument.create();
+    const picture = await scan.embedJpg(PHOTO);
+    for (let i = 0; i < 4; i++) scan.addPage([600, 800]).drawImage(picture, { x: 0, y: 0, width: 600, height: 800 });
+    const original = Buffer.from(await scan.save({ useObjectStreams: false }));
+    const res = await upload(inv({ source: 'scan', split: { first: 1, last: 2 } }), original, 'Scan 2027-01-14.pdf');
+    expect(res.json().error?.message ?? '').toBe('');
+    expect(res.statusCode).toBe(200);
+    const entry = (await creates())[0]!;
+    expect(entry.summary).toContain('(scanned, 2 pages)');
+    expect(entry.summary).toContain('(pages 1 to 2 of the uploaded file)');
+    expect((entry.after as { pages?: number }).pages).toBe(2);
+  });
+});

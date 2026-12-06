@@ -263,7 +263,8 @@ export async function createDocument(
   const reading = await learnFromReading(tx, ctx, split?.sha256 ?? file.sha256, split ? { first: split.first, last: split.last } : null, dto);
   const done = filedDirectly === null ? `added ${describe(dto)}` : `filed ${describe(dto)}${filedDirectly}`;
   // A scan ends with " (scanned, 3 pages)"; its pages and part go in `after`. A part ends with " (pages 3 to 4 of the uploaded file)".
-  const scan = scanAudit(origin);
+  // A part of a scan reports its own pages, not the whole scan's.
+  const scan = scanAudit(split && origin.source === 'scan' ? { ...origin, pages: split.last - split.first + 1 } : origin);
   const parted = splitAudit(split, dto.splitFrom?.originalName ?? dto.originalName);
   await recordAudit(tx, ctx, {
     action: 'document.create',

@@ -1,11 +1,12 @@
 import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { http } from 'msw';
 import { describe, expect, it } from 'vitest';
-import { READ_FILLED_MESSAGE, type ReadFields, type Reading } from '@manila/shared';
+import { READ_FILLED_MESSAGE, SPLIT_UNREADABLE_MESSAGE, type ReadFields, type Reading } from '@manila/shared';
 import { dialog, openAddDocument, pdf, saveDocument } from '../test/addDocument.ts';
 import type { FakeBill } from '../test/bills.ts';
 import { renderApp } from '../test/render.tsx';
-import { makeUser, useFakeApi, type FakeOptions } from '../test/server.ts';
+import { errorBody, makeUser, server, useFakeApi, type FakeOptions } from '../test/server.ts';
 
 /** A PDF that holds more than one document (plan 3, task 8): Manila offers to make separate documents from its pages. */
 
@@ -97,5 +98,25 @@ describe('Add document: a PDF that holds more than one document', () => {
       screen.getByText('Document 1 of 2 was saved. Pages 3 to 4 were not saved as a document; they stay in the original, which you can open from document 1.'),
     ).toBeInTheDocument();
     expect(sent.cabinet.uploads).toHaveLength(1);
+  });
+
+  it('offers a way back to Keep as one document when the server cannot split the file', async () => {
+    const { sent, user } = await open();
+    // The first request (a part) is refused; the whole file, sent without split, is saved as usual.
+    server.use(http.post('/api/documents', async ({ request }) => {
+      const form = await request.clone().formData();
+      return JSON.parse(String(form.get('meta'))).split ? errorBody('VALIDATION', SPLIT_UNREADABLE_MESSAGE, 400) : undefined;
+    }));
+    await user.click(dialog().getByRole('button', { name: 'Make 2 separate documents' }));
+    await saveDocument(user);
+    expect(await dialog().findByText(SPLIT_UNREADABLE_MESSAGE)).toBeInTheDocument();
+    await user.click(dialog().getByRole('button', { name: 'Keep as one document' }));
+    expect(screen.getByRole('heading', { name: 'Add document' })).toBeInTheDocument();
+    expect(dialog().queryByText(SPLIT_UNREADABLE_MESSAGE)).not.toBeInTheDocument();
+    expect(dialog().getByLabelText('Choose a file')).toBeEnabled();
+    await saveDocument(user);
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(sent.cabinet.origins).toHaveLength(1);
+    expect(sent.cabinet.origins[0]).not.toHaveProperty('split');
   });
 });

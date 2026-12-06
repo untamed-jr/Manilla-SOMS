@@ -323,6 +323,12 @@ export function AddDocumentDialog({ initial = {}, onClose, onAdded }: Props) {
         )}
       </form>
       {save.error && <p role="alert" className="message message--error">{save.error.message}</p>}
+      {/* Nothing is saved yet, so a refused split still has a way out: add the file as one document. */}
+      {save.error && parting && parting.index === 0 && (
+        <p>
+          <button type="button" className="button button--light" disabled={save.busy} onClick={() => { save.clearError(); setSplit('kept'); }}>Keep as one document</button>
+        </p>
+      )}
       <div className="dialog__actions">
         <button type="button" className="button button--light" disabled={save.busy} onClick={close}>Cancel</button>
         <button type="button" className="button" disabled={!ready} onClick={() => {

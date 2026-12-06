@@ -46,6 +46,14 @@ describe('Edit details on Open Bills', () => {
     expect(dialog().getByRole('link', { name: /Open the original/ })).toHaveAttribute('href', '/api/documents/split-1/original');
   });
 
+  it('also shows where a split bill was made from on the bill\'s own row, with a link to the original', async () => {
+    await openBills('filer', {
+      openBills: [{ id: 'split-2', vendorName: 'Palmwood', invoiceNumber: 'INV-301', docDate: '2026-12-18', totalCents: 5000, splitFrom: { first: 1, last: 2, originalName: 'bills.pdf' } }],
+    });
+    expect(screen.getByText('Made from pages 1 to 2 of bills.pdf')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Open the original/ })).toHaveAttribute('href', '/api/documents/split-2/original');
+  });
+
   it('edits an open bill and sends only what changed, with no answer attached', async () => {
     const { sent, user } = await openBills();
     await user.click(editButton(bill('INV-100')));

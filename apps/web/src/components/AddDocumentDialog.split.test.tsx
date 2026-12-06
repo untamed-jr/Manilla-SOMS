@@ -70,7 +70,9 @@ describe('Add document: a PDF that holds more than one document', () => {
     expect(dialog().getByText(READ_FILLED_MESSAGE)).toBeInTheDocument();
     await saveDocument(user);
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
-    expect(screen.getByText('Saved as 2 separate documents.')).toBeInTheDocument();
+    expect(screen.getByText(/Saved as 2 separate documents\./)).toBeInTheDocument();
+    // Each document's own sentence is kept, so the person still hears where each one went.
+    expect(screen.getByText(/Document 1 of 2: .+ Document 2 of 2: /)).toBeInTheDocument();
 
     expect(sent.cabinet.uploads.map((u) => [u.name, u.meta.kind])).toEqual([['bills.pdf', 'credit_memo'], ['bills.pdf', 'invoice']]);
     expect(sent.cabinet.uploads[1]!.meta).toMatchObject({ invoiceNumber: '100', poNumber: 'PO-9', totalCents: 5000 });

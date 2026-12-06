@@ -217,9 +217,12 @@ export function AddDocumentDialog({ initial = {}, onClose, onAdded }: Props) {
     if (parting && parting.index > 0) onAdded?.(splitStoppedMessage(parting.index, parting.parts));
     onClose();
   };
+  // What each part of a split said when it was saved, so the closing sentence tells where every document went.
+  const partSaid = useRef<string[]>([]);
   const save = useConfirmFlow(send, (message) => {
     // A part that is not the last moves on to the next part, which starts empty and is filled from its own reading.
     if (parting && parting.index < parting.parts.length - 1) {
+      partSaid.current.push(message);
       setSplit({ ...parting, index: parting.index + 1 });
       setType(null);
       setFields(EMPTY_FIELDS);
@@ -228,7 +231,7 @@ export function AddDocumentDialog({ initial = {}, onClose, onAdded }: Props) {
       setReadFilled(false);
       return;
     }
-    onAdded?.(parting ? `Saved as ${parting.parts.length} separate documents.` : message);
+    onAdded?.(parting ? `Saved as ${parting.parts.length} separate documents. ${[...partSaid.current, message].map((m, i) => `Document ${i + 1} of ${parting.parts.length}: ${m}`).join(' ')}` : message);
     onClose();
   }, {
     messages: type === 'invoice' ? { DUPLICATE_INVOICE: `This vendor already has invoice # ${fields.number.trim()}. File it anyway?` } : {},

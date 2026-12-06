@@ -7,6 +7,7 @@ import { useRefreshCabinet } from '../folders.ts';
 import { billName } from '../documentNames.ts';
 import { formatDate } from '../format.ts';
 import { Amount } from './Amount.tsx';
+import { SplitFrom } from './SplitFrom.tsx';
 import { useConfirmFlow, type ConfirmFlags } from './ConfirmFlow.tsx';
 import { ConfirmDialog } from './ConfirmDialog.tsx';
 import { EditDetailsButton } from './EditDetailsDialog.tsx';
@@ -69,6 +70,7 @@ export function BillRow({ bill, canFile, ticked, onTick, onFiled, onSaved }: Pro
             <div className="facts__item"><dt>Total</dt><dd className="mono"><Amount cents={bill.totalCents} /></dd></div>
           )}
         </dl>
+        <SplitFrom document={bill} />
       </div>
       <div className="bill__actions">
         <a href={fileHref(`/api/documents/${bill.id}/file`)} target={fileLinkTarget()} rel="noopener noreferrer" className="bill__link">

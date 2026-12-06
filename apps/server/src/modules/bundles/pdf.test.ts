@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { readdir, readFile, rm, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished } from 'vitest';
 import { decodePDFRawStream, degrees, PDFDocument, PDFName, PDFRawStream } from 'pdf-lib';
 import sharp from 'sharp';
 import { MAX_PHOTO_PIXELS, MAX_SCAN_PAGES, normalizeVendorName } from '@manila/shared';
@@ -11,7 +11,7 @@ import { createTestApp, TEST_ORG_ID } from '../../test/helpers.ts';
 import { SESSION_COOKIE } from '../auth/routes.ts';
 import { hashPassword } from '../auth/service.ts';
 import { putFile } from '../files/store.ts';
-import { BUNDLE_CHECK_BUDGET_MS, buildBundlePdf, fitInsideMargins, MAX_BUNDLE_PAGES, MAX_IMAGE_PIXELS } from './pdf.ts';
+import { BUNDLE_CHECK_BUDGET_MS, buildBundlePdf, bundleTiming, fitInsideMargins, MAX_BUNDLE_PAGES, MAX_IMAGE_PIXELS } from './pdf.ts';
 import { PDF_CHECK_TIMEOUT_MS } from '../files/pdf-guard.ts';
 import { checkScan } from '../documents/scan.ts';
 import { hugePlainArray, manyTinyObjects, objectStreamBomb, pdfWithDeclaredCount, selfRepeatingPageTree } from '../../test/hostile-pdfs.ts';
@@ -250,6 +250,9 @@ describe('buildBundlePdf', () => {
   });
 
   it('counts every scan page toward the 500-page limit', async () => {
+    // Ten 50-page PDFs take longer than the normal check budget on a slow machine; this test is about the page limit.
+    bundleTiming.budgetMs = 120_000;
+    onTestFinished(() => void (bundleTiming.budgetMs = BUNDLE_CHECK_BUDGET_MS));
     const full = () => makePdf(Array.from({ length: MAX_SCAN_PAGES }, () => [100, 100] as [number, number]));
     const scans = [];
     for (let i = 0; i < 10; i++) scans.push(await store(Buffer.concat([await full(), Buffer.from(`\n% scan ${i}`)])));

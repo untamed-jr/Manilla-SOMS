@@ -407,3 +407,11 @@ describe('Suggested bills in Attach to bills (spec 5.4)', () => {
     expect(dialog().getByRole('checkbox', { name: /INV-100/ })).toBeChecked();
   });
 });
+
+describe('A receipt that was split from a PDF', () => {
+  it('says which pages of which file it was made from, with a link to the original', async () => {
+    await openPage('filer', { receiptsWaiting: [{ id: 'r-split', vendorName: 'Palmwood', docDate: '2027-01-14', totalCents: 1000, originalName: 'part.pdf', splitFrom: { first: 2, last: 3, originalName: 'bundle.pdf' } }] });
+    expect(await screen.findByText('Made from pages 2 to 3 of bundle.pdf')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Open the original/ })).toHaveAttribute('href', '/api/documents/r-split/original');
+  });
+});

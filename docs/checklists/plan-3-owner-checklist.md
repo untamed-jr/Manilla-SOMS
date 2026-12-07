@@ -1,4 +1,4 @@
-# Plan 3 owner checklist (version v1.0-beta.1)
+# Plan 3 owner checklist (version v0.4.0)
 
 Written for the owner. No code. Part A needs only the demo link. Part B needs your own computer and some real invoices. Part C waits for the real server (Plan 7).
 

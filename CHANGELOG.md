@@ -1,12 +1,12 @@
 # Changelog
 
-What changed in each version, in plain English. Versions follow the owner's rules in `VERSIONING.md`: before go-live every release is a numbered beta of v1.0 (v1.0-beta.1, v1.0-beta.2 and so on), then v1.0-rc.1, and go-live is v1.0. Versions v0.1.0 to v0.3.0 were released before that and keep their numbers.
+What changed in each version, in plain English. Versions follow the owner's rules in `VERSIONING.md`: while Manila is being built and only the owner tests it, each plan is a 0.x version (v0.4.0, v0.5.0 …). When building is complete and employees start testing, releases become numbered betas of v1.0 (v1.0-beta.1, v1.0-beta.2 and so on), then v1.0-rc.1, and go-live is v1.0.
 
 ## Unreleased
 
 Nothing yet.
 
-## v1.0-beta.1 (Plan 3: the reader and the confirm screen)
+## v0.4.0 (Plan 3: the reader and the confirm screen)
 
 Manila now reads your documents for you. Not yet installed on the office server.
 
@@ -19,7 +19,7 @@ Manila now reads your documents for you. Not yet installed on the office server.
 - **A PDF that holds more than one document can be split.** Manila offers **Make 2 separate documents** or **Keep as one document**. Each part is saved on its own with the usual questions, and shows "Made from pages 3 to 4 of …". The original is kept exactly as uploaded. Only Admins and Filers can **Open the original**, because it may hold pages of documents a Viewer cannot see.
 - **A way to measure how well Manila reads**: `pnpm read-check` prints only counts, never a name, a word or an amount.
 - **Nothing leaves the server.** Reading runs entirely on Manila's own server; no invoice or receipt is sent to an outside service.
-- The version label now reads the numbered betas: this release shows as **1.0 Beta 1**.
+- The version label also reads the numbered betas used from the first employee test (for example **1.0 Beta 1**). This release shows as **Beta 0.4.0**.
 
 Not measured yet: how accurately Manila reads your real documents. The accuracy check needs the sample files again; see the owner checklist.
 

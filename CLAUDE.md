@@ -60,7 +60,7 @@ The owner wants to avoid wasting usage and does not know when a model change is 
 
 ## Versions
 
-The version lives in the root `package.json`. Follow the owner's versioning rules in `VERSIONING.md` (updated 2026-11-07): before go-live every release is a numbered beta of 1.0, written `v1.0-beta.1`, `v1.0-beta.2` … in tags and titles and `1.0.0-beta.1` in `package.json`, then `v1.0-rc.1`, then go-live `v1.0`. Releases up to 0.3.0 keep their numbers; the app shows versions before 1.0 as "Beta" (update `displayVersion` for the `-beta.N` form in the first beta). Every release adds a plain-English entry to `CHANGELOG.md`, a git tag and a GitHub Release. Do not bump the major version without the owner's say-so.
+The version lives in the root `package.json`. Follow the owner's versioning rules in `VERSIONING.md`. Owner's exception for this project (December 7, 2026): while Manila is being built and only the owner tests it, each plan is a 0.x release (`v0.4.0` for Plan 3, `v0.5.0` for Plan 4 …, `0.4.0` in `package.json`; the app shows it as "Beta 0.4.0"). As soon as building is complete and employees start testing, switch to the numbered betas: `v1.0-beta.1`, `v1.0-beta.2` … in tags and titles and `1.0.0-beta.1` in `package.json`, then `v1.0-rc.1`, then go-live `v1.0`. Every release adds a plain-English entry to `CHANGELOG.md` and a row in the history table of `VERSIONING.md` (GitHub then makes the tag and Release when it reaches `main`). Do not bump the major version without the owner's say-so. Never renumber a released version.
 
 ## Commands
 

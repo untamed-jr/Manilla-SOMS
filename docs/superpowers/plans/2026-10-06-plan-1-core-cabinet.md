@@ -21,7 +21,7 @@ The spec covers several independent subsystems, so it is built as a sequence of 
 | 3. Reader | 7, 5.4 suggestions by amount and number | To write |
 | 4. Inbox tray | 6 | To write |
 | 5. Search, Close the year, archives, settings | 4.4 close, 4.5, 8 | To write |
-| 6. Card wallet (Sherman Oaks only) | 6a | To write |
+| 6. Card wallet (first customer only) | 6a | To write |
 | 7. Windows Server install, backups, Tailscale | 10 | To write |
 
 ## Global Constraints
@@ -45,7 +45,7 @@ The spec covers several independent subsystems, so it is built as a sequence of 
 2. **Bad files.** A zero-byte file, a `.pdf` that is really a Word document, and a 51 MB file are each rejected with a clear message and nothing is stored. Test in Task 6.
 3. **Two people bundling the same invoice at once.** The second request fails with `INVOICE_NOT_OPEN` and leaves no half-made bundle. Test in Task 10.
 4. **Year boundary.** A receipt dated `2027-01-01` files into 2027 and one dated `2026-12-31` into 2026, whatever the server's time zone. Test in Task 10.
-5. **Vendor name variants.** `Permobil`, `PERMOBIL ` and `permobil` resolve to one vendor and one folder per year. Test in Task 7.
+5. **Vendor name variants.** `Palmwood`, `PALMWOOD ` and `palmwood` resolve to one vendor and one folder per year. Test in Task 7.
 
 ## File Structure
 
@@ -310,8 +310,8 @@ it('returns bytes identical to what was stored', ...);
 
 ```ts
 it('normalizes vendor names', () => {
-  for (const s of ['Permobil', 'PERMOBIL ', ' permobil', 'Permobil, Inc.', 'Permobil  Inc'])
-    expect(normalizeVendorName(s)).toBe('permobil');
+  for (const s of ['Palmwood', 'PALMWOOD ', ' palmwood', 'Palmwood, Inc.', 'Palmwood  Inc'])
+    expect(normalizeVendorName(s)).toBe('palmwood');
 });
 it('resolves name variants to one vendor and one folder per year', async () => { /* Review Focus 5 */ });
 it('creates the year the first time something needs it', ...);
@@ -399,9 +399,9 @@ it('audits document.create and document.update with before and after', ...);
 
 ```ts
 it('orders by vendor, then date, then natural invoice number', () => {
-  const rows = [b('permobil', '2027-01-08', '100'), b('Invacare', '2027-01-10', '7'), b('Permobil', '2027-01-08', '99'), b('Invacare', '2027-01-03', '12')];
+  const rows = [b('palmwood', '2027-01-08', '100'), b('Ironbark', '2027-01-10', '7'), b('Palmwood', '2027-01-08', '99'), b('Ironbark', '2027-01-03', '12')];
   expect(rows.sort(compareOpenBills).map(r => `${r.vendorName}:${r.invoiceNumber}`))
-    .toEqual(['Invacare:12', 'Invacare:7', 'Permobil:99', 'permobil:100']);
+    .toEqual(['Ironbark:12', 'Ironbark:7', 'Palmwood:99', 'palmwood:100']);
 });
 it('lists only invoices whose location is open_bills', ...);
 it('filters by q across vendor, invoice number, PO and amount formats', ...);
@@ -636,9 +636,9 @@ it('shows which bundle already has a receipt when the server says RECEIPT_IN_USE
 ```ts
 // e2e/core.spec.ts, against a server started on PGlite with one admin and one filer
 test('a bill goes from upload to a filed bundle', async ({ page }) => {
-  /* sign in as filer; add two Permobil invoices dated 2026-12-18 and 2026-12-29;
+  /* sign in as filer; add two Palmwood invoices dated 2026-12-18 and 2026-12-29;
      attach a receipt dated 2027-01-14; expect Open Bills count 0;
-     open the 2027 drawer, the Permobil folder; expect one "Paid" bundle with 2 invoices;
+     open the 2027 drawer, the Palmwood folder; expect one "Paid" bundle with 2 invoices;
      download the bundle and expect a PDF response */ });
 test('a viewer can browse the cabinet but sees no Open Bills and no upload', ...);
 test('an admin sees the bundle steps in the audit trail', ...);

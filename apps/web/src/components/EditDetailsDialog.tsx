@@ -7,6 +7,7 @@ import { formatCents, parseCreditMemoAmount, parseDollars } from '../format.ts';
 import { useConfirmFlow, type ConfirmFlags } from './ConfirmFlow.tsx';
 import { Dialog } from './Dialog.tsx';
 import { MoneyInput } from './MoneyInput.tsx';
+import { SplitFrom } from './SplitFrom.tsx';
 
 type Props = {
   document: DocumentDto;
@@ -152,6 +153,7 @@ export function EditDetailsDialog({ document: d, onClose, onSaved }: Props) {
   const shown = problem ?? save.error?.message ?? null;
   return (
     <Dialog title="Edit details" onClose={onClose} locked={save.busy}>
+      <SplitFrom document={d} canOpen />
       {/* A form only so a phone's keyboard offers Next between the boxes; Enter does nothing, and Save stays a plain button. */}
       <form onSubmit={(e) => e.preventDefault()} noValidate>
         {d.type === 'misc' ? (

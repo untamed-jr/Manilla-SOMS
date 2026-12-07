@@ -11,6 +11,7 @@ import { useRefreshCabinet } from '../folders.ts';
 import { ConfirmDialog } from './ConfirmDialog.tsx';
 import { Dialog } from './Dialog.tsx';
 import { EditDetailsButton } from './EditDetailsDialog.tsx';
+import { SplitFrom } from './SplitFrom.tsx';
 
 type Fact = { label: string; value: ReactNode; mono?: boolean };
 
@@ -76,6 +77,7 @@ export function DocumentRow({ document: d, canFile, inBundle = false, actions, c
           </div>
         ))}
       </dl>
+      <SplitFrom document={d} canOpen={canFile} />
       {mayAct && (
         <div className="doc__actions">
           {d.type === 'misc' && (

@@ -64,6 +64,20 @@
       "when": 1791657316043,
       "tag": "0008_upload_keys",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1791843246425,
+      "tag": "0009_vendor_reading_hints",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1794953867112,
+      "tag": "0010_split_documents",
+      "breakpoints": true
     }
   ]
 }

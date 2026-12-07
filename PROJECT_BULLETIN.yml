@@ -1,18 +1,19 @@
 schema_version: 1
-project_id: manilla
-repository: DeFiAccountant21/manilla
-name: Manila
-status: paused
-waiting_on: ''
-phase: coding
-version: 0.3.0
-deployment: none
-summary: Digital filing cabinet for vendor invoices (working name Manila), built for Sherman Oaks Medical Supplies. Plans 1, 1b and 2 (core cabinet, owner changes, phone layout and scanner) are built and merged into main at v0.3.0. Not yet installed on the office server. Recent CI runs on the work branch show failures, so CI needs a look.
-current_focus: Plan 2 wrap-up - final whole-branch review and green CI; Plans 3 to 7 not yet written
-next_action: Fix the failing CI, then tag v0.3.0
+project_id: "manilla"
+repository: "untamed-jr/manilla"
+name: "Manila"
+status: "active"
+waiting_on: ""
+phase: "coding"
+version: "0.4.0"
+deployment: "none"
+summary: "Manila (working name) is a private digital filing cabinet for vendor invoices, built for Example Medical Supplies. It files invoices, receipts and credit memos by vendor and year, bundles receipts with invoices, keeps an audit trail, works on phones with a camera scan, and runs only on the company's own server. Plans 1, 1b and 2 are built and merged; Plan 3 (automatic reading of invoices) is built and about to be merged."
+current_focus: "Plan 3 (the reader) is built and reviewed on the working branch, with the new logo added. Waiting only for the GitHub checks to go green before merging into main as v0.4.0."
+next_action: "Open the pull request into main once both GitHub checks are green, then build the DO NOT PAY hold on open bills."
 plan_files:
-- docs/IMPLEMENTATION_PLAN.md
-- docs/superpowers/plans/2026-10-06-plan-1-core-cabinet.md
-- docs/superpowers/plans/2026-10-08-plan-1b-owner-changes.md
-- docs/superpowers/plans/2026-10-10-plan-2-phone-and-camera.md
-updated_at: '2026-11-05'
+  - "docs/IMPLEMENTATION_PLAN.md"
+  - "docs/superpowers/plans/2026-10-12-plan-3-the-reader.md"
+  - "docs/superpowers/plans/2026-10-10-plan-2-phone-and-camera.md"
+  - "docs/superpowers/plans/2026-10-08-plan-1b-owner-changes.md"
+  - "docs/superpowers/plans/2026-10-06-plan-1-core-cabinet.md"
+updated_at: '2026-12-07'

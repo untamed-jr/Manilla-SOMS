@@ -11,11 +11,11 @@ const FOLDER_ID = '00000000-0000-4000-8000-0000000a0001';
 const BUNDLE_ID = '00000000-0000-4000-8000-0000000b0001';
 
 /** A folder with a bundle (receipt dated Apr 20, two invoices), a permanent W-9, an unpaid direct invoice and a plain note. */
-function permobil(): FakeFolder {
+function palmwood(): FakeFolder {
   return {
     id: FOLDER_ID,
     year: 2026,
-    title: 'Permobil',
+    title: 'Palmwood',
     vendorId: 'vendor-1',
     items: [
       bundleItem({
@@ -30,7 +30,7 @@ function permobil(): FakeFolder {
         ],
       }),
       documentItem(
-        { id: 'direct-invoice', type: 'invoice', vendorName: 'Permobil', invoiceNumber: 'INV-300', docDate: '2026-03-15', poNumber: 'PO-77', totalCents: 5, noPayment: true, originalName: 'inv-300.pdf', folderId: FOLDER_ID },
+        { id: 'direct-invoice', type: 'invoice', vendorName: 'Palmwood', invoiceNumber: 'INV-300', docDate: '2026-03-15', poNumber: 'PO-77', totalCents: 5, noPayment: true, originalName: 'inv-300.pdf', folderId: FOLDER_ID },
         '2026-03-15',
       ),
       documentItem({ id: 'w9', permanent: true, originalName: 'w9.pdf', docDate: '2026-01-10', folderId: FOLDER_ID }, '2026-01-10'),
@@ -39,7 +39,7 @@ function permobil(): FakeFolder {
   };
 }
 
-async function openFolder(role: Role, folder: FakeFolder = permobil(), extra: Parameters<typeof useFakeApi>[0] = {}) {
+async function openFolder(role: Role, folder: FakeFolder = palmwood(), extra: Parameters<typeof useFakeApi>[0] = {}) {
   const sent = useFakeApi({ user: makeUser(role), folders: [folder], openBills: 0, ...extra });
   const user = userEvent.setup();
   renderApp(`/folders/${folder.id}`);
@@ -58,9 +58,9 @@ const file = (name = 'scan.pdf') => new File(['%PDF-1.4 test'], name, { type: 'a
 describe('Folder page', () => {
   it('shows the folder name and a link back to its drawer', async () => {
     await openFolder('filer');
-    expect(screen.getByRole('heading', { level: 1, name: 'Permobil' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: 'Palmwood' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Back to the 2026 drawer/ })).toHaveAttribute('href', '/years/2026');
-    expect(document.title).toBe('Permobil - Manila');
+    expect(document.title).toBe('Palmwood - Manila');
   });
 
   it('lists items newest first with their tags in words', async () => {
@@ -69,7 +69,7 @@ describe('Folder page', () => {
     expect(rows).toHaveLength(4);
     // The server sends them newest first; the screen keeps that order.
     expect(rows[0]).toHaveTextContent('Paid');
-    expect(rows[0]).toHaveTextContent('Permobil');
+    expect(rows[0]).toHaveTextContent('Palmwood');
     expect(rows[1]).toHaveTextContent('inv-300.pdf');
     expect(rows[1]).toHaveTextContent('No payment');
     expect(rows[2]).toHaveTextContent('w9.pdf');
@@ -82,7 +82,7 @@ describe('Folder page', () => {
     await openFolder('filer');
     const r = row('inv-300.pdf');
     expect(r.getByText('Invoice')).toBeInTheDocument();
-    expect(r.getByText('Permobil')).toBeInTheDocument();
+    expect(r.getByText('Palmwood')).toBeInTheDocument();
     const number = r.getByText('INV-300');
     expect(number.className).toContain('mono');
     expect(r.getByText('Mar 15, 2026')).toBeInTheDocument();
@@ -101,7 +101,7 @@ describe('Folder page', () => {
   it('shows a bundle closed, with its total, until it is opened', async () => {
     await openFolder('filer');
     const r = row('Paid');
-    const toggle = r.getByRole('button', { name: /Permobil/ });
+    const toggle = r.getByRole('button', { name: /Palmwood/ });
     expect(toggle).toHaveAttribute('aria-expanded', 'false');
     expect(r.getByText('$1,234.56')).toBeInTheDocument();
     expect(r.getByText(/2 invoices/)).toBeInTheDocument();
@@ -111,8 +111,8 @@ describe('Folder page', () => {
   it('expands a bundle to the receipt first, then the invoices, each opening its own file', async () => {
     const { user } = await openFolder('viewer');
     const r = row('Paid');
-    await user.click(r.getByRole('button', { name: /Permobil/ }));
-    expect(r.getByRole('button', { name: /Permobil/ })).toHaveAttribute('aria-expanded', 'true');
+    await user.click(r.getByRole('button', { name: /Palmwood/ }));
+    expect(r.getByRole('button', { name: /Palmwood/ })).toHaveAttribute('aria-expanded', 'true');
     const links = r.getAllByRole('link').filter((a) => a.getAttribute('href')?.endsWith('/file'));
     expect(links.map((a) => a.getAttribute('href'))).toEqual([
       '/api/documents/receipt-1/file',
@@ -125,7 +125,7 @@ describe('Folder page', () => {
     }
     expect(r.getByText('Receipt')).toBeInTheDocument();
     expect(r.getAllByText('Invoice')).toHaveLength(2);
-    await user.click(r.getByRole('button', { name: /Permobil/ }));
+    await user.click(r.getByRole('button', { name: /Palmwood/ }));
     expect(r.queryByRole('link', { name: /wire-receipt/ })).not.toBeInTheDocument();
   });
 
@@ -133,7 +133,7 @@ describe('Folder page', () => {
     const folder: FakeFolder = {
       id: FOLDER_ID,
       year: 2027,
-      title: 'Permobil',
+      title: 'Palmwood',
       vendorId: 'vendor-1',
       items: [
         bundleItem({
@@ -154,7 +154,7 @@ describe('Folder page', () => {
     const { user } = await openFolder('viewer', folder);
     const r = row('Paid');
     expect(r.getByText('2 invoices, 1 credit memo')).toBeInTheDocument();
-    await user.click(r.getByRole('button', { name: /Permobil/ }));
+    await user.click(r.getByRole('button', { name: /Palmwood/ }));
     const list = within(r.getByRole('list', { name: 'Receipts, credit memos and invoices in this bundle' }));
     const links = list.getAllByRole('link').map((a) => a.getAttribute('href'));
     expect(links).toEqual(['/api/documents/receipt-1/file', '/api/documents/credit-1/file', '/api/documents/invoice-1/file', '/api/documents/invoice-2/file']);
@@ -202,7 +202,7 @@ describe('Folder page', () => {
   });
 
   it('shows a note instead of breaking when an amount from the server is not a valid number of cents', async () => {
-    const f = permobil();
+    const f = palmwood();
     f.items!.push(documentItem({ id: 'bad', originalName: 'bad-amount.pdf', totalCents: 1.5, folderId: FOLDER_ID }, '2026-01-01'));
     await openFolder('viewer', f);
     expect(row('bad-amount.pdf').getByText('Amount unavailable')).toBeInTheDocument();
@@ -270,7 +270,7 @@ describe('Folder page', () => {
 
     it('shows the server message when the year is closed', async () => {
       const years: TestYear[] = [{ year: 2026, status: 'closed', folderCount: 1 }];
-      const { user } = await openFolder('filer', permobil(), { years });
+      const { user } = await openFolder('filer', palmwood(), { years });
       await user.click(screen.getByRole('button', { name: 'Add document' }));
       const box = within(await screen.findByRole('dialog'));
       await user.upload(box.getByLabelText('Choose a file'), file());
@@ -318,12 +318,12 @@ describe('Folder page', () => {
 
   describe('names and tags', () => {
     function mixed(): FakeFolder {
-      const f = permobil();
+      const f = palmwood();
       f.items!.unshift(
-        documentItem({ id: 'cm', type: 'credit_memo', vendorName: 'Permobil', invoiceNumber: 'CM-7', docDate: '2026-05-02', totalCents: -25000, noPayment: true, noPaymentReason: { code: 'card_refund' }, originalName: 'cm-7.pdf', folderId: FOLDER_ID }, '2026-05-02'),
+        documentItem({ id: 'cm', type: 'credit_memo', vendorName: 'Palmwood', invoiceNumber: 'CM-7', docDate: '2026-05-02', totalCents: -25000, noPayment: true, noPaymentReason: { code: 'card_refund' }, originalName: 'cm-7.pdf', folderId: FOLDER_ID }, '2026-05-02'),
         documentItem({ id: 'lease', label: 'Lease 2026', originalName: 'scan0042.pdf', folderId: FOLDER_ID }, '2026-04-01'),
         documentItem({ id: 'old', originalName: 'old-scan.pdf', folderId: FOLDER_ID }, '2026-04-01'),
-        documentItem({ id: 'zero', type: 'invoice', vendorName: 'Permobil', invoiceNumber: 'INV-400', docDate: '2026-04-02', totalCents: 12000, noPayment: true, noPaymentReason: { code: 'other', text: 'Vendor error' }, originalName: 'inv-400.pdf', folderId: FOLDER_ID }, '2026-04-02'),
+        documentItem({ id: 'zero', type: 'invoice', vendorName: 'Palmwood', invoiceNumber: 'INV-400', docDate: '2026-04-02', totalCents: 12000, noPayment: true, noPaymentReason: { code: 'other', text: 'Vendor error' }, originalName: 'inv-400.pdf', folderId: FOLDER_ID }, '2026-04-02'),
       );
       return f;
     }
@@ -381,7 +381,7 @@ describe('Folder page', () => {
     });
 
     it('says where credit memos and several receipts go', async () => {
-      const folder = permobil();
+      const folder = palmwood();
       folder.items![0] = bundleItem({
         id: BUNDLE_ID,
         folderId: FOLDER_ID,
@@ -408,7 +408,7 @@ describe('Folder page', () => {
 
     it('shows the server message when it refuses', async () => {
       const years: TestYear[] = [{ year: 2026, status: 'closed', folderCount: 1 }];
-      const { user } = await openFolder('filer', permobil(), { years });
+      const { user } = await openFolder('filer', palmwood(), { years });
       await user.click(row('Paid').getByRole('button', { name: 'Unfile' }));
       const box = within(await screen.findByRole('dialog'));
       await user.click(box.getByRole('button', { name: 'Unfile bundle' }));
@@ -438,7 +438,7 @@ describe('Folder page', () => {
 
     it('is not offered on the documents inside a bundle', async () => {
       const { user } = await openFolder('admin');
-      await user.click(row('Paid').getByRole('button', { name: /Permobil/ }));
+      await user.click(row('Paid').getByRole('button', { name: /Palmwood/ }));
       expect(row('Paid').queryByRole('button', { name: 'Move to Trash' })).not.toBeInTheDocument();
       expect(row('Paid').queryByRole('checkbox', { name: 'Permanent' })).not.toBeInTheDocument();
     });
@@ -502,7 +502,7 @@ describe('Folder page', () => {
 
     it('is offered in a closed year, where it adds and removes the tag', async () => {
       const years: TestYear[] = [{ year: 2026, status: 'closed', folderCount: 1 }];
-      const { sent, user } = await openFolder('filer', permobil(), { years });
+      const { sent, user } = await openFolder('filer', palmwood(), { years });
       await user.click(row('meeting-notes.pdf').getByRole('checkbox', { name: 'Permanent' }));
       await waitFor(() => expect(row('meeting-notes.pdf').getByText('Permanent', { selector: '.tag' })).toBeInTheDocument());
       await user.click(row('w9.pdf').getByRole('checkbox', { name: 'Permanent' }));
@@ -560,7 +560,7 @@ describe('Folder page', () => {
     it('is not offered while the list of years is still loading, and appears once it says the year is open', async () => {
       let release!: () => void;
       const held = new Promise<void>((resolve) => (release = resolve));
-      const f = permobil();
+      const f = palmwood();
       useFakeApi({ user: makeUser('filer'), folders: [f], openBills: 0 });
       server.use(
         http.get('/api/years', async () => {
@@ -569,7 +569,7 @@ describe('Folder page', () => {
         }),
       );
       renderApp(`/folders/${f.id}`);
-      await screen.findByRole('heading', { name: /Permobil/ });
+      await screen.findByRole('heading', { name: /Palmwood/ });
       await waitFor(() => expect(screen.queryByText('Loading the folder…')).not.toBeInTheDocument());
       expect(editButtons()).toHaveLength(0);
       release();
@@ -577,14 +577,14 @@ describe('Folder page', () => {
     });
 
     it('is not offered when the list of years could not be loaded, though the folder still shows', async () => {
-      await openFolder('admin', permobil(), { years: 'error' });
+      await openFolder('admin', palmwood(), { years: 'error' });
       expect(screen.getByRole('list', { name: 'Items in this folder' })).toBeInTheDocument();
       await waitFor(() => expect(editButtons()).toHaveLength(0));
       expect(editButtons()).toHaveLength(0);
     });
 
     it('is not offered when the year is not in the list at all', async () => {
-      await openFolder('filer', permobil(), { years: [{ year: 2025, status: 'open', folderCount: 1 }] });
+      await openFolder('filer', palmwood(), { years: [{ year: 2025, status: 'open', folderCount: 1 }] });
       expect(editButtons()).toHaveLength(0);
     });
   });

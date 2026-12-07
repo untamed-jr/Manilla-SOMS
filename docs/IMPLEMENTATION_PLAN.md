@@ -8,11 +8,11 @@ The build is seven plans, plus Plan 1b for the owner's changes after trying Plan
 |---|---|---|---|
 | 1. Core cabinet | 3, 4.1 to 4.4, 4.6, 5 (except reading), 9, 12 | 1, 2, 3 | Built, `v0.1.0` |
 | 1b. Owner changes | Spec amendments of October 8, 2026 (3, 4.1 to 4.3, 4.6, 5.1 to 5.7, 9, 11.4) | 1, 2, 3 | Built, `v0.2.0` (Task 13, the clickable demo, comes after the final review) |
-| 2. Phone layout, iPhone app and built-in scanner | 5.1 sources, 10 phones, 11.2 installable web app | 4 | Built, `v0.3.0` (awaiting the final whole-branch review and the merge); 11 tasks, amended with the owner's decisions of October 10, including long scans (option A: over 50 pages only for an Other document, saved as Part 1 and Part 2 in one Save) (`docs/superpowers/plans/2026-10-10-plan-2-phone-and-camera.md`) |
-| 3. Reader | 7, 5.4 suggestions by amount and number | 5 | To write |
+| 2. Phone layout, iPhone app and built-in scanner | 5.1 sources, 10 phones, 11.2 installable web app | 4 | Built and merged, `v0.3.0`; 11 tasks, amended with the owner's decisions of October 10, including long scans (option A: over 50 pages only for an Other document, saved as Part 1 and Part 2 in one Save) (`docs/superpowers/plans/2026-10-10-plan-2-phone-and-camera.md`) |
+| 3. Reader and the confirm screen | 7, 5.4 suggestions by amount and number, amendments of October 12, 2026 | 5 | Built, `v0.4.0` (awaiting the final whole-branch review and the merge); 9 tasks; with the owner's decisions of October 12 (a PDF holding several documents can be split, keeping the original; the total, not the balance due) (`docs/superpowers/plans/2026-10-12-plan-3-the-reader.md`) |
 | 4. Inbox tray | 6 | 6 | To write |
 | 5. Search, Close the year, archives, settings | 4.4 close, 4.5, 8 | 7 | To write |
-| 6. Card wallet (Sherman Oaks only) | 6a | none (own module) | To write |
+| 6. Card wallet (first customer only) | 6a | none (own module) | To write |
 | 7. Windows Server install, backups, Tailscale | 10 | 8 | To write |
 
 Plans 2 to 7 are written with Opus at high effort. Execution is subagent-driven (see `AGENTS.md`); models are in the "Models and effort" section below.
@@ -35,7 +35,7 @@ If time runs short, the first thing reduced is automatic reading of scanned or u
 
 ## Versions
 
-Plan 1 ended at `v0.1.0`; Plan 1b ends at `v0.2.0`; Plan 2 ends at `v0.3.0`. Each later plan adds a minor beta release (v0.4.0, v0.5.0 …), with a plain-English `CHANGELOG.md` entry and a git tag. Go-live is `v1.0` (package.json `1.0.0`). See `VERSIONING.md`.
+Plan 1 ended at `v0.1.0`; Plan 1b at `v0.2.0`; Plan 2 at `v0.3.0`; Plan 3 ends at `v0.4.0`, Plan 4 at `v0.5.0` and so on: while Manila is being built and only the owner tests it, each plan is a 0.x version (owner's exception, December 7, 2026, in `VERSIONING.md`). When building is complete and employees start testing, releases become numbered betas of the launch version: `v1.0-beta.1`, `v1.0-beta.2` (one roadmap milestone each), then `v1.0-rc.1`, then go-live `v1.0` (package.json `1.0.0`). Each has a plain-English `CHANGELOG.md` entry, a git tag and a GitHub Release (made automatically from `VERSIONING.md`).
 
 ## What is needed from the owner
 
@@ -43,11 +43,12 @@ From spec section 15.
 
 | When | What |
 |---|---|
-| Now | Sample invoices and receipts from several vendors, including a rehab invoice and a $0 invoice (needed for Plan 3) |
-| Early November | Windows Server version and access; a test mailbox at Rackspace (Plan 4) |
+| Received October 12 | 53 sample PDFs from 25 vendors with an answer key (invoices, credit memos, receipts, one scan), for Plan 3. They are kept outside the repository and must be provided again to the session that runs Plan 3's Task 7 (the accuracy check) |
+| During Plan 3 | A few phone scans or photos of real paper invoices and receipts, to check reading from pictures (only one scanned sample so far) |
+| Early November | Windows Server version and access; a test mailbox at the mail provider (Plan 4) |
 | December | The accounting@ mailbox login; a backup drive; about an hour a week of the accountant's time (Plan 7 and the trial) |
 
-Also worth one question to Capital One: whether they restrict storing virtual card numbers and security codes outside their portal (Plan 6).
+Also worth one question to the card issuer: whether they restrict storing virtual card numbers and security codes outside their portal (Plan 6).
 
 ## Go-live steps (January 1, 2027)
 
@@ -98,11 +99,27 @@ Follows the lighter review process below.
 | Reviewers, Tasks 2, 3, 4, 5, 9, 10, 11: one each | Sonnet | Medium | Lighter process; Task 9's reviewer also runs deliberate-break checks on the upload keys |
 | Final whole-branch review (after Task 11) | Opus | High | |
 
+**Plan 3 (the reader and the confirm screen)**
+
+Follows the usage budget rules: one reviewer per task, Opus only where it earns it.
+
+| Work | Model | Effort | Why |
+|---|---|---|---|
+| Coordinating the plan (the main session) | Sonnet | Medium | The plan carries the decisions |
+| Implementer, Task 3 (finding the details) | Opus | High | Hard algorithm |
+| Implementer, Task 8 (split, keeping the original) | Opus | High | Originals, file store, Trash |
+| Implementers, Tasks 1, 2, 4, 5, 6, 7 (and its tuning rounds), 9 | Sonnet | Medium | Fully specified by the plan |
+| Reviewers, Tasks 1 (PDF guard), 2 (pictures), 4 (documents, audit, migration): one each | Opus | Medium | Hostile files, documents module |
+| Reviewers, Task 8: two | Opus | High | Full process: originals and the Trash |
+| Reviewers, Tasks 3, 5, 6, 7, 9: one each | Sonnet | Medium | Tests and mutation testing guard Task 3 |
+| Running the accuracy check and reporting counts (Task 7) | Haiku | Low | Mechanical |
+| Final whole-branch review (after Task 9) | Opus | High | |
+
 **Later**
 
 | Work | Model | Effort |
 |---|---|---|
-| Writing Plans 2 to 7 | Opus | High |
+| Writing Plans 4 to 7 | Opus | High |
 
 Pass the model when spawning each subagent rather than changing the session's model. If a Sonnet implementer fails the same task twice, retry it once on Opus instead of looping. Do not use the highest effort setting or the Mythos-tier models; nothing in this project needs them. Start a fresh session for each plan so the context stays small.
 
@@ -139,7 +156,7 @@ The owner asked to save usage after Plan 1 and Plan 1b, where most of it went on
 - Version 1.0.0 has the Simple view only. A 3D view was explored and deferred until after 1.0.0.
 - Records older than seven years are **archived, never shredded**.
 - The top search matches invoice number, PO number and dollar amount only, not vendor names.
-- The card wallet is for Sherman Oaks Medical Supplies only and stays out of any published build.
+- The card wallet is for Example Medical Supplies only and stays out of any published build.
 - 2026 and earlier records stay on paper. Only 2026 invoices still unpaid at go-live are entered, into Open Bills.
 - The accountant will learn one finished workflow. Everything in the spec's 1.0.0 scope must be live on January 1, 2027, except the QuickBooks link.
 
@@ -148,5 +165,5 @@ The owner asked to save usage after Plan 1 and Plan 1b, where most of it went on
 - **Handed to Plan 7 from Plan 2:** the live camera scanner (Stage 2: live page outline and automatic capture) and installing Manila as an app on a computer both need the secure (HTTPS) address; see Plan 2's "Notes for later plans".
 - **Owner questions from Plan 1b:** keep or remove the Admin button **Reset all sign-in waits** (kept, the default; it goes a little beyond spec section 3), and whether to remember a corrected vendor spelling (not built, the default).
 - **The product name.** "Manila" is a working name. The owner has rejected Manila, TabFile, FileDrawer, FolderClerk, Paid & Filed, eVendorFile, eBillFolder, eManilaFolder, Filed Away, Kraftfile and TopTab, and likes an "e-" prefix in principle. Names containing "cabinet" with an e- prefix are too close to the existing company eFileCabinet. Do not spend more time on this unless the owner raises it; the name is one setting.
-- **Needed from the owner:** sample invoices and receipts from several vendors, including a rehab invoice and a $0 invoice (needed for Plan 3); the Windows Server version and access, and a test mailbox at Rackspace (early November); the accounting@ mailbox login and a backup drive (December).
-- **Worth one question to Capital One:** whether they restrict storing virtual card numbers and security codes outside their portal.
+- **Needed from the owner:** the sample PDFs and answer key again for Plan 3's Task 7 (they are not in the repository), and a few phone scans of real paper; the Windows Server version and access, and a test mailbox at the mail provider (early November); the accounting@ mailbox login and a backup drive (December).
+- **Worth one question to the card issuer:** whether they restrict storing virtual card numbers and security codes outside their portal.

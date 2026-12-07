@@ -45,6 +45,10 @@ The same site in a small-screen layout. Every control is at least 44 px tall and
 
 Plain English, matching the spec. Examples: "You've selected two receipts for this bundle. Did you mean to include both?", "This vendor already has invoice # N. File it anyway?", "The Trash has N items. Clear it now?" Error messages come from the server and say what to do next.
 
+## The confirm screen (Plan 3)
+
+A single quiet line above the boxes says what Manila is doing; filled boxes carry a small **Read by Manila** tag under them, in the same pill style as other tags; **Suggested** uses the same pill. The split offer is a line of words with two ordinary buttons (**Make 2 separate documents**, **Keep as one document**). Manila never fills a box by surprise: the person always sees what was filled and can change it.
+
 ## Principles
 
 - Familiar to someone who files paper: nothing to relearn.

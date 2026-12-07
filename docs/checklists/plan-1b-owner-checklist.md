@@ -93,7 +93,7 @@ Look at these yourself.
 ## 4. Still open for the owner
 
 1. **The Reset all sign-in waits button.** Plan 1b added a button on the Users screen, **Reset all sign-in waits**, for the day a whole office (or everyone behind one network address) is made to wait. It goes a little beyond what the design says, and you have not yet agreed to it. It works and is audited. Default: **keep it**. Say "remove it" and it goes. The server command that does the same stays either way.
-2. **Remembering a corrected vendor spelling.** When you pick "Permobil" after typing "Permoibl", Manila does not remember the typo. Not built (the default); say if you want it later.
+2. **Remembering a corrected vendor spelling.** When you pick "Palmwood" after typing "Palmwodo", Manila does not remember the typo. Not built (the default); say if you want it later.
 
 ## 5. Not built yet
 
@@ -101,5 +101,5 @@ Look at these yourself.
 - Automatic reading of invoices (Plan 3)
 - The Inbox tray for the shared mailbox (Plan 4)
 - Search across Open Bills, the Cabinet and archives, closing the year, archives and a settings screen (Plan 5)
-- The card wallet (Plan 6, Sherman Oaks only)
+- The card wallet (Plan 6, the first customer only)
 - Installing on the Windows server, backups and remote access (Plan 7)

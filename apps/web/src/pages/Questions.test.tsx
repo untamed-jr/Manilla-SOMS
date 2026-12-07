@@ -13,23 +13,23 @@ import { makeUser, useFakeApi, type FakeOptions } from '../test/server.ts';
  * adds only its own answer, and Go back sends nothing more. The rules themselves are the server's and are tested there.
  */
 
-const VENDOR = 'vendor-permobil';
+const VENDOR = 'vendor-palmwood';
 const pdf = (name: string) => new File(['%PDF-1.4 test'], name, { type: 'application/pdf' });
 const dialog = () => within(screen.getByRole('dialog'));
 const gone = () => waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
 type User = ReturnType<typeof userEvent.setup>;
 
 const bills = (): FakeBill[] => [
-  { vendorName: 'Permobil', invoiceNumber: 'INV-100', docDate: '2026-12-18', totalCents: 421000 },
-  { vendorName: 'Permobil', invoiceNumber: 'INV-200', docDate: '2026-12-29', totalCents: 100050 },
-  { vendorName: 'Medline', invoiceNumber: 'INV-300', docDate: '2026-12-20', totalCents: 0 },
-  { vendorName: 'Medline', invoiceNumber: 'CM-1', docDate: '2026-12-21', totalCents: -5000, type: 'credit_memo' },
+  { vendorName: 'Palmwood', invoiceNumber: 'INV-100', docDate: '2026-12-18', totalCents: 421000 },
+  { vendorName: 'Palmwood', invoiceNumber: 'INV-200', docDate: '2026-12-29', totalCents: 100050 },
+  { vendorName: 'Marlowe', invoiceNumber: 'INV-300', docDate: '2026-12-20', totalCents: 0 },
+  { vendorName: 'Marlowe', invoiceNumber: 'CM-1', docDate: '2026-12-21', totalCents: -5000, type: 'credit_memo' },
 ];
 
-/** Permobil already has its folder for 2026, and nothing else does. */
-const permobil2026 = (over: Partial<FakeFolder> = {}): FakeFolder => ({ id: 'folder-permobil-2026', year: 2026, title: 'Permobil', vendorId: VENDOR, ...over });
+/** Palmwood already has its folder for 2026, and nothing else does. */
+const palmwood2026 = (over: Partial<FakeFolder> = {}): FakeFolder => ({ id: 'folder-palmwood-2026', year: 2026, title: 'Palmwood', vendorId: VENDOR, ...over });
 
-async function openBillsPage(folders: FakeFolder[] = [permobil2026()], extra: FakeOptions = {}) {
+async function openBillsPage(folders: FakeFolder[] = [palmwood2026()], extra: FakeOptions = {}) {
   const sent = useFakeApi({ user: makeUser('filer'), openBills: bills(), folders, ...extra });
   const user = userEvent.setup();
   renderApp('/open-bills');
@@ -45,19 +45,19 @@ describe('Add document: the vendor question', () => {
   it('sends the first request with no answer, then files under the suggested vendor', async () => {
     const { sent, user } = await openBillsPage();
     await addInvoice(user);
-    await fillInvoice(user, { vendor: 'Permoibl', number: 'INV-900', date: '2026-12-30', total: '10.00' });
+    await fillInvoice(user, { vendor: 'Palmwodo', number: 'INV-900', date: '2026-12-30', total: '10.00' });
     await save(user);
     expect(await screen.findByRole('heading', { name: 'Which vendor?' })).toBeInTheDocument();
-    expect(dialog().getByText('I don\'t know a vendor called "Permoibl".')).toBeInTheDocument();
-    expect(dialog().getByText('Did you mean Permobil? Or create it as a new vendor?')).toBeInTheDocument();
+    expect(dialog().getByText('I don\'t know a vendor called "Palmwodo".')).toBeInTheDocument();
+    expect(dialog().getByText('Did you mean Palmwood? Or create it as a new vendor?')).toBeInTheDocument();
     expect(sent.cabinet.uploads).toHaveLength(1);
     expect(sent.cabinet.uploads[0]!.meta).not.toHaveProperty('confirmNewVendor');
-    await user.click(dialog().getByRole('button', { name: 'Use Permobil' }));
+    await user.click(dialog().getByRole('button', { name: 'Use Palmwood' }));
     await gone();
     expect(sent.cabinet.uploads).toHaveLength(2);
-    expect(sent.cabinet.uploads[1]!.meta).toMatchObject({ vendorName: 'Permobil', invoiceNumber: 'INV-900' });
+    expect(sent.cabinet.uploads[1]!.meta).toMatchObject({ vendorName: 'Palmwood', invoiceNumber: 'INV-900' });
     expect(sent.cabinet.uploads[1]!.meta).not.toHaveProperty('confirmNewVendor');
-    expect(await screen.findByRole('region', { name: 'Permobil' })).toHaveTextContent('INV-900');
+    expect(await screen.findByRole('region', { name: 'Palmwood' })).toHaveTextContent('INV-900');
   });
 
   it('creates a new vendor only after Create new vendor', async () => {
@@ -89,16 +89,16 @@ describe('Add document: the vendor question', () => {
   it('keeps the duplicate wording of Plan 1 and carries earlier answers into it', async () => {
     const { sent, user } = await openBillsPage();
     await addInvoice(user);
-    await fillInvoice(user, { vendor: 'Permoibl', number: 'inv-100', date: '2026-12-30', total: '10.00' });
+    await fillInvoice(user, { vendor: 'Palmwodo', number: 'inv-100', date: '2026-12-30', total: '10.00' });
     await save(user);
-    await user.click(await dialog().findByRole('button', { name: 'Use Permobil' }));
+    await user.click(await dialog().findByRole('button', { name: 'Use Palmwood' }));
     expect(await screen.findByText('This vendor already has invoice # inv-100. File it anyway?')).toBeInTheDocument();
     await user.click(dialog().getByRole('button', { name: 'File it anyway' }));
     await gone();
     expect(sent.cabinet.uploads.map((u) => u.meta)).toMatchObject([
-      { vendorName: 'Permoibl' },
-      { vendorName: 'Permobil' },
-      { vendorName: 'Permobil', confirmDuplicate: true },
+      { vendorName: 'Palmwodo' },
+      { vendorName: 'Palmwood' },
+      { vendorName: 'Palmwood', confirmDuplicate: true },
     ]);
     expect(sent.cabinet.uploads[1]!.meta).not.toHaveProperty('confirmDuplicate');
   });
@@ -108,41 +108,41 @@ describe('Add document: filing directly', () => {
   it('asks to create the vendor folder, then files with confirmCreateFolder only', async () => {
     const { sent, user, folders } = await openBillsPage();
     await addInvoice(user);
-    await fillInvoice(user, { vendor: 'Medline', number: 'M-1', date: '2026-11-02', total: '0.00', direct: true });
+    await fillInvoice(user, { vendor: 'Marlowe', number: 'M-1', date: '2026-11-02', total: '0.00', direct: true });
     await save(user);
     expect(await screen.findByRole('heading', { name: 'No folder yet' })).toBeInTheDocument();
-    expect(dialog().getByText('Medline has no folder in 2026 yet.')).toBeInTheDocument();
-    expect(folders.some((f) => f.title === 'Medline')).toBe(false);
+    expect(dialog().getByText('Marlowe has no folder in 2026 yet.')).toBeInTheDocument();
+    expect(folders.some((f) => f.title === 'Marlowe')).toBe(false);
     expect(sent.cabinet.uploads[0]!.meta).not.toHaveProperty('confirmCreateFolder');
     await user.click(dialog().getByRole('button', { name: 'Create the folder' }));
     await gone();
     expect(sent.cabinet.uploads[1]!.meta).toMatchObject({ confirmCreateFolder: true, destination: 'direct' });
-    expect(folders.find((f) => f.title === 'Medline')?.items).toHaveLength(1);
+    expect(folders.find((f) => f.title === 'Marlowe')?.items).toHaveLength(1);
   });
 
   it('offers the matching hand-made folder first and files with useFolderId', async () => {
-    const handMade: FakeFolder = { id: 'hand-medline', year: 2026, title: 'Medline' };
+    const handMade: FakeFolder = { id: 'hand-marlowe', year: 2026, title: 'Marlowe' };
     const other: FakeFolder = { id: 'hand-acme', year: 2026, title: 'Acme' };
-    const { sent, user } = await openBillsPage([permobil2026(), other, handMade]);
+    const { sent, user } = await openBillsPage([palmwood2026(), other, handMade]);
     await addInvoice(user);
-    await fillInvoice(user, { vendor: 'Medline', number: 'M-1', date: '2026-11-02', total: '0.00', direct: true });
+    await fillInvoice(user, { vendor: 'Marlowe', number: 'M-1', date: '2026-11-02', total: '0.00', direct: true });
     await save(user);
     await user.click(await dialog().findByRole('button', { name: 'Use an existing folder' }));
     await screen.findByText('Matches the vendor\'s name');
-    expect(dialog().getAllByRole('button').map((b) => b.textContent)).toEqual(['Medline', 'Acme', 'Back']);
-    await user.click(dialog().getByRole('button', { name: 'Medline' }));
+    expect(dialog().getAllByRole('button').map((b) => b.textContent)).toEqual(['Marlowe', 'Acme', 'Back']);
+    await user.click(dialog().getByRole('button', { name: 'Marlowe' }));
     await gone();
-    expect(sent.cabinet.uploads[1]!.meta).toMatchObject({ useFolderId: 'hand-medline' });
+    expect(sent.cabinet.uploads[1]!.meta).toMatchObject({ useFolderId: 'hand-marlowe' });
     expect(sent.cabinet.uploads[1]!.meta).not.toHaveProperty('confirmCreateFolder');
   });
 
   it('asks to bring back an archived vendor folder', async () => {
-    const { sent, user, folders } = await openBillsPage([permobil2026({ archived: true })]);
+    const { sent, user, folders } = await openBillsPage([palmwood2026({ archived: true })]);
     await addInvoice(user);
-    await fillInvoice(user, { vendor: 'Permobil', number: 'P-9', date: '2026-11-02', total: '0.00', direct: true });
+    await fillInvoice(user, { vendor: 'Palmwood', number: 'P-9', date: '2026-11-02', total: '0.00', direct: true });
     await save(user);
     expect(await screen.findByRole('heading', { name: 'Archived folder' })).toBeInTheDocument();
-    expect(dialog().getByText('Permobil (2026)')).toBeInTheDocument();
+    expect(dialog().getByText('Palmwood (2026)')).toBeInTheDocument();
     expect(folders[0]!.archived).toBe(true);
     await user.click(dialog().getByRole('button', { name: 'Bring it back' }));
     await gone();
@@ -153,7 +153,7 @@ describe('Add document: filing directly', () => {
   it('asks "Are you sure" then "Why?" before filing away a dollar amount, and sends both answers together', async () => {
     const { sent, user } = await openBillsPage();
     await addInvoice(user);
-    await fillInvoice(user, { vendor: 'Permobil', number: 'P-9', date: '2026-11-02', total: '25.00', direct: true });
+    await fillInvoice(user, { vendor: 'Palmwood', number: 'P-9', date: '2026-11-02', total: '25.00', direct: true });
     await save(user);
     expect(await screen.findByRole('heading', { name: 'File directly?' })).toBeInTheDocument();
     expect(dialog().getByText('Are you sure you want to file away an invoice with a dollar amount?')).toBeInTheDocument();
@@ -171,7 +171,7 @@ describe('Add document: filing directly', () => {
   it('keeps the dollar-amount answers while the folder is asked next', async () => {
     const { sent, user } = await openBillsPage();
     await addInvoice(user);
-    await fillInvoice(user, { vendor: 'Medline', number: 'M-2', date: '2026-11-02', total: '25.00', direct: true });
+    await fillInvoice(user, { vendor: 'Marlowe', number: 'M-2', date: '2026-11-02', total: '25.00', direct: true });
     await save(user);
     await user.click(await dialog().findByRole('button', { name: 'Yes, file it' }));
     await user.click(await dialog().findByRole('radio', { name: 'A refund was issued to our credit card' }));
@@ -189,8 +189,8 @@ describe('Add document: filing directly', () => {
 
 describe('Attach receipt: the folder question', () => {
   async function attach(user: User, folders: FakeFolder[]) {
-    // A receipt paid in 2027 files into a 2027 folder, which Permobil does not have yet.
-    await user.click(screen.getByRole('checkbox', { name: 'Select invoice INV-100 from Permobil' }));
+    // A receipt paid in 2027 files into a 2027 folder, which Palmwood does not have yet.
+    await user.click(screen.getByRole('checkbox', { name: 'Select invoice INV-100 from Palmwood' }));
     await user.click(screen.getByRole('button', { name: 'Attach receipt' }));
     await user.upload(dialog().getByLabelText('Receipt files'), pdf('wire.pdf'));
     fireEvent.change(dialog().getByLabelText('Payment date for wire.pdf'), { target: { value: '2027-01-14' } });
@@ -203,7 +203,7 @@ describe('Attach receipt: the folder question', () => {
     const { sent, user, folders } = await openBillsPage();
     await attach(user, folders);
     expect(await screen.findByRole('heading', { name: 'No folder yet' })).toBeInTheDocument();
-    expect(dialog().getByText('Permobil has no folder in 2027 yet.')).toBeInTheDocument();
+    expect(dialog().getByText('Palmwood has no folder in 2027 yet.')).toBeInTheDocument();
     expect(sent.bills.bundleRequests[0]!.body).not.toHaveProperty('confirmCreateFolder');
     // The list on screen changes meanwhile: the question is still about the first request's bills.
     await user.click(dialog().getByRole('button', { name: 'Create the folder' }));
@@ -211,7 +211,7 @@ describe('Attach receipt: the folder question', () => {
     const [first, second] = sent.bills.bundleRequests.map((r) => r.body);
     expect(second).toMatchObject({ invoiceIds: first!.invoiceIds, creditMemoIds: first!.creditMemoIds, receiptIds: first!.receiptIds, confirmCreateFolder: true });
     expect(sent.cabinet.uploads).toHaveLength(1);
-    expect(await screen.findByText('Filed in the Permobil folder for 2027.')).toBeInTheDocument();
+    expect(await screen.findByText('Filed in the Palmwood folder for 2027.')).toBeInTheDocument();
   });
 
   it('Cancel and go back sends nothing more and leaves the Attach receipt window as it was', async () => {
@@ -230,34 +230,34 @@ describe('File directly on a bill', () => {
 
   it('asks about a dollar amount first, with no payment reason asked for until yes, and files with both answers', async () => {
     const { sent, user, folders } = await openBillsPage();
-    await fileDirectly(user, 'INV-100', 'Permobil');
+    await fileDirectly(user, 'INV-100', 'Palmwood');
     // The first request carries no answer; the server asks.
     expect(await screen.findByRole('heading', { name: 'File directly?' })).toBeInTheDocument();
     expect(sent.bills.bundleRequests).toEqual([{ method: 'POST', path: expect.stringMatching(/file-directly$/), body: {} }]);
     await user.click(dialog().getByRole('button', { name: 'Yes, file it' }));
     await user.click(await dialog().findByRole('radio', { name: 'A refund was issued to our credit card' }));
     await user.click(dialog().getByRole('button', { name: 'File it' }));
-    expect(await screen.findByText('Filed in the Permobil folder for 2026, marked No payment.')).toBeInTheDocument();
+    expect(await screen.findByText('Filed in the Palmwood folder for 2026, marked No payment.')).toBeInTheDocument();
     expect(sent.bills.bundleRequests[1]!.body).toEqual({ confirmFileWithAmount: true, noPaymentReason: { code: 'card_refund' } });
     expect(folders[0]!.items).toHaveLength(1);
-    expect(screen.queryByRole('checkbox', { name: 'Select invoice INV-100 from Permobil' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('checkbox', { name: 'Select invoice INV-100 from Palmwood' })).not.toBeInTheDocument();
   });
 
   it('asks one plain question for a $0.00 invoice, and sends nothing until File directly', async () => {
-    const { sent, user } = await openBillsPage([permobil2026(), { id: 'medline-2026', year: 2026, title: 'Medline', vendorId: 'vendor-medline' }]);
-    await fileDirectly(user, 'INV-300', 'Medline');
+    const { sent, user } = await openBillsPage([palmwood2026(), { id: 'marlowe-2026', year: 2026, title: 'Marlowe', vendorId: 'vendor-marlowe' }]);
+    await fileDirectly(user, 'INV-300', 'Marlowe');
     expect(await screen.findByRole('heading', { name: 'File directly?' })).toBeInTheDocument();
-    expect(dialog().getByText('File invoice INV-300 from Medline directly, with no payment?')).toBeInTheDocument();
+    expect(dialog().getByText('File invoice INV-300 from Marlowe directly, with no payment?')).toBeInTheDocument();
     expect(sent.bills.bundleRequests).toHaveLength(0);
     await user.click(dialog().getByRole('button', { name: 'File directly' }));
-    expect(await screen.findByText('Filed in the Medline folder for 2026, marked No payment.')).toBeInTheDocument();
+    expect(await screen.findByText('Filed in the Marlowe folder for 2026, marked No payment.')).toBeInTheDocument();
     expect(sent.bills.bundleRequests).toHaveLength(1);
     expect(sent.bills.bundleRequests[0]!.body).toEqual({});
   });
 
   it('Cancel on the plain question sends nothing', async () => {
     const { sent, user } = await openBillsPage();
-    await fileDirectly(user, 'INV-300', 'Medline');
+    await fileDirectly(user, 'INV-300', 'Marlowe');
     await user.click(await dialog().findByRole('button', { name: 'Cancel' }));
     await gone();
     expect(sent.bills.bundleRequests).toHaveLength(0);
@@ -265,29 +265,29 @@ describe('File directly on a bill', () => {
 
   it('files a credit memo with the credit memo wording, then asks for the missing folder', async () => {
     const { sent, user, folders } = await openBillsPage();
-    await fileDirectly(user, 'CM-1', 'Medline', 'credit memo');
+    await fileDirectly(user, 'CM-1', 'Marlowe', 'credit memo');
     expect(await screen.findByText('Are you sure you want to file away a credit memo with a dollar amount?')).toBeInTheDocument();
     await user.click(dialog().getByRole('button', { name: 'Yes, file it' }));
     await user.click(await dialog().findByRole('radio', { name: 'A refund was issued to our credit card' }));
     await user.click(dialog().getByRole('button', { name: 'File it' }));
     await screen.findByRole('heading', { name: 'No folder yet' });
     await user.click(dialog().getByRole('button', { name: 'Create the folder' }));
-    expect(await screen.findByText('Filed in the Medline folder for 2026, marked No payment.')).toBeInTheDocument();
+    expect(await screen.findByText('Filed in the Marlowe folder for 2026, marked No payment.')).toBeInTheDocument();
     expect(sent.bills.bundleRequests.map((r) => Object.keys(r.body))).toEqual([
       [],
       ['confirmFileWithAmount', 'noPaymentReason'],
       ['confirmFileWithAmount', 'noPaymentReason', 'confirmCreateFolder'],
     ]);
-    expect(folders.some((f) => f.title === 'Medline')).toBe(true);
+    expect(folders.some((f) => f.title === 'Marlowe')).toBe(true);
   });
 
   it('names the folder the bill really went into, not the vendor', async () => {
-    const { user } = await openBillsPage([permobil2026(), { id: 'hand-ml', year: 2026, title: 'Medline Supplies' }]);
-    await fileDirectly(user, 'INV-300', 'Medline');
+    const { user } = await openBillsPage([palmwood2026(), { id: 'hand-ml', year: 2026, title: 'Marlowe Supplies' }]);
+    await fileDirectly(user, 'INV-300', 'Marlowe');
     await user.click(await dialog().findByRole('button', { name: 'File directly' }));
     await user.click(await dialog().findByRole('button', { name: 'Use an existing folder' }));
-    await user.click(await dialog().findByRole('button', { name: 'Medline Supplies' }));
-    expect(await screen.findByText('Filed in the Medline Supplies folder for 2026, marked No payment.')).toBeInTheDocument();
+    await user.click(await dialog().findByRole('button', { name: 'Marlowe Supplies' }));
+    expect(await screen.findByText('Filed in the Marlowe Supplies folder for 2026, marked No payment.')).toBeInTheDocument();
   });
 
   it('has no File directly button for a viewer', async () => {
@@ -308,8 +308,8 @@ describe('Trash: Restore asks the same questions', () => {
     await user.click(await screen.findByRole('button', { name: /^Restore/ }));
     return { sent, user };
   }
-  const missing = { code: 'FOLDER_NOT_FOUND', message: 'Permobil has no folder in 2026 yet.', details: { vendorId: 'v', vendorName: 'Permobil', year: 2026, handMadeCandidates: [] }, answeredBy: ['confirmCreateFolder', 'useFolderId'] };
-  const archived = { code: 'FOLDER_ARCHIVED', message: 'That folder is archived. Bring it back?', details: { folderId: 'f', title: 'Permobil', year: 2026 }, answeredBy: ['confirmUnarchive'] };
+  const missing = { code: 'FOLDER_NOT_FOUND', message: 'Palmwood has no folder in 2026 yet.', details: { vendorId: 'v', vendorName: 'Palmwood', year: 2026, handMadeCandidates: [] }, answeredBy: ['confirmCreateFolder', 'useFolderId'] };
+  const archived = { code: 'FOLDER_ARCHIVED', message: 'That folder is archived. Bring it back?', details: { folderId: 'f', title: 'Palmwood', year: 2026 }, answeredBy: ['confirmUnarchive'] };
 
   it('sends the first restore with no answer, then restores after Create the folder', async () => {
     const { sent, user } = await openTrash({ a: [missing] });
@@ -337,22 +337,22 @@ describe('Trash: Restore asks the same questions', () => {
 
 describe('Drawer: + New folder', () => {
   it('offers to bring an archived folder back when the new name matches it', async () => {
-    const sent = useFakeApi({ user: makeUser('filer'), openBills: 0, folders: [{ id: 'old', year: 2026, title: 'Medline', archived: true }] });
+    const sent = useFakeApi({ user: makeUser('filer'), openBills: 0, folders: [{ id: 'old', year: 2026, title: 'Marlowe', archived: true }] });
     const user = userEvent.setup();
     renderApp('/years/2026');
     await user.click(await screen.findByRole('button', { name: '+ New folder' }));
-    await user.type(dialog().getByLabelText('Folder name'), 'medline');
+    await user.type(dialog().getByLabelText('Folder name'), 'marlowe');
     await user.click(dialog().getByRole('button', { name: 'Create folder' }));
     expect(await screen.findByRole('heading', { name: 'Archived folder' })).toBeInTheDocument();
-    expect(dialog().getByText('Medline (2026)')).toBeInTheDocument();
+    expect(dialog().getByText('Marlowe (2026)')).toBeInTheDocument();
     expect(sent.cabinet.created).toHaveLength(0);
     await user.click(dialog().getByRole('button', { name: 'Go back' }));
     // Back to the name box with what was typed.
-    expect(await screen.findByLabelText('Folder name')).toHaveValue('medline');
+    expect(await screen.findByLabelText('Folder name')).toHaveValue('marlowe');
     await user.click(dialog().getByRole('button', { name: 'Create folder' }));
     await user.click(await dialog().findByRole('button', { name: 'Bring it back' }));
     await gone();
-    expect(sent.cabinet.created).toEqual([{ year: 2026, title: 'medline' }]);
+    expect(sent.cabinet.created).toEqual([{ year: 2026, title: 'marlowe' }]);
   });
 });
 
@@ -376,12 +376,12 @@ describe('Folder: Add document into an archived folder', () => {
 });
 
 describe('Bundle receipts: the folder question', () => {
-  const FOLDER_ID = 'folder-permobil-2027';
+  const FOLDER_ID = 'folder-palmwood-2027';
   const BUNDLE_ID = 'bundle-1';
   const folder2027 = (): FakeFolder => ({
     id: FOLDER_ID,
     year: 2027,
-    title: 'Permobil',
+    title: 'Palmwood',
     vendorId: VENDOR,
     items: [
       bundleItem({
@@ -396,7 +396,7 @@ describe('Bundle receipts: the folder question', () => {
     ],
   });
   async function openBundleFolder() {
-    const sent = useFakeApi({ user: makeUser('filer'), folders: [folder2027()], openBills: [{ vendorName: 'Permobil', invoiceNumber: 'INV-400', docDate: '2026-12-20', totalCents: 0 }] });
+    const sent = useFakeApi({ user: makeUser('filer'), folders: [folder2027()], openBills: [{ vendorName: 'Palmwood', invoiceNumber: 'INV-400', docDate: '2026-12-20', totalCents: 0 }] });
     const user = userEvent.setup();
     renderApp(`/folders/${FOLDER_ID}`);
     await screen.findByText('Receipt Jan 14, 2027');
@@ -410,14 +410,14 @@ describe('Bundle receipts: the folder question', () => {
 
   it('Replace receipt: a receipt dated in the year before asks for that year\'s folder, resending the same receipt', async () => {
     const { sent, user } = await openBundleFolder();
-    await user.click(screen.getByRole('button', { name: /Permobil/ }));
+    await user.click(screen.getByRole('button', { name: /Palmwood/ }));
     await user.click(screen.getByRole('button', { name: /Replace receipt/ }));
     await chooseReceipt(user, 'new.pdf', '2026-12-30');
     // The old receipt paid $4,210.00; a $0.00 one does not match, so the amount question comes first, then the folder.
     await user.click(dialog().getByRole('button', { name: 'Replace it' }));
     await user.click(await dialog().findByRole('button', { name: 'Attach anyway' }));
     expect(await screen.findByRole('heading', { name: 'No folder yet' })).toBeInTheDocument();
-    expect(dialog().getByText('Permobil has no folder in 2026 yet.')).toBeInTheDocument();
+    expect(dialog().getByText('Palmwood has no folder in 2026 yet.')).toBeInTheDocument();
     await user.click(dialog().getByRole('button', { name: 'Create the folder' }));
     await gone();
     const bodies = sent.bills.bundleRequests.map((r) => r.body);
@@ -436,7 +436,7 @@ describe('Bundle receipts: the folder question', () => {
     await chooseReceipt(user, 'early.pdf', '2026-12-30');
     await user.click(dialog().getByRole('button', { name: 'Continue' }));
     await user.click(await dialog().findByRole('button', { name: 'Yes, include them' }));
-    await user.click(await dialog().findByRole('checkbox', { name: 'Select invoice INV-400 from Permobil' }));
+    await user.click(await dialog().findByRole('checkbox', { name: 'Select invoice INV-400 from Palmwood' }));
     await user.click(dialog().getByRole('button', { name: 'Add receipt' }));
     expect(await screen.findByRole('heading', { name: 'No folder yet' })).toBeInTheDocument();
     await user.click(dialog().getByRole('button', { name: 'Create the folder' }));

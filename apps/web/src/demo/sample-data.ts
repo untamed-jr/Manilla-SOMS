@@ -1,6 +1,7 @@
 import type { Role } from '@manila/shared';
 import { trashItem, type FakeAuditEntry, type FakeUser } from '../test/admin.ts';
 import { bundleItem, documentItem, type FakeFolder } from '../test/cabinet.ts';
+import type { Reading, ReadFields } from '@manila/shared';
 import type { FakeOptions, TestUser } from '../test/fakeApi.ts';
 
 /**
@@ -90,6 +91,22 @@ const auditEntries = (): FakeAuditEntry[] => [
   entry(2, '2027-01-04T09:45:00.000Z', admin, 'folder.archive', 'Archived the folder Old Oak Tools (2027)', OAK),
   entry(1, '2026-12-01T09:00:00.000Z', admin, 'user.create', 'Added the users Demo Filer and Demo Viewer', null),
 ];
+
+const noFields: ReadFields = { vendorName: null, number: null, date: null, poNumber: null, totalCents: null, paidInvoiceNumbers: [] };
+
+/**
+ * The demo's stand-in reader: an invented reading, so the confirm screen and the split offer can be shown with no server.
+ * A scan (the sample page) reads as the words on the sample page, from a picture; a file with "two" in its name holds
+ * two invoices; any other file reads as one invoice.
+ */
+export function demoReading(fileName: string, source: string | undefined): Reading {
+  const invoice = (number: string, totalCents: number): ReadFields => ({ ...noFields, vendorName: CEDAR.vendorName, number, date: '2027-01-11', poNumber: '30215-PM', totalCents });
+  if (source === 'scan') return { status: 'read', type: 'invoice', fields: invoice('CR-2044', 31840), fromPicture: true, parts: null };
+  const parts = /two/i.test(fileName)
+    ? [{ first: 1, last: 1, type: 'invoice' as const, fields: invoice('CR-7101', 21000) }, { first: 2, last: 2, type: 'invoice' as const, fields: invoice('CR-7102', 9500) }]
+    : null;
+  return { status: 'read', type: 'invoice', fields: invoice('CR-7101', 21000), fromPicture: false, parts };
+}
 
 /** The settings the clickable demo gives the stand-in server. */
 export function demoOptions(): FakeOptions {

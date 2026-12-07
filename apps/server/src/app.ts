@@ -13,6 +13,7 @@ import { registerBundles } from './modules/bundles/routes.ts';
 import { registerDocuments } from './modules/documents/routes.ts';
 import { registerFolders } from './modules/folders/routes.ts';
 import { registerOpenBills } from './modules/open-bills/routes.ts';
+import { registerReader } from './modules/reader/routes.ts';
 import { registerSettings } from './modules/settings/routes.ts';
 import { registerTrash } from './modules/trash/routes.ts';
 import { registerUsers } from './modules/users/routes.ts';
@@ -39,6 +40,7 @@ export async function buildApp(opts: {
   registerUsers(app, opts.db);
   registerFolders(app, opts.db);
   await registerDocuments(app, opts.db, opts.dataDir);
+  registerReader(app, opts.db);
   registerOpenBills(app, opts.db);
   registerBundles(app, opts.db, opts.dataDir);
   registerSettings(app, opts.db);

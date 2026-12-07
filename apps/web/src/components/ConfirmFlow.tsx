@@ -25,6 +25,8 @@ export type ConfirmFlow<S> = {
   busy: boolean;
   /** A refusal of the first request that is not a question, as the server worded it. */
   error: Error | null;
+  /** Forgets that refusal, for a screen that offers another way after it. */
+  clearError: () => void;
   /** The question to show, or null when there is none. Render it anywhere in the screen's output. */
   dialog: ReactNode;
 };
@@ -116,6 +118,7 @@ export function useConfirmFlow<T, S = void>(
     },
     busy,
     error,
+    clearError: () => setError(null),
     dialog,
   };
 }

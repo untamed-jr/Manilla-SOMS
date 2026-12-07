@@ -4,9 +4,9 @@ import { fillBill, pdf, signIn } from './helpers.ts';
 
 /**
  * The five journeys, in order, against ONE server and ONE in-memory database that e2e/server.ts starts for the whole run.
- * They run one after another on purpose (serial mode): test 1 makes the Permobil bills and bundle that test 3 looks
+ * They run one after another on purpose (serial mode): test 1 makes the Palmwood bills and bundle that test 3 looks
  * for in the audit trail, and test 1 expects Open Bills to start empty. Test 4 uses its own vendor, so it leaves
- * nothing the others look at. Test 5 runs last because it changes the Permobil 2027 folder. Nothing waits for a fixed time: every check retries until the page shows it.
+ * nothing the others look at. Test 5 runs last because it changes the Palmwood 2027 folder. Nothing waits for a fixed time: every check retries until the page shows it.
  */
 test.describe.configure({ mode: 'serial' });
 
@@ -33,12 +33,12 @@ test('a bill goes from upload to a filed bundle', async ({ page }) => {
   await page.getByRole('link', { name: 'Open Bills' }).first().click();
   await expect(page.getByRole('heading', { name: 'Open Bills' })).toBeVisible();
 
-  // Manila does not know Permobil yet, so the first invoice asks; the second finds the vendor it just made.
-  await addInvoice(page, 'Permobil', 'PM-1001', '2026-12-18', { newVendor: true });
-  await addInvoice(page, 'Permobil', 'PM-1002', '2026-12-29');
+  // Manila does not know Palmwood yet, so the first invoice asks; the second finds the vendor it just made.
+  await addInvoice(page, 'Palmwood', 'PM-1001', '2026-12-18', { newVendor: true });
+  await addInvoice(page, 'Palmwood', 'PM-1002', '2026-12-29');
 
-  await page.getByRole('checkbox', { name: 'Select invoice PM-1001 from Permobil' }).check();
-  await page.getByRole('checkbox', { name: 'Select invoice PM-1002 from Permobil' }).check();
+  await page.getByRole('checkbox', { name: 'Select invoice PM-1001 from Palmwood' }).check();
+  await page.getByRole('checkbox', { name: 'Select invoice PM-1002 from Palmwood' }).check();
   await page.getByRole('button', { name: 'Attach receipt' }).click();
   const dialog = page.getByRole('dialog', { name: 'Attach receipt' });
   await dialog.getByLabel('Receipt file').setInputFiles(await pdf('Receipt wire'));
@@ -46,20 +46,20 @@ test('a bill goes from upload to a filed bundle', async ({ page }) => {
   // The amount paid is required: the two $100.00 invoices.
   await dialog.getByLabel(/Amount paid/).fill('200.00');
   await dialog.getByRole('button', { name: 'Attach and file' }).click();
-  // Permobil has no folder for 2027 yet, so Manila asks before making one.
+  // Palmwood has no folder for 2027 yet, so Manila asks before making one.
   const noFolder = page.getByRole('dialog', { name: 'No folder yet' });
-  await expect(noFolder).toContainText('Permobil has no folder in 2027 yet.');
+  await expect(noFolder).toContainText('Palmwood has no folder in 2027 yet.');
   await noFolder.getByRole('button', { name: 'Create the folder' }).click();
-  await expect(page.getByText('Filed in the Permobil folder for 2027.')).toBeVisible();
+  await expect(page.getByText('Filed in the Palmwood folder for 2027.')).toBeVisible();
 
   // Open Bills is empty again, and Home says so.
   await expect(page.getByText('There are no open bills.')).toBeVisible();
   await page.getByRole('link', { name: 'Manila', exact: true }).click();
   await expect(page.getByRole('link', { name: /Open Bills/ }).last()).toContainText('0 open');
 
-  // The 2027 drawer, the Permobil folder, one Paid bundle with two invoices.
+  // The 2027 drawer, the Palmwood folder, one Paid bundle with two invoices.
   await page.getByRole('link', { name: /^2027/ }).click();
-  await page.getByRole('link', { name: /^Permobil/ }).click();
+  await page.getByRole('link', { name: /^Palmwood/ }).click();
   const bundles = page.getByRole('list', { name: 'Items in this folder' }).getByRole('listitem').filter({ has: page.getByText('Paid', { exact: true }) });
   await expect(bundles).toHaveCount(1);
   await expect(bundles.first()).toContainText('2 invoices');
@@ -83,8 +83,8 @@ test('a viewer can browse the cabinet but sees no Open Bills and no upload', asy
   await expect(page.getByRole('link', { name: 'Trash' })).toHaveCount(0);
 
   await page.getByRole('link', { name: /^2027/ }).click();
-  await page.getByRole('link', { name: /^Permobil/ }).click();
-  await expect(page.getByRole('heading', { level: 1, name: 'Permobil' })).toBeVisible();
+  await page.getByRole('link', { name: /^Palmwood/ }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Palmwood' })).toBeVisible();
   await expect(page.getByText('2 invoices')).toBeVisible();
   await expect(page.getByRole('link', { name: 'Download bundle' })).toBeVisible();
   for (const name of [/Upload/, /Add/, 'Unfile', /Move to Trash/, /Replace receipt/]) {
@@ -105,14 +105,14 @@ test('an admin sees the bundle steps in the audit trail', async ({ page }) => {
   await expect(table.getByText('Added a document').first()).toBeVisible();
   await expect(table.getByText('Bundled invoices with a receipt')).toBeVisible();
 
-  await page.getByRole('combobox', { name: 'Vendor' }).selectOption({ label: 'Permobil' });
+  await page.getByRole('combobox', { name: 'Vendor' }).selectOption({ label: 'Palmwood' });
   await expect(table.getByText('Bundled invoices with a receipt')).toBeVisible();
-  // Only Permobil's entries: every row names the vendor or is about one of its documents, and nothing is about another vendor.
+  // Only Palmwood's entries: every row names the vendor or is about one of its documents, and nothing is about another vendor.
   await expect(table.getByText('Signed in')).toHaveCount(0);
-  await expect(table.getByText('Vendor: Permobil').first()).toBeVisible();
+  await expect(table.getByText('Vendor: Palmwood').first()).toBeVisible();
   const vendorLines = await table.getByText(/^Vendor: /).allTextContents();
   expect(vendorLines.length).toBeGreaterThan(0);
-  expect(new Set(vendorLines)).toEqual(new Set(['Vendor: Permobil']));
+  expect(new Set(vendorLines)).toEqual(new Set(['Vendor: Palmwood']));
   // Details open to show what changed.
   await table.getByRole('row').filter({ hasText: 'Bundled invoices with a receipt' }).getByText('Details').click();
   await expect(table.getByText('Receipt date')).toBeVisible();
@@ -158,31 +158,31 @@ test('the Trash round trip', async ({ page }) => {
 
 test('the vendor, archived-folder and dollar-amount questions', async ({ page }) => {
   await signIn(page, 'filer');
-  // Archive Permobil's 2027 folder.
+  // Archive Palmwood's 2027 folder.
   await page.getByRole('link', { name: /^2027/ }).click();
-  await page.getByRole('button', { name: 'Options for Permobil' }).click();
+  await page.getByRole('button', { name: 'Options for Palmwood' }).click();
   await page.getByRole('button', { name: 'Archive' }).click();
   await page.getByRole('dialog', { name: 'Are you sure?' }).getByRole('button', { name: 'Archive' }).click();
-  await expect(page.getByRole('link', { name: /^Permobil/ })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: /^Palmwood/ })).toHaveCount(0);
 
   // A misspelt vendor: Manila suggests the real one.
   await page.getByRole('link', { name: 'Open Bills' }).first().click();
-  const dialog = await fillInvoice(page, 'Permoibl', 'PM-2001', '2027-03-01', '0.00');
+  const dialog = await fillInvoice(page, 'Palmwodo', 'PM-2001', '2027-03-01', '0.00');
   await expect(dialog.getByRole('radio', { name: 'File directly' })).toBeChecked();
   await dialog.getByRole('button', { name: 'Save' }).click();
   const which = page.getByRole('dialog', { name: 'Which vendor?' });
-  await expect(which).toContainText('Did you mean Permobil? Or create it as a new vendor?');
-  await which.getByRole('button', { name: 'Use Permobil' }).click();
+  await expect(which).toContainText('Did you mean Palmwood? Or create it as a new vendor?');
+  await which.getByRole('button', { name: 'Use Palmwood' }).click();
 
   // The folder is archived: Manila asks, and yes brings it back.
   const archived = page.getByRole('dialog', { name: 'Archived folder' });
-  await expect(archived).toContainText('Permobil (2027)');
+  await expect(archived).toContainText('Palmwood (2027)');
   await expect(archived).toContainText('That folder is archived. Bring it back?');
   await archived.getByRole('button', { name: 'Bring it back' }).click();
   await expect(page.getByRole('dialog')).toBeHidden();
 
   // A bill with a dollar amount asks twice before it is filed away without a payment.
-  await addInvoice(page, 'Permobil', 'PM-2002', '2027-03-02');
+  await addInvoice(page, 'Palmwood', 'PM-2002', '2027-03-02');
   await page.getByRole('button', { name: /File directly invoice PM-2002/ }).click();
   const sure = page.getByRole('dialog', { name: 'File directly?' });
   await expect(sure).toContainText('Are you sure you want to file away an invoice with a dollar amount?');
@@ -193,28 +193,28 @@ test('the vendor, archived-folder and dollar-amount questions', async ({ page })
   await why.getByRole('radio', { name: 'Other' }).check();
   await why.getByLabel('Reason').fill('Vendor error');
   await why.getByRole('button', { name: 'File it' }).click();
-  await expect(page.getByText('Filed in the Permobil folder for 2027, marked No payment.')).toBeVisible();
+  await expect(page.getByText('Filed in the Palmwood folder for 2027, marked No payment.')).toBeVisible();
 
-  // A hand-made folder is offered, never taken over unasked: make "Medline" by hand, then file a Medline bill directly.
+  // A hand-made folder is offered, never taken over unasked: make "Marlowe" by hand, then file a Marlowe bill directly.
   await page.getByRole('link', { name: 'Manila', exact: true }).click();
   await page.getByRole('link', { name: /^2027/ }).click();
   await page.getByRole('button', { name: '+ New folder' }).click();
-  await page.getByRole('dialog').getByLabel('Folder name').fill('Medline');
+  await page.getByRole('dialog').getByLabel('Folder name').fill('Marlowe');
   await page.getByRole('dialog').getByRole('button', { name: 'Create folder' }).click();
-  await expect(page.getByRole('link', { name: /^Medline/ })).toBeVisible();
+  await expect(page.getByRole('link', { name: /^Marlowe/ })).toBeVisible();
   await page.getByRole('link', { name: 'Open Bills' }).first().click();
-  const medline = await fillInvoice(page, 'Medline', 'ML-1', '2027-04-01', '0.00');
-  await medline.getByRole('button', { name: 'Save' }).click();
+  const marlowe = await fillInvoice(page, 'Marlowe', 'ML-1', '2027-04-01', '0.00');
+  await marlowe.getByRole('button', { name: 'Save' }).click();
   await page.getByRole('dialog', { name: 'Which vendor?' }).getByRole('button', { name: 'Create new vendor' }).click();
   const missing = page.getByRole('dialog', { name: 'No folder yet' });
-  await expect(missing).toContainText('Medline has no folder in 2027 yet.');
+  await expect(missing).toContainText('Marlowe has no folder in 2027 yet.');
   await missing.getByRole('button', { name: 'Use an existing folder' }).click();
   const picker = page.getByRole('dialog', { name: 'Use an existing folder' });
   await expect(picker.getByText("Matches the vendor's name")).toBeVisible();
-  await picker.getByRole('button', { name: 'Medline' }).click();
+  await picker.getByRole('button', { name: 'Marlowe' }).click();
   await expect(page.getByRole('dialog')).toBeHidden();
   await page.getByRole('link', { name: 'Manila', exact: true }).click();
   await page.getByRole('link', { name: /^2027/ }).click();
-  await page.getByRole('link', { name: /^Medline/ }).click();
+  await page.getByRole('link', { name: /^Marlowe/ }).click();
   await expect(page.getByText('ML-1', { exact: true })).toBeVisible();
 });

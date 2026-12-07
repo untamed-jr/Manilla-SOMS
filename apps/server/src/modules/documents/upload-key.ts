@@ -1,5 +1,5 @@
 import { and, eq, sql } from 'drizzle-orm';
-import { UPLOAD_KEY_REUSED_MESSAGE, type DocumentDto } from '@manila/shared';
+import { UPLOAD_KEY_REUSED_MESSAGE, type DocumentDto, type SplitPages } from '@manila/shared';
 import type { Tx } from '../../db/client.ts';
 import { documents } from '../../db/schema.ts';
 import type { Ctx } from '../../lib/context.ts';
@@ -28,11 +28,16 @@ export async function findUpload(tx: Tx, ctx: Ctx, key: string): Promise<typeof 
  * For a request carrying an upload key: takes the key's lock, then looks for the document already saved with it. A
  * repeat by the same person with the same file gets that document back, and nothing is saved or recorded. The key
  * sent with a different file, or by another person, is refused. Undefined means the key is free: save as usual.
+ * `sha256` is the uploaded file's fingerprint; for a part split from it (`split`), the repeat must name the same original
+ * and the same pages, and a whole file never matches a part or the other way round.
  */
-export async function earlierUpload(tx: Tx, ctx: Ctx, key: string, sha256: string): Promise<DocumentDto | undefined> {
+export async function earlierUpload(tx: Tx, ctx: Ctx, key: string, sha256: string, split: SplitPages | null = null): Promise<DocumentDto | undefined> {
   await lockUploadKey(tx, ctx, key);
   const found = await findUpload(tx, ctx, key);
   if (!found) return undefined;
-  if (found.createdBy !== ctx.user.id || found.sha256 !== sha256) throw new AppError('VALIDATION', UPLOAD_KEY_REUSED_MESSAGE);
+  const same = split
+    ? found.splitFromSha256 === sha256 && found.splitFirstPage === split.first && found.splitLastPage === split.last
+    : found.splitFromSha256 === null && found.sha256 === sha256;
+  if (found.createdBy !== ctx.user.id || !same) throw new AppError('VALIDATION', UPLOAD_KEY_REUSED_MESSAGE);
   return loadDto(tx, ctx, found.id);
 }

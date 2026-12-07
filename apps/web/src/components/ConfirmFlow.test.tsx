@@ -55,17 +55,17 @@ function renderHarness() {
 }
 const dialog = () => within(screen.getByRole('dialog'));
 
-const VENDOR = { code: 'VENDOR_NOT_FOUND', message: 'I don\'t know a vendor called "Permoibl".', answeredBy: ['confirmNewVendor', 'vendorName'] };
+const VENDOR = { code: 'VENDOR_NOT_FOUND', message: 'I don\'t know a vendor called "Palmwodo".', answeredBy: ['confirmNewVendor', 'vendorName'] };
 const folderMissing = (extra: Record<string, unknown> = {}) => ({
   code: 'FOLDER_NOT_FOUND',
-  message: 'Permobil has no folder in 2027 yet.',
-  details: { vendorId: 'v1', vendorName: 'Permobil', year: 2027, handMadeCandidates: [], ...extra },
+  message: 'Palmwood has no folder in 2027 yet.',
+  details: { vendorId: 'v1', vendorName: 'Palmwood', year: 2027, handMadeCandidates: [], ...extra },
   answeredBy: ['confirmCreateFolder', 'useFolderId'],
 });
 const ARCHIVED = {
   code: 'FOLDER_ARCHIVED',
   message: 'That folder is archived. Bring it back?',
-  details: { folderId: 'f1', title: 'Permobil', year: 2027 },
+  details: { folderId: 'f1', title: 'Palmwood', year: 2027 },
   answeredBy: ['confirmUnarchive'],
 };
 const MISMATCH = { code: 'AMOUNT_MISMATCH', message: 'The receipt says $10.00, but the bills you ticked come to $20.00. Attach anyway?', answeredBy: ['confirmAmountMismatch'] };
@@ -97,26 +97,26 @@ describe('useConfirmFlow', () => {
 
   it('asks which vendor, with a button per suggestion, and resends the same ids with the chosen name only', async () => {
     const requests = script([
-      { ...VENDOR, details: { typed: 'Permoibl', suggestions: [{ id: 'v1', name: 'Permobil' }, { id: 'v2', name: 'Permobile' }] } },
+      { ...VENDOR, details: { typed: 'Palmwodo', suggestions: [{ id: 'v1', name: 'Palmwood' }, { id: 'v2', name: 'Palmwoode' }] } },
     ]);
     const { done, user } = renderHarness();
     await user.click(screen.getByRole('button', { name: 'Go' }));
     expect(await screen.findByRole('heading', { name: 'Which vendor?' })).toBeInTheDocument();
-    expect(dialog().getByText('I don\'t know a vendor called "Permoibl".')).toBeInTheDocument();
-    expect(dialog().getByText('Did you mean Permobil or Permobile? Or create it as a new vendor?')).toBeInTheDocument();
-    await user.click(dialog().getByRole('button', { name: 'Use Permobil' }));
+    expect(dialog().getByText('I don\'t know a vendor called "Palmwodo".')).toBeInTheDocument();
+    expect(dialog().getByText('Did you mean Palmwood or Palmwoode? Or create it as a new vendor?')).toBeInTheDocument();
+    await user.click(dialog().getByRole('button', { name: 'Use Palmwood' }));
     await waitFor(() => expect(done).toEqual(['filed']));
     expect(requests).toEqual([
       { ids: ['a', 'b'], flags: {} },
-      { ids: ['a', 'b'], flags: { vendorName: 'Permobil' } },
+      { ids: ['a', 'b'], flags: { vendorName: 'Palmwood' } },
     ]);
   });
 
   it('words the vendor question for one match and for none', async () => {
-    script([{ ...VENDOR, details: { typed: 'Permoibl', suggestions: [{ id: 'v1', name: 'Permobil' }] } }]);
+    script([{ ...VENDOR, details: { typed: 'Palmwodo', suggestions: [{ id: 'v1', name: 'Palmwood' }] } }]);
     const first = renderHarness();
     await first.user.click(screen.getByRole('button', { name: 'Go' }));
-    expect(await screen.findByText('Did you mean Permobil? Or create it as a new vendor?')).toBeInTheDocument();
+    expect(await screen.findByText('Did you mean Palmwood? Or create it as a new vendor?')).toBeInTheDocument();
   });
 
   it('says only "Create it as a new vendor?" when there is no close match, and creates it on Create new vendor', async () => {
@@ -201,7 +201,7 @@ describe('useConfirmFlow', () => {
     const { done, user } = renderHarness();
     await user.click(screen.getByRole('button', { name: 'Go' }));
     expect(await screen.findByRole('heading', { name: 'Archived folder' })).toBeInTheDocument();
-    expect(dialog().getByText('Permobil (2027)')).toBeInTheDocument();
+    expect(dialog().getByText('Palmwood (2027)')).toBeInTheDocument();
     expect(dialog().getByText('That folder is archived. Bring it back?')).toBeInTheDocument();
     expect(requests).toHaveLength(1);
     await user.click(dialog().getByRole('button', { name: 'Bring it back' }));
@@ -223,14 +223,14 @@ describe('useConfirmFlow', () => {
   describe('the folder question', () => {
     const folders = [
       { id: 'f-a', title: 'Alpha Supply', vendorId: null, archived: false },
-      { id: 'f-m', title: 'Medline', vendorId: null, archived: false },
-      { id: 'f-old', title: 'Medline Old', vendorId: null, archived: true },
+      { id: 'f-m', title: 'Marlowe', vendorId: null, archived: false },
+      { id: 'f-old', title: 'Marlowe Old', vendorId: null, archived: true },
       { id: 'f-taken', title: 'Zeta', vendorId: 'other', archived: false },
       { id: 'f-z', title: 'Zebra Co', vendorId: null, archived: false },
     ];
     const ask = folderMissing({
-      vendorName: 'Medline',
-      handMadeCandidates: [{ id: 'f-m', title: 'Medline', archived: false }],
+      vendorName: 'Marlowe',
+      handMadeCandidates: [{ id: 'f-m', title: 'Marlowe', archived: false }],
     });
 
     it('lists the matching hand-made folders first, then the rest A to Z, marking archived ones, and never another vendor\'s', async () => {
@@ -238,11 +238,11 @@ describe('useConfirmFlow', () => {
       const { user } = renderHarness();
       await user.click(screen.getByRole('button', { name: 'Go' }));
       expect(await screen.findByRole('heading', { name: 'No folder yet' })).toBeInTheDocument();
-      expect(dialog().getByText('Permobil has no folder in 2027 yet.')).toBeInTheDocument();
+      expect(dialog().getByText('Palmwood has no folder in 2027 yet.')).toBeInTheDocument();
       await user.click(dialog().getByRole('button', { name: 'Use an existing folder' }));
       await screen.findByText('Matches the vendor\'s name');
       const buttons = dialog().getAllByRole('button').map((b) => b.textContent);
-      expect(buttons).toEqual(['Medline', 'Alpha Supply', 'Medline Old (archived)', 'Zebra Co', 'Back']);
+      expect(buttons).toEqual(['Marlowe', 'Alpha Supply', 'Marlowe Old (archived)', 'Zebra Co', 'Back']);
     });
 
     it('sends useFolderId for the chosen folder, with the earlier answers, and nothing else about folders', async () => {
@@ -251,7 +251,7 @@ describe('useConfirmFlow', () => {
       await user.click(screen.getByRole('button', { name: 'Go' }));
       await user.click(await dialog().findByRole('button', { name: 'Attach anyway' }));
       await user.click(await dialog().findByRole('button', { name: 'Use an existing folder' }));
-      await user.click(await dialog().findByRole('button', { name: 'Medline' }));
+      await user.click(await dialog().findByRole('button', { name: 'Marlowe' }));
       await waitFor(() => expect(done).toEqual(['filed']));
       expect(requests.at(-1)!.flags).toEqual({ confirmAmountMismatch: true, useFolderId: 'f-m' });
     });
@@ -271,7 +271,7 @@ describe('useConfirmFlow', () => {
       const { done, user } = renderHarness();
       await user.click(screen.getByRole('button', { name: 'Go' }));
       await user.click(await dialog().findByRole('button', { name: 'Use an existing folder' }));
-      await user.click(await dialog().findByRole('button', { name: 'Medline Old (archived)' }));
+      await user.click(await dialog().findByRole('button', { name: 'Marlowe Old (archived)' }));
       await screen.findByRole('heading', { name: 'Archived folder' });
       await user.click(dialog().getByRole('button', { name: 'Bring it back' }));
       await waitFor(() => expect(done).toEqual(['filed']));

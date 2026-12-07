@@ -154,3 +154,12 @@ describe('Home Screen tip on the Sign in page', () => {
     expect(screen.queryByText(TIP)).not.toBeInTheDocument();
   });
 });
+
+describe('Logo', () => {
+  it('shows on the sign-in page and in the top bar without changing the link name', async () => {
+    useFakeApi({ user: makeUser('filer') });
+    renderApp('/');
+    const link = await screen.findByRole('link', { name: 'Manila' });
+    expect(link.querySelector('svg.logo')).toHaveAttribute('aria-hidden', 'true');
+  });
+});

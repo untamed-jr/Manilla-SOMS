@@ -25,7 +25,7 @@ export function trashItem(o: Partial<FakeTrashItem> & { id: string }): FakeTrash
   return {
     type: 'invoice',
     vendorId: 'vendor-1',
-    vendorName: 'Permobil',
+    vendorName: 'Palmwood',
     invoiceNumber: 'INV-100',
     docDate: '2026-12-18',
     poNumber: null,
@@ -40,6 +40,7 @@ export function trashItem(o: Partial<FakeTrashItem> & { id: string }): FakeTrash
     source: 'upload',
     originalName: 'inv-100.pdf',
     mime: 'application/pdf',
+    splitFrom: null,
     trashedAt: '2027-01-05T12:00:00.000Z',
     trashedBy: 'id-filer',
     trashedByName: 'Fran Filer',

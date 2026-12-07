@@ -84,12 +84,12 @@ describe('GET /api/receipts-waiting', () => {
     const a2 = await doc('apple', { date: '2027-01-10', createdAt: late });
     const a1 = await doc('apple', { date: '2027-01-10', createdAt: early });
     const a0 = await doc('apple', { date: '2027-01-05', createdAt: new Date('2027-01-09T10:00:00Z') });
-    await doc('Invacare', { location: 'bundle' });
-    await doc('Invacare', { location: 'trash' });
-    await doc('Invacare', { location: 'folder' });
-    await doc('Invacare', { type: 'invoice', location: 'unattached' });
-    await doc('Invacare', { type: 'invoice' });
-    await doc('Invacare', { type: 'credit_memo' });
+    await doc('Ironbark', { location: 'bundle' });
+    await doc('Ironbark', { location: 'trash' });
+    await doc('Ironbark', { location: 'folder' });
+    await doc('Ironbark', { type: 'invoice', location: 'unattached' });
+    await doc('Ironbark', { type: 'invoice' });
+    await doc('Ironbark', { type: 'credit_memo' });
     const [other] = await t.db.insert(organizations).values({ name: 'Other' }).returning();
     await doc('Aardvark', { orgId: other!.id });
     const res = await waiting(filer);
@@ -100,9 +100,9 @@ describe('GET /api/receipts-waiting', () => {
   });
 
   it('counts exactly what it lists, also for a receipt whose vendor is not this organization\'s', async () => {
-    await doc('Permobil');
+    await doc('Palmwood');
     const [other] = await t.db.insert(organizations).values({ name: 'Other' }).returning();
-    const stray = await doc('Permobil');
+    const stray = await doc('Palmwood');
     // A row pointing at another organization's vendor cannot be shown, so it cannot be counted either.
     await t.db.update(documents).set({ vendorId: await vendor('Theirs', other!.id) }).where(eq(documents.id, stray.id));
     const listed = (await waiting(filer)).json().receipts.length;
@@ -115,7 +115,7 @@ describe('GET /api/receipts-waiting', () => {
   });
 
   it('refuses viewers, even when they may see Open Bills', async () => {
-    await doc('Permobil');
+    await doc('Palmwood');
     for (const [who, label] of [[viewer, 'default'], [viewer, 'setting on']] as const) {
       if (label === 'setting on') {
         await admin.inject({ method: 'PUT', url: '/api/settings/viewers_see_open_bills', payload: { value: true } });
@@ -133,14 +133,14 @@ describe('GET /api/open-bills/count', () => {
   });
 
   it('counts open bills (invoices and credit memos) and receipts waiting for this organization only', async () => {
-    await doc('Permobil', { type: 'invoice' });
-    await doc('Permobil', { type: 'credit_memo' });
-    await doc('Permobil', { type: 'invoice', location: 'folder' });
-    await doc('Permobil', { type: 'invoice', location: 'trash' });
-    await doc('Permobil');
-    await doc('Permobil');
-    await doc('Permobil', { location: 'bundle' });
-    await doc('Permobil', { location: 'trash' });
+    await doc('Palmwood', { type: 'invoice' });
+    await doc('Palmwood', { type: 'credit_memo' });
+    await doc('Palmwood', { type: 'invoice', location: 'folder' });
+    await doc('Palmwood', { type: 'invoice', location: 'trash' });
+    await doc('Palmwood');
+    await doc('Palmwood');
+    await doc('Palmwood', { location: 'bundle' });
+    await doc('Palmwood', { location: 'trash' });
     const [other] = await t.db.insert(organizations).values({ name: 'Other' }).returning();
     await doc('Theirs', { type: 'invoice', orgId: other!.id });
     await doc('Theirs', { orgId: other!.id });
@@ -156,8 +156,8 @@ describe('GET /api/open-bills/count', () => {
   });
 
   it('refuses a viewer unless Open Bills is switched on, and then gives no receipts count', async () => {
-    await doc('Permobil', { type: 'invoice' });
-    await doc('Permobil');
+    await doc('Palmwood', { type: 'invoice' });
+    await doc('Palmwood');
     const refused = await count(viewer);
     expect(refused.statusCode).toBe(403);
     expect(refused.json().error.code).toBe('FORBIDDEN');

@@ -24,7 +24,7 @@ export type CabinetSent = {
   deleted: string[];
   uploads: { name: string; meta: Record<string, unknown> }[];
   /** What each upload said about where it came from, in the same order as `uploads` (kept apart from `meta`). */
-  origins: { uploadKey?: string; source?: string; scanPart?: { index: number; of: number } }[];
+  origins: { uploadKey?: string; source?: string; scanPart?: { index: number; of: number }; split?: { first: number; last: number } }[];
   documentsPatched: { id: string; body: Record<string, unknown> }[];
   /** Every request to the Permanent tag route, with its body exactly as sent. */
   permanentPosted: { id: string; body: Record<string, unknown> }[];
@@ -56,6 +56,7 @@ export const makeDocument = (over: Partial<DocumentDto> = {}): DocumentDto => ({
   source: 'upload',
   originalName: 'document.pdf',
   mime: 'application/pdf',
+  splitFrom: null,
   ...over,
 });
 
@@ -74,14 +75,14 @@ export const bundleItem = (
 ): FolderItem => {
   const id = over.id ?? nextId();
   const inBundle = (d: Partial<DocumentDto>, type: 'invoice' | 'receipt' | 'credit_memo') =>
-    makeDocument({ type, location: 'bundle', bundleId: id, vendorName: over.vendorName ?? 'Permobil', ...d });
+    makeDocument({ type, location: 'bundle', bundleId: id, vendorName: over.vendorName ?? 'Palmwood', ...d });
   const receipts = (over.receipts ?? [{}]).map((d) => inBundle(d, 'receipt'));
   const creditMemos = (over.creditMemos ?? []).map((d) => inBundle(d, 'credit_memo'));
   const invoices = (over.invoices ?? [{}]).map((d) => inBundle(d, 'invoice'));
   const bundle: BundleDto = {
     id,
     vendorId: over.vendorId ?? 'vendor-1',
-    vendorName: over.vendorName ?? 'Permobil',
+    vendorName: over.vendorName ?? 'Palmwood',
     folderId: over.folderId ?? 'folder',
     year: over.year ?? 2026,
     receiptDate: over.receiptDate ?? receipts[0]?.docDate ?? '2026-01-01',
@@ -263,17 +264,18 @@ export function cabinetHandlers(opts: {
       if (opts.lostUploads?.includes(requests)) return HttpResponse.error();
       const form = await request.formData();
       const file = form.get('file');
-      const posted = JSON.parse(String(form.get('meta'))) as Meta & { uploadKey?: string; source?: string; scanPart?: { index: number; of: number } };
-      const { uploadKey, source, scanPart, ...meta } = posted;
+      const posted = JSON.parse(String(form.get('meta'))) as Meta & { uploadKey?: string; source?: string; scanPart?: { index: number; of: number }; split?: { first: number; last: number } };
+      const { uploadKey, source, scanPart, split, ...meta } = posted;
       // Not `instanceof Blob`: the request's file is Node's own kind, not the jsdom one this test world calls Blob.
       if (file === null || typeof file === 'string') return errorBody('VALIDATION', 'Choose a file to upload.', 400);
       const name = file.name;
       sent.uploads.push({ name, meta });
-      sent.origins.push({ uploadKey, source, scanPart });
+      sent.origins.push({ uploadKey, source, scanPart, ...(split ? { split } : {}) });
       // The same refusals as the server (the screens never cause them, so a test that sends one is checking the screen).
       const invalid = () => errorBody('VALIDATION', 'Some of the information is missing or not valid.', 400);
       if (source !== undefined && source !== 'upload' && source !== 'scan') return invalid();
       if (scanPart !== undefined && meta.kind !== 'misc') return invalid();
+      if (split !== undefined && (scanPart !== undefined || !/\.pdf$/i.test(name))) return invalid();
       if (scanPart !== undefined && source !== 'scan') return errorBody('VALIDATION', SCAN_PART_NOT_SCAN_MESSAGE, 400);
       if (scanPart !== undefined && String(meta.label ?? '').trim().length > MAX_PART_LABEL_LENGTH) return errorBody('VALIDATION', SCAN_PART_LABEL_TOO_LONG_MESSAGE, 400);
       if (file.size === 0) return errorBody('UNSUPPORTED_FILE', 'That file is empty.', 400);

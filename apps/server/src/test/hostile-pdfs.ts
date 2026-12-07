@@ -1,6 +1,6 @@
 // Hand-made PDFs for tests: hostile files that must not freeze the server, and files whose declared page count lies.
 // Written byte by byte (not with pdf-lib), with a classic cross-reference table, so each one is exactly what it says.
-import { deflateSync } from 'node:zlib';
+import { constants, deflateRawSync, deflateSync } from 'node:zlib';
 
 /** Joins numbered objects into a PDF with a classic xref table. Object 1 must be the catalog. */
 function assemble(objects: (string | Buffer)[], extraTrailer = ''): Buffer {
@@ -102,4 +102,36 @@ export function emptyBranches(count: number): Buffer {
     `<< /Type /Pages /Kids [${kids}] /Count 0 >>`,
     ...Array.from({ length: count }, () => '<< /Type /Pages /Parent 2 0 R /Kids [] /Count 0 >>'),
   ]);
+}
+
+/**
+ * A one-page PDF whose page content is a compressed stream of `megabytes` MB of drawing commands (1536 is about 1.5 GB). A few hundred KB on disk; reading the page means unpacking and parsing all of it. Made block by block so the
+ * test itself never holds more than 32 MB.
+ */
+export function contentStreamBomb(megabytes: number): Buffer {
+  const chunk = Buffer.alloc(32 * 1024 * 1024, 'q Q ', 'latin1');
+  const blocks: Buffer[] = [Buffer.from([0x78, 0x9c])];
+  const block = deflateRawSync(chunk, { level: 9, finishFlush: constants.Z_SYNC_FLUSH });
+  for (let i = 0; i < megabytes / 32; i++) blocks.push(block);
+  blocks.push(Buffer.from([0x01, 0x00, 0x00, 0xff, 0xff]));
+  const packed = Buffer.concat(blocks);
+  const stream = Buffer.concat([
+    Buffer.from(`<< /Filter /FlateDecode /Length ${packed.length} >>\nstream\n`, 'latin1'),
+    packed,
+    Buffer.from('\nendstream', 'latin1'),
+  ]);
+  const page = '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>';
+  return assemble(['<< /Type /Catalog /Pages 2 0 R >>', '<< /Type /Pages /Kids [3 0 R] /Count 1 >>', page, stream, '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>']);
+}
+
+/** A one-page PDF whose page draws `count` separate pieces of text (a few MB on disk once compressed). */
+export function manyTextItems(count: number): Buffer {
+  const content = deflateSync(Buffer.from(`BT /F1 8 Tf 10 700 Td ${'(a) Tj 3 0 Td '.repeat(count)} ET`, 'latin1'), { level: 9 });
+  const stream = Buffer.concat([
+    Buffer.from(`<< /Filter /FlateDecode /Length ${content.length} >>\nstream\n`, 'latin1'),
+    content,
+    Buffer.from('\nendstream', 'latin1'),
+  ]);
+  const page = '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>';
+  return assemble(['<< /Type /Catalog /Pages 2 0 R >>', '<< /Type /Pages /Kids [3 0 R] /Count 1 >>', page, stream, '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>']);
 }

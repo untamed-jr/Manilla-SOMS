@@ -10,6 +10,7 @@ export default defineConfig({
       'src/modules/bundles/bundles.test.ts',
       'src/modules/documents/{documents,edit,changes,upload}.test.ts',
       'src/modules/auth/{auth,throttle,throttle.slow}.test.ts',
+      'src/modules/reader/{parse,fields,fields.lookalikes,split,vendor}.test.ts',
     ],
   },
 });

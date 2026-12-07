@@ -1,4 +1,4 @@
-import { and, eq, inArray, sql } from 'drizzle-orm';
+import { and, eq, inArray, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { calendarDate, type DocumentDto, type FolderChoice } from '@manila/shared';
 import type { Db, Tx } from '../../db/client.ts';
@@ -224,7 +224,8 @@ export async function deleteFromTrash(tx: Tx, ctx: Ctx, id: string): Promise<{ s
     summary: `${ctx.user.name} permanently deleted ${describe(before)}`,
     before: auditView(before),
   });
-  return { sha256s: [row.sha256] };
+  // A part split from a PDF also releases its original, which goes once no other document uses it.
+  return { sha256s: [row.sha256, ...(row.splitFromSha256 ? [row.splitFromSha256] : [])] };
 }
 
 const CHUNK = 500;
@@ -236,7 +237,7 @@ const CHUNK = 500;
 export async function emptyTrash(tx: Tx, ctx: Ctx): Promise<{ count: number; sha256s: string[] }> {
   requireAdmin(ctx);
   const rows = await tx
-    .select({ id: documents.id, sha256: documents.sha256 })
+    .select({ id: documents.id, sha256: documents.sha256, splitFrom: documents.splitFromSha256 })
     .from(documents)
     .where(and(eq(documents.organizationId, ctx.orgId), eq(documents.location, 'trash')))
     .orderBy(documents.id)
@@ -268,13 +269,14 @@ export async function emptyTrash(tx: Tx, ctx: Ctx): Promise<{ count: number; sha
     summary: `${ctx.user.name} emptied the Trash (${ids.length} ${ids.length === 1 ? 'item' : 'items'})`,
     after: { count: ids.length, ids },
   });
-  return { count: ids.length, sha256s: [...new Set(rows.map((r) => r.sha256))] };
+  return { count: ids.length, sha256s: [...new Set(rows.flatMap((r) => (r.splitFrom ? [r.sha256, r.splitFrom] : [r.sha256])))] };
 }
 
 /**
  * Run AFTER the transaction that removed the rows has committed, never inside it. For each fingerprint, in sorted
  * order, a short transaction takes the content lock (see files/lock.ts), checks whether ANY document row in ANY
- * organization still has that content, and only if none does removes the file. Uploads take the same lock before
+ * organization still has that content, as its own file or as the original it was split from, and only if none does
+ * removes the file. Uploads take the same lock before
  * they check for or write the file, so a row can never be left without its file. A crash or a failed removal can
  * only leave an orphan file. Returns the fingerprints that could not be removed so the caller can log them.
  */
@@ -285,7 +287,11 @@ export async function removeUnusedFiles(db: Db, dataDir: string, sha256s: string
       await db.transaction(async (tx) => {
         await lockContent(tx, sha);
         // Deliberately not filtered by organization: another organization may hold the same file.
-        const [used] = await tx.select({ id: documents.id }).from(documents).where(eq(documents.sha256, sha)).limit(1);
+        const [used] = await tx
+          .select({ id: documents.id })
+          .from(documents)
+          .where(or(eq(documents.sha256, sha), eq(documents.splitFromSha256, sha)))
+          .limit(1);
         if (!used) await deleteFile(dataDir, sha);
       });
     } catch {

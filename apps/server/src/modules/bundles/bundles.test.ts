@@ -55,7 +55,7 @@ async function doc(type: 'invoice' | 'receipt' | 'credit_memo' | 'misc', o: DocO
       sizeBytes: 10,
       originalName: `${type}.pdf`,
       type,
-      vendorId: o.vendor === null ? null : await vendor(o.vendor ?? 'Permobil', orgId),
+      vendorId: o.vendor === null ? null : await vendor(o.vendor ?? 'Palmwood', orgId),
       invoiceNumber: o.number ?? null,
       invoiceNumberKey: o.number ? normalizeInvoiceNumber(o.number) : null,
       docDate: o.date === undefined ? null : o.date,
@@ -105,7 +105,7 @@ async function vendorFolder(name: string, year: number) {
   return f;
 }
 
-/** One invoice and one receipt for Permobil, bundled. Returns the bundle and the ids used. */
+/** One invoice and one receipt for Palmwood, bundled. Returns the bundle and the ids used. */
 async function bundle(o: { invoiceDate?: string; paymentDate?: string; number?: string; cents?: number } = {}) {
   const i = await invoice(o.number ?? `INV-${Math.random().toString(36).slice(2, 8)}`, o.invoiceDate ?? '2026-12-18', { cents: o.cents ?? 0 });
   const r = await receipt(o.paymentDate ?? '2027-01-05', { cents: o.cents ?? 0 });
@@ -123,10 +123,10 @@ describe('creating a bundle', () => {
     const res = await post({ invoiceIds: [i7, i100, i99], receiptIds: [r] });
     expect(res.statusCode).toBe(200);
     const b = res.json().bundle;
-    const folder = await vendorFolder('Permobil', 2027);
+    const folder = await vendorFolder('Palmwood', 2027);
     expect(b).toMatchObject({
-      vendorId: await vendor('Permobil'),
-      vendorName: 'Permobil',
+      vendorId: await vendor('Palmwood'),
+      vendorName: 'Palmwood',
       folderId: folder!.id,
       year: 2027,
       receiptDate: '2027-01-05',
@@ -154,8 +154,8 @@ describe('creating a bundle', () => {
     const b2 = await bundle({ invoiceDate: '2026-12-18', paymentDate: '2026-12-31' });
     expect(b1.year).toBe(2027);
     expect(b2.year).toBe(2026);
-    expect(b1.folderId).toBe((await vendorFolder('Permobil', 2027))!.id);
-    expect(b2.folderId).toBe((await vendorFolder('Permobil', 2026))!.id);
+    expect(b1.folderId).toBe((await vendorFolder('Palmwood', 2027))!.id);
+    expect(b2.folderId).toBe((await vendorFolder('Palmwood', 2026))!.id);
   });
 
   // Skipped under mutation testing only: Stryker runs tests in worker threads, where changing TZ has no effect.
@@ -253,7 +253,7 @@ describe('creating a bundle', () => {
     const i = await invoice('1');
     const r = await receipt();
     const r2 = await receipt();
-    const m = await doc('misc', { vendor: 'Permobil', location: 'unattached' });
+    const m = await doc('misc', { vendor: 'Palmwood', location: 'unattached' });
     for (const body of [
       { invoiceIds: [r2], receiptIds: [r] },
       { invoiceIds: [i], receiptIds: [i] },
@@ -292,7 +292,7 @@ describe('creating a bundle', () => {
 
   it('rejects invoices from two vendors', async () => {
     const a = await invoice('1');
-    const b = await invoice('2', '2026-12-18', { vendor: 'Invacare' });
+    const b = await invoice('2', '2026-12-18', { vendor: 'Ironbark' });
     const r = await receipt();
     const res = await post({ invoiceIds: [a, b], receiptIds: [r] });
     expect(res.statusCode).toBe(409);
@@ -302,7 +302,7 @@ describe('creating a bundle', () => {
 
   it('rejects a receipt for a different vendor', async () => {
     const i = await invoice('1');
-    const r = await receipt('2027-01-05', { vendor: 'Invacare' });
+    const r = await receipt('2027-01-05', { vendor: 'Ironbark' });
     const res = await post({ invoiceIds: [i], receiptIds: [r] });
     expect(res.statusCode).toBe(409);
     expect(res.json().error.code).toBe('MIXED_VENDORS');
@@ -340,7 +340,7 @@ describe('creating a bundle', () => {
     const error = res.json().error;
     expect(error).toMatchObject({
       code: 'RECEIPT_IN_USE',
-      message: 'This receipt is already attached to the Permobil bundle paid on 2027-01-03. A receipt can belong to only one bundle.',
+      message: 'This receipt is already attached to the Palmwood bundle paid on 2027-01-03. A receipt can belong to only one bundle.',
       details: { bundleId: first.id },
     });
     expect((await row(i)).location).toBe('open_bills');
@@ -385,7 +385,7 @@ describe('creating a bundle', () => {
     await setYear(2026, 'closed');
     const [existing] = await t.db
       .insert(folders)
-      .values({ organizationId: TEST_ORG_ID, year: 2026, title: 'Permobil', vendorId: await vendor('Permobil') })
+      .values({ organizationId: TEST_ORG_ID, year: 2026, title: 'Palmwood', vendorId: await vendor('Palmwood') })
       .returning();
     const a = await invoice('1');
     const b = await invoice('2');
@@ -460,7 +460,7 @@ describe('changing a bundle', () => {
     const res = await addReceipt(b.id, { receiptId: early, invoiceIds: [], confirmMultipleReceipts: true });
     expect(res.statusCode).toBe(200);
     const moved = res.json().bundle;
-    const f2026 = await vendorFolder('Permobil', 2026);
+    const f2026 = await vendorFolder('Palmwood', 2026);
     expect(moved).toMatchObject({ year: 2026, receiptDate: '2026-12-28', folderId: f2026!.id });
     expect((await items(b.folderId)).json().items).toEqual([]);
     expect((await items(f2026!.id)).json().items.map((x: { kind: string; bundle: { id: string } }) => [x.kind, x.bundle.id])).toEqual([
@@ -475,13 +475,13 @@ describe('changing a bundle', () => {
     const res = await addReceipt(b.id, { receiptId: later, invoiceIds: [], confirmMultipleReceipts: true });
     expect(res.statusCode).toBe(200);
     expect(res.json().bundle).toMatchObject({ year: 2026, receiptDate: '2026-12-30', folderId: b.folderId });
-    expect(await vendorFolder('Permobil', 2027)).toBeUndefined();
+    expect(await vendorFolder('Palmwood', 2027)).toBeUndefined();
   });
 
   it('refuses adding a receipt or an invoice from another vendor, or one that is not free', async () => {
     const b = await bundle();
-    const otherReceipt = await receipt('2027-01-06', { vendor: 'Invacare' });
-    const otherInvoice = await invoice('9', '2026-12-18', { vendor: 'Invacare' });
+    const otherReceipt = await receipt('2027-01-06', { vendor: 'Ironbark' });
+    const otherInvoice = await invoice('9', '2026-12-18', { vendor: 'Ironbark' });
     const mine = await receipt('2027-01-07');
     const r1 = await addReceipt(b.id, { receiptId: otherReceipt, invoiceIds: [], confirmMultipleReceipts: true });
     expect(r1.json().error.code).toBe('MIXED_VENDORS');
@@ -512,13 +512,13 @@ describe('changing a bundle', () => {
     const b = await bundle({ paymentDate: '2027-01-05' });
     const right = await receipt('2026-12-29');
     const after = (await replace(b.id, b.receiptId, right)).json().bundle;
-    expect(after).toMatchObject({ year: 2026, folderId: (await vendorFolder('Permobil', 2026))!.id });
+    expect(after).toMatchObject({ year: 2026, folderId: (await vendorFolder('Palmwood', 2026))!.id });
   });
 
   it('refuses a replacement from another vendor, one already in use, or for a receipt not on the bundle', async () => {
     const b = await bundle();
     const other = await bundle();
-    const wrongVendor = await receipt('2027-01-06', { vendor: 'Invacare' });
+    const wrongVendor = await receipt('2027-01-06', { vendor: 'Ironbark' });
     const r1 = await replace(b.id, b.receiptId, wrongVendor);
     expect(r1.statusCode).toBe(409);
     expect(r1.json().error.code).toBe('MIXED_VENDORS');
@@ -617,7 +617,7 @@ describe('changing a bundle', () => {
     for (const e of entries) {
       expect(e).toMatchObject({ entityType: 'bundle', entityId: b.id, userId: filer.ctx.user.id });
     }
-    const f2026 = (await vendorFolder('Permobil', 2026))!.id;
+    const f2026 = (await vendorFolder('Palmwood', 2026))!.id;
     const [create, add, swapped, unfiled] = entries;
     expect(create!.before).toBeNull();
     expect(create!.after).toMatchObject({ folderId: b.folderId, year: 2027, receiptIds: [b.receiptId], invoiceIds: [b.invoiceId] });
@@ -627,7 +627,7 @@ describe('changing a bundle', () => {
     expect(swapped!.after).toMatchObject({ receiptIds: [early, swap], year: 2026 });
     expect(unfiled!.before).toMatchObject({ folderId: f2026, year: 2026, receiptIds: [early, swap], invoiceIds: [b.invoiceId] });
     expect(unfiled!.after).toBeNull();
-    for (const e of entries) expect(e.summary).toContain('Permobil');
+    for (const e of entries) expect(e.summary).toContain('Palmwood');
   });
 });
 
@@ -641,11 +641,11 @@ describe('organization isolation', () => {
     const o = { orgId: org!.id, createdBy: user!.id };
     const theirInvoice = await invoice('1', '2026-12-18', o);
     const theirReceipt = await receipt('2027-01-05', o);
-    const theirVendor = await vendor('Permobil', org!.id);
+    const theirVendor = await vendor('Palmwood', org!.id);
     await t.db.insert(years).values({ organizationId: org!.id, year: 2027 });
     const [theirFolder] = await t.db
       .insert(folders)
-      .values({ organizationId: org!.id, year: 2027, title: 'Permobil', vendorId: theirVendor })
+      .values({ organizationId: org!.id, year: 2027, title: 'Palmwood', vendorId: theirVendor })
       .returning();
     const [theirBundle] = await t.db
       .insert(bundles)
@@ -702,18 +702,18 @@ describe('folder items', () => {
   });
 
   it('shows a permanent document in the same folder of later years', async () => {
-    const permobil = await vendor('Permobil');
+    const palmwood = await vendor('Palmwood');
     await setYear(2025, 'open');
     await setYear(2026, 'open');
     await setYear(2027, 'open');
     await setYear(2028, 'open');
     const mk = async (year: number, title: string, vendorId: string | null) =>
       (await t.db.insert(folders).values({ organizationId: TEST_ORG_ID, year, title, vendorId }).returning())[0]!.id;
-    const f2025 = await mk(2025, 'Permobil', permobil);
-    const f2026 = await mk(2026, 'Permobil', permobil);
-    const f2027 = await mk(2027, 'Permobil Inc', permobil); // renamed, same vendor
-    const f2028 = await mk(2028, 'permobil', null); // custom folder with the same title
-    const elsewhere = await mk(2027, 'Invacare', await vendor('Invacare'));
+    const f2025 = await mk(2025, 'Palmwood', palmwood);
+    const f2026 = await mk(2026, 'Palmwood', palmwood);
+    const f2027 = await mk(2027, 'Palmwood Inc', palmwood); // renamed, same vendor
+    const f2028 = await mk(2028, 'palmwood', null); // custom folder with the same title
+    const elsewhere = await mk(2027, 'Ironbark', await vendor('Ironbark'));
     const w9 = await doc('misc', { vendor: null, folderId: f2026, permanent: true, date: '2026-02-01' });
     await doc('misc', { vendor: null, folderId: f2026, date: '2026-03-01' }); // not permanent
     await doc('misc', { vendor: null, folderId: f2026, permanent: true, location: 'trash', date: '2026-04-01' });
@@ -730,15 +730,15 @@ describe('folder items', () => {
   });
 
   it('keeps an untagged document in later years up to the year the tag was removed', async () => {
-    const permobil = await vendor('Permobil');
+    const palmwood = await vendor('Palmwood');
     // Vendor folders 2027 to 2030, plus custom folders with the same title (no vendor) in 2029 and 2030.
     const folderOf: Record<string, string> = {};
     const mk = async (label: string, year: number, title: string, vendorId: string | null) => {
       await setYear(year, 'open');
       folderOf[label] = (await t.db.insert(folders).values({ organizationId: TEST_ORG_ID, year, title, vendorId }).returning())[0]!.id;
     };
-    for (const year of [2027, 2028, 2029, 2030]) await mk(`vendor ${year}`, year, 'Permobil', permobil);
-    for (const year of [2029, 2030]) await mk(`title ${year}`, year, 'permobil', null);
+    for (const year of [2027, 2028, 2029, 2030]) await mk(`vendor ${year}`, year, 'Palmwood', palmwood);
+    for (const year of [2029, 2030]) await mk(`title ${year}`, year, 'palmwood', null);
     // Filed in 2028, so the 2027 folder is earlier than the document and never shows it.
     const w9 = await doc('misc', { vendor: null, folderId: folderOf['vendor 2028'], date: '2028-02-01' });
     // Sessions expire after 30 idle minutes, so each jump in time signs in afresh.
@@ -922,14 +922,14 @@ describe('credit memos in bundles', () => {
     const flags = { confirmMultipleReceipts: true, confirmAmountMismatch: true };
     const res = await post({ invoiceIds: [old], receiptIds: [r], ...flags });
     expect(res.statusCode).toBe(400);
-    expect(res.json().error).toMatchObject({ code: 'VALIDATION', message: 'Invoice 123 from Permobil has no total. Add it with Edit details, then try again.' });
+    expect(res.json().error).toMatchObject({ code: 'VALIDATION', message: 'Invoice 123 from Palmwood has no total. Add it with Edit details, then try again.' });
 
     const i = await invoice('124', '2026-12-18', { cents: 0 });
     const oldReceipt = await receipt('2027-01-14', { cents: null });
     const res2 = await post({ invoiceIds: [i], receiptIds: [oldReceipt], ...flags });
     expect(res2.json().error).toMatchObject({
       code: 'VALIDATION',
-      message: 'The receipt from Permobil paid on 2027-01-14 has no amount. Add it with Edit details, then try again.',
+      message: 'The receipt from Palmwood paid on 2027-01-14 has no amount. Add it with Edit details, then try again.',
     });
     expect(await bundleCount()).toBe(0);
     expect((await row(old)).location).toBe('open_bills');
@@ -939,7 +939,7 @@ describe('credit memos in bundles', () => {
     await t.db.update(documents).set({ totalCents: null }).where(eq(documents.id, b.invoiceId));
     const extra = await receipt('2027-01-20', { cents: 0 });
     const added = await addReceipt(b.id, { receiptId: extra, invoiceIds: [], ...flags });
-    expect(added.json().error).toMatchObject({ code: 'VALIDATION', message: 'Invoice OLD-1 from Permobil has no total. Add it with Edit details, then try again.' });
+    expect(added.json().error).toMatchObject({ code: 'VALIDATION', message: 'Invoice OLD-1 from Palmwood has no total. Add it with Edit details, then try again.' });
     const swapped = await replace(b.id, b.receiptId, extra, filer, { confirmAmountMismatch: true });
     expect(swapped.json().error.code).toBe('VALIDATION');
     expect((await row(extra)).location).toBe('unattached');
@@ -1020,7 +1020,7 @@ describe('credit memos in bundles', () => {
 
   it('rejects a credit memo from another vendor', async () => {
     const i = await invoice('100', '2026-12-18', { cents: 1000 });
-    const cm = await creditMemo('CM-1', '2026-12-19', { vendor: 'Invacare', cents: -1000 });
+    const cm = await creditMemo('CM-1', '2026-12-19', { vendor: 'Ironbark', cents: -1000 });
     const r = await receipt('2027-01-14', { cents: 0 });
     const flags = { confirmMultipleReceipts: true, confirmAmountMismatch: true };
     const res = await post({ invoiceIds: [i], creditMemoIds: [cm], receiptIds: [r], ...flags });
@@ -1065,7 +1065,7 @@ describe('credit memos in bundles', () => {
     const cm = await creditMemo('CM-1');
     const r = await receipt('2027-01-14', { cents: 5 });
     const filedInvoice = await invoice('F-1', '2026-12-18', { location: 'folder' });
-    const otherVendor = await invoice('O-1', '2026-12-18', { vendor: 'Invacare' });
+    const otherVendor = await invoice('O-1', '2026-12-18', { vendor: 'Ironbark' });
     const b = await bundle({ paymentDate: '2027-01-05' });
     const expectations: [Record<string, unknown>, string][] = [
       [{ invoiceIds: [filedInvoice], creditMemoIds: [cm], receiptIds: [r] }, 'INVOICE_NOT_OPEN'],
@@ -1122,7 +1122,7 @@ describe('credit memos in bundles', () => {
     const entries = (await t.db.select().from(auditEntries)).filter((e) => e.action.startsWith('bundle.'));
     expect(entries.map((e) => e.action)).toEqual(['bundle.create', 'bundle.add_receipt', 'bundle.replace_receipt', 'bundle.unfile']);
     const [create, add, swapped, unfiled] = entries;
-    expect(create!.summary).toBe(`${filer.ctx.user.name} bundled 1 invoice and 1 credit memo from Permobil with 1 receipt paid on 2027-01-14 (2027)`);
+    expect(create!.summary).toBe(`${filer.ctx.user.name} bundled 1 invoice and 1 credit memo from Palmwood with 1 receipt paid on 2027-01-14 (2027)`);
     expect(create!.after).toMatchObject({
       creditMemoIds: [cm],
       invoiceIds: [i],
@@ -1164,15 +1164,15 @@ describe('asking about the folder', () => {
   };
 
   it('asks before a new bundle lands in a missing folder, and files on Create the folder or on a chosen folder', async () => {
-    const custom = await handMade(2027, 'PERMOBIL');
+    const custom = await handMade(2027, 'PALMWOOD');
     const i = await invoice('1');
     const r = await receipt('2027-01-05');
     const asked = await post({ invoiceIds: [i], receiptIds: [r], ...NO_FOLDER });
     expect(asked.statusCode).toBe(409);
     expect(asked.json().error).toMatchObject({
       code: 'FOLDER_NOT_FOUND',
-      message: 'Permobil has no folder in 2027 yet.',
-      details: { vendorName: 'Permobil', year: 2027, handMadeCandidates: [{ id: custom.id, title: 'PERMOBIL', archived: false }] },
+      message: 'Palmwood has no folder in 2027 yet.',
+      details: { vendorName: 'Palmwood', year: 2027, handMadeCandidates: [{ id: custom.id, title: 'PALMWOOD', archived: false }] },
     });
     expect(await bundleCount()).toBe(0);
     expect((await row(i)).location).toBe('open_bills');
@@ -1182,23 +1182,23 @@ describe('asking about the folder', () => {
     const ok = await post({ invoiceIds: [i], receiptIds: [r], ...NO_FOLDER, useFolderId: custom.id });
     expect(ok.statusCode).toBe(200);
     expect(ok.json().bundle.folderId).toBe(custom.id);
-    expect((await vendorFolder('Permobil', 2027))!.id).toBe(custom.id);
-    // The next bundle for Permobil in 2027 goes there without a question.
+    expect((await vendorFolder('Palmwood', 2027))!.id).toBe(custom.id);
+    // The next bundle for Palmwood in 2027 goes there without a question.
     const again = await post({ invoiceIds: [await invoice('2')], receiptIds: [await receipt('2027-02-01')], ...NO_FOLDER });
     expect(again.json().bundle.folderId).toBe(custom.id);
   });
 
   it('asks before a new bundle lands in an archived folder, and brings it back on yes', async () => {
     await setYear(2027, 'open');
-    const [f] = await t.db.insert(folders).values({ organizationId: TEST_ORG_ID, year: 2027, title: 'Permobil', vendorId: await vendor('Permobil'), archivedAt: new Date() }).returning();
+    const [f] = await t.db.insert(folders).values({ organizationId: TEST_ORG_ID, year: 2027, title: 'Palmwood', vendorId: await vendor('Palmwood'), archivedAt: new Date() }).returning();
     const body = { invoiceIds: [await invoice('1')], receiptIds: [await receipt('2027-01-05')] };
     const asked = await post(body);
-    expect(asked.json().error).toMatchObject({ code: 'FOLDER_ARCHIVED', details: { folderId: f!.id, title: 'Permobil', year: 2027 } });
+    expect(asked.json().error).toMatchObject({ code: 'FOLDER_ARCHIVED', details: { folderId: f!.id, title: 'Palmwood', year: 2027 } });
     expect(await bundleCount()).toBe(0);
     const ok = await post({ ...body, confirmUnarchive: true });
     expect(ok.statusCode).toBe(200);
     expect(ok.json().bundle.folderId).toBe(f!.id);
-    expect((await vendorFolder('Permobil', 2027))!.archivedAt).toBeNull();
+    expect((await vendorFolder('Palmwood', 2027))!.archivedAt).toBeNull();
   });
 
   it('asks before a moved bundle lands in a missing or archived folder, when a receipt is added or replaced', async () => {
@@ -1210,14 +1210,14 @@ describe('asking about the folder', () => {
     expect((await getBundle(b.id)).json().bundle.year).toBe(2027);
 
     await setYear(2026, 'open');
-    await t.db.insert(folders).values({ organizationId: TEST_ORG_ID, year: 2026, title: 'Permobil', vendorId: await vendor('Permobil'), archivedAt: new Date() });
+    await t.db.insert(folders).values({ organizationId: TEST_ORG_ID, year: 2026, title: 'Palmwood', vendorId: await vendor('Palmwood'), archivedAt: new Date() });
     const archived = await replace(b.id, b.receiptId, early, filer, NO_FOLDER);
     expect(archived.json().error.code).toBe('FOLDER_ARCHIVED');
     expect((await row(b.receiptId)).location).toBe('bundle');
     const moved = await replace(b.id, b.receiptId, early, filer, { ...NO_FOLDER, confirmUnarchive: true });
     expect(moved.statusCode).toBe(200);
-    expect(moved.json().bundle).toMatchObject({ year: 2026, folderId: (await vendorFolder('Permobil', 2026))!.id });
-    expect((await vendorFolder('Permobil', 2026))!.archivedAt).toBeNull();
+    expect(moved.json().bundle).toMatchObject({ year: 2026, folderId: (await vendorFolder('Palmwood', 2026))!.id });
+    expect((await vendorFolder('Palmwood', 2026))!.archivedAt).toBeNull();
   });
 
   it('asks before a receipt is added to or replaced in a bundle whose folder is archived, and brings it back on yes', async () => {
@@ -1233,7 +1233,7 @@ describe('asking about the folder', () => {
     const ok = await replace(b.id, b.receiptId, later, filer, { confirmUnarchive: true });
     expect(ok.statusCode).toBe(200);
     expect(ok.json().bundle.folderId).toBe(b.folderId);
-    expect((await vendorFolder('Permobil', 2027))!.archivedAt).toBeNull();
+    expect((await vendorFolder('Palmwood', 2027))!.archivedAt).toBeNull();
     const restored = await t.db.select().from(auditEntries).where(eq(auditEntries.action, 'folder.restore'));
     expect(restored.map((e) => e.entityId)).toEqual([b.folderId]);
   });

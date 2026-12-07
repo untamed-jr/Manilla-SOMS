@@ -28,7 +28,7 @@
 | 3. Reader | 7, 5.4 suggestions by amount and number | To write |
 | 4. Inbox tray | 6 | To write |
 | 5. Search, Close the year, archives, settings | 4.4 close, 4.5, 8 | To write |
-| 6. Card wallet (Sherman Oaks only) | 6a | To write |
+| 6. Card wallet (first customer only) | 6a | To write |
 | 7. Windows Server install, backups, Tailscale | 10 | To write |
 
 ## Models and effort
@@ -374,7 +374,7 @@ docs/checklists/plan-2-owner-checklist.md                                       
   - `lockUploadKey(tx, ctx, key)`: advisory lock on `upload-key:<orgId>:<key>`, held to the end of the transaction. `findUpload(tx, ctx, key): Promise<DocRow | undefined>`: this organization's document with that key, whatever its location.
   - `storeOriginal` returns a branded `StoredOriginal` (the type `putFile` returns plus a brand), and `createDocument` accepts only that. A caller can no longer pass a file saved without the content lock. This resolves the Plan 1 carry-over "consider making `createDocument` accept only a locked stored file".
   - `createDocument(tx, ctx, file: StoredOriginal, originalName, meta, origin?: DocumentOrigin)`, where `type DocumentOrigin = { source: 'upload'; uploadKey?: string } | { source: 'scan'; pages: number; part?: { index: number; of: number }; uploadKey?: string } | { source: 'email' }` (the last is for Plan 4; nothing uses it yet). The default is `{ source: 'upload' }`. It records `source` and `upload_key`, and for a part stores the label as `partLabel(meta.label, part)`. `meta.source`, `meta.uploadKey` and `meta.scanPart` are read by the route, never by `createDocument`.
-  - The audit summary for a scan ends with ` (scanned, 3 pages)` (` (scanned, 1 page)` for one page). Examples: `Ana added invoice 100 from Permobil (scanned, 3 pages)`; `Ana filed credit memo CM-7 from Permobil directly, no payment: refunded to our credit card (scanned, 1 page)`; `Ana added the document Statement, part 1 of 2 (scanned, 50 pages)` (with whatever the existing summary says about the folder). Its `after` gains `pages: 3`, and `part: { index: 1, of: 2 }` for a part. `auditView` already carries `source`.
+  - The audit summary for a scan ends with ` (scanned, 3 pages)` (` (scanned, 1 page)` for one page). Examples: `Ana added invoice 100 from Palmwood (scanned, 3 pages)`; `Ana filed credit memo CM-7 from Palmwood directly, no payment: refunded to our credit card (scanned, 1 page)`; `Ana added the document Statement, part 1 of 2 (scanned, 50 pages)` (with whatever the existing summary says about the folder). Its `after` gains `pages: 3`, and `part: { index: 1, of: 2 }` for a part. `auditView` already carries `source`.
   - `POST /api/documents` answers `UploadResult`. In order:
     1. role
     2. read the parts as today
@@ -391,7 +391,7 @@ docs/checklists/plan-2-owner-checklist.md                                       
 // upload.test.ts
 it('stores a scan exactly as sent, marked scan, and names its pages in the audit trail', async () => {
   const bytes = await scanPdf(3);                           // pdf-lib, three pages
-  const res = await upload(inv({ vendorName: 'Permobil', source: 'scan', uploadKey: KEY_A }), bytes, 'Scan 2027-01-14 10.32.pdf');
+  const res = await upload(inv({ vendorName: 'Palmwood', source: 'scan', uploadKey: KEY_A }), bytes, 'Scan 2027-01-14 10.32.pdf');
   expect(res.statusCode).toBe(200);
   expect(res.json().document).toMatchObject({ source: 'scan', mime: 'application/pdf', originalName: 'Scan 2027-01-14 10.32.pdf' });
   expect(sha256(await readStored(res.json().document.id))).toBe(sha256(bytes));

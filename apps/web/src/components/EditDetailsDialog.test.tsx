@@ -11,20 +11,20 @@ import { EditDetailsDialog } from './EditDetailsDialog.tsx';
 
 const dialog = () => within(screen.getByRole('dialog'));
 const editButton = (scope: ReturnType<typeof within>) => scope.getByRole('button', { name: /^Edit details/ });
-const permobil = (): FakeFolder => ({ id: 'permobil-2026', year: 2026, title: 'Permobil', vendorId: 'v-pm', items: [] });
-const medline = (): FakeFolder => ({ id: 'medline-2026', year: 2026, title: 'Medline', vendorId: 'v-ml', items: [] });
+const palmwood = (): FakeFolder => ({ id: 'palmwood-2026', year: 2026, title: 'Palmwood', vendorId: 'v-pm', items: [] });
+const marlowe = (): FakeFolder => ({ id: 'marlowe-2026', year: 2026, title: 'Marlowe', vendorId: 'v-ml', items: [] });
 
 /** The Open Bills page with a few bills and a waiting receipt. */
 async function openBills(role: 'admin' | 'filer' | 'viewer' = 'filer', extra: Parameters<typeof useFakeApi>[0] = {}) {
   const sent = useFakeApi({
     user: makeUser(role),
-    folders: [permobil(), medline()],
+    folders: [palmwood(), marlowe()],
     viewersSeeOpenBills: true,
     openBills: [
-      { vendorName: 'Permobil', invoiceNumber: 'INV-100', docDate: '2026-12-18', totalCents: 421000, poNumber: 'PO-1' },
-      { vendorName: 'Permobil', invoiceNumber: 'CM-1', type: 'credit_memo', docDate: '2026-12-20', totalCents: -50000 },
+      { vendorName: 'Palmwood', invoiceNumber: 'INV-100', docDate: '2026-12-18', totalCents: 421000, poNumber: 'PO-1' },
+      { vendorName: 'Palmwood', invoiceNumber: 'CM-1', type: 'credit_memo', docDate: '2026-12-20', totalCents: -50000 },
     ],
-    receiptsWaiting: [{ vendorName: 'Permobil', docDate: '2027-01-14', totalCents: 421000, originalName: 'permobil-receipt.pdf' }],
+    receiptsWaiting: [{ vendorName: 'Palmwood', docDate: '2027-01-14', totalCents: 421000, originalName: 'palmwood-receipt.pdf' }],
     ...extra,
   });
   const user = userEvent.setup();
@@ -37,13 +37,30 @@ const bill = (name: string) => within(screen.getByText(name).closest('li')!);
 const sentPatches = (sent: ReturnType<typeof useFakeApi>) => sent.cabinet.documentsPatched;
 
 describe('Edit details on Open Bills', () => {
+  it('says which pages of which file a split bill was made from, and opens the original', async () => {
+    const { user } = await openBills('filer', {
+      openBills: [{ id: 'split-1', vendorName: 'Palmwood', invoiceNumber: 'INV-300', docDate: '2026-12-18', totalCents: 5000, splitFrom: { first: 3, last: 4, originalName: 'bills.pdf' } }],
+    });
+    await user.click(editButton(bill('INV-300')));
+    expect(dialog().getByText('Made from pages 3 to 4 of bills.pdf')).toBeInTheDocument();
+    expect(dialog().getByRole('link', { name: /Open the original/ })).toHaveAttribute('href', '/api/documents/split-1/original');
+  });
+
+  it('also shows where a split bill was made from on the bill\'s own row, with a link to the original', async () => {
+    await openBills('filer', {
+      openBills: [{ id: 'split-2', vendorName: 'Palmwood', invoiceNumber: 'INV-301', docDate: '2026-12-18', totalCents: 5000, splitFrom: { first: 1, last: 2, originalName: 'bills.pdf' } }],
+    });
+    expect(screen.getByText('Made from pages 1 to 2 of bills.pdf')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Open the original/ })).toHaveAttribute('href', '/api/documents/split-2/original');
+  });
+
   it('edits an open bill and sends only what changed, with no answer attached', async () => {
     const { sent, user } = await openBills();
     await user.click(editButton(bill('INV-100')));
     const box = dialog();
     expect(screen.getByRole('dialog', { name: 'Edit details' })).toBeInTheDocument();
     // The fields are filled in from the bill.
-    expect(box.getByLabelText('Vendor')).toHaveValue('Permobil');
+    expect(box.getByLabelText('Vendor')).toHaveValue('Palmwood');
     expect(box.getByLabelText('Invoice number')).toHaveValue('INV-100');
     expect(box.getByLabelText('Invoice date')).toHaveValue('2026-12-18');
     expect(box.getByLabelText('PO number (optional)')).toHaveValue('PO-1');
@@ -128,14 +145,14 @@ describe('Edit details on Open Bills', () => {
     const { sent, user } = await openBills();
     await user.click(editButton(bill('INV-100')));
     await user.clear(dialog().getByLabelText('Vendor'));
-    await user.type(dialog().getByLabelText('Vendor'), 'Permoibl');
+    await user.type(dialog().getByLabelText('Vendor'), 'Palmwodo');
     await user.click(dialog().getByRole('button', { name: 'Save' }));
     await screen.findByRole('heading', { name: 'Which vendor?' });
-    expect(sentPatches(sent)[0]!.body).toStrictEqual({ vendorName: 'Permoibl' });
-    await user.click(dialog().getByRole('button', { name: 'Use Permobil' }));
+    expect(sentPatches(sent)[0]!.body).toStrictEqual({ vendorName: 'Palmwodo' });
+    await user.click(dialog().getByRole('button', { name: 'Use Palmwood' }));
     await waitFor(() => expect(sentPatches(sent)).toHaveLength(2));
     // The same request again, now naming the vendor the person chose.
-    expect(sentPatches(sent)[1]!.body).toStrictEqual({ vendorName: 'Permobil' });
+    expect(sentPatches(sent)[1]!.body).toStrictEqual({ vendorName: 'Palmwood' });
   });
 
   it('is not offered to a viewer', async () => {
@@ -147,33 +164,33 @@ describe('Edit details on Open Bills', () => {
 describe('Edit details in a folder', () => {
   function folderWithDocuments(): FakeFolder {
     return {
-      id: 'permobil-2026',
+      id: 'palmwood-2026',
       year: 2026,
-      title: 'Permobil',
+      title: 'Palmwood',
       vendorId: 'v-pm',
       items: [
         bundleItem({
           id: 'bundle-1',
-          folderId: 'permobil-2026',
+          folderId: 'palmwood-2026',
           vendorId: 'v-pm',
           receiptDate: '2026-04-20',
           receipts: [{ id: 'receipt-1', originalName: 'wire.pdf', docDate: '2026-04-20', totalCents: 123456, vendorId: 'v-pm' }],
           invoices: [{ id: 'invoice-1', originalName: 'inv-100.pdf', invoiceNumber: 'INV-100', docDate: '2026-02-01', totalCents: 123456, vendorId: 'v-pm' }],
         }),
         documentItem(
-          { id: 'direct', type: 'invoice', vendorName: 'Permobil', vendorId: 'v-pm', invoiceNumber: 'INV-300', docDate: '2026-03-15', totalCents: 5000, noPayment: true, noPaymentReason: { code: 'card_refund' }, originalName: 'inv-300.pdf', folderId: 'permobil-2026' },
+          { id: 'direct', type: 'invoice', vendorName: 'Palmwood', vendorId: 'v-pm', invoiceNumber: 'INV-300', docDate: '2026-03-15', totalCents: 5000, noPayment: true, noPaymentReason: { code: 'card_refund' }, originalName: 'inv-300.pdf', folderId: 'palmwood-2026' },
           '2026-03-15',
         ),
-        documentItem({ id: 'note', label: 'Lease', originalName: 'lease.pdf', docDate: '2026-01-05', folderId: 'permobil-2026' }, '2026-01-05'),
+        documentItem({ id: 'note', label: 'Lease', originalName: 'lease.pdf', docDate: '2026-01-05', folderId: 'palmwood-2026' }, '2026-01-05'),
       ],
     };
   }
   async function openFolder(role: 'admin' | 'filer' | 'viewer' = 'filer', extra: Parameters<typeof useFakeApi>[0] = {}) {
     const folder = folderWithDocuments();
-    const sent = useFakeApi({ user: makeUser(role), folders: [folder, medline()], openBills: 0, ...extra });
+    const sent = useFakeApi({ user: makeUser(role), folders: [folder, marlowe()], openBills: 0, ...extra });
     const user = userEvent.setup();
     renderApp(`/folders/${folder.id}`);
-    await screen.findByRole('heading', { level: 1, name: 'Permobil' });
+    await screen.findByRole('heading', { level: 1, name: 'Palmwood' });
     await waitFor(() => expect(screen.queryByText('Loading the folder…')).not.toBeInTheDocument());
     return { sent, user, folder };
   }
@@ -195,11 +212,11 @@ describe('Edit details in a folder', () => {
     const { sent, user } = await openFolder();
     await user.click(editButton(item('INV-300')));
     await user.clear(dialog().getByLabelText('Vendor'));
-    await user.type(dialog().getByLabelText('Vendor'), 'Medline');
+    await user.type(dialog().getByLabelText('Vendor'), 'Marlowe');
     await user.click(dialog().getByRole('button', { name: 'Save' }));
-    // Medline is a known vendor with a folder: no question.
-    expect(await screen.findByText('Saved. Moved to the Medline folder for 2026.')).toBeInTheDocument();
-    expect(sentPatches(sent)[0]!.body).toStrictEqual({ vendorName: 'Medline' });
+    // Marlowe is a known vendor with a folder: no question.
+    expect(await screen.findByText('Saved. Moved to the Marlowe folder for 2026.')).toBeInTheDocument();
+    expect(sentPatches(sent)[0]!.body).toStrictEqual({ vendorName: 'Marlowe' });
     await waitFor(() => expect(screen.queryByText('INV-300')).not.toBeInTheDocument());
   });
 
@@ -213,7 +230,7 @@ describe('Edit details in a folder', () => {
     expect(sentPatches(sent)).toHaveLength(1);
     expect(sentPatches(sent)[0]!.body).toStrictEqual({ docDate: '2027-01-02' });
     await user.click(dialog().getByRole('button', { name: 'Create the folder' }));
-    expect(await screen.findByText('Saved. Moved to the Permobil folder for 2027.')).toBeInTheDocument();
+    expect(await screen.findByText('Saved. Moved to the Palmwood folder for 2027.')).toBeInTheDocument();
     expect(sentPatches(sent)[1]!.body).toStrictEqual({ docDate: '2027-01-02', confirmCreateFolder: true });
   });
 
@@ -229,7 +246,7 @@ describe('Edit details in a folder', () => {
 
   it('says the amounts of a bundle changed and were not checked again', async () => {
     const { sent, user } = await openFolder();
-    await user.click(screen.getByRole('button', { name: /Permobil/, expanded: false }));
+    await user.click(screen.getByRole('button', { name: /Palmwood/, expanded: false }));
     await user.click(editButton(item('inv-100.pdf')));
     await user.clear(dialog().getByLabelText('Total'));
     await user.type(dialog().getByLabelText('Total'), '1,000.00');
@@ -240,15 +257,15 @@ describe('Edit details in a folder', () => {
 
   it('locks the vendor of a bundle member and says why', async () => {
     const { sent, user } = await openFolder();
-    await user.click(screen.getByRole('button', { name: /Permobil/, expanded: false }));
+    await user.click(screen.getByRole('button', { name: /Palmwood/, expanded: false }));
     await user.click(editButton(item('inv-100.pdf')));
     const vendor = dialog().getByLabelText('Vendor');
-    expect(vendor).toHaveValue('Permobil');
+    expect(vendor).toHaveValue('Palmwood');
     expect(vendor).toHaveAttribute('readonly');
     expect(dialog().getByText('To change the vendor, unfile the bundle first.')).toBeInTheDocument();
     // Typing does nothing, and a save of another field never carries the vendor.
-    await user.type(vendor, 'Medline');
-    expect(vendor).toHaveValue('Permobil');
+    await user.type(vendor, 'Marlowe');
+    expect(vendor).toHaveValue('Palmwood');
     await user.type(dialog().getByLabelText('Invoice number'), '9');
     await user.click(dialog().getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(sentPatches(sent)).toHaveLength(1));
@@ -269,7 +286,7 @@ describe('Edit details in a folder', () => {
 
   it('does not offer a reason for a document filed with no dollar amount or a bundle member', async () => {
     const { user } = await openFolder();
-    await user.click(screen.getByRole('button', { name: /Permobil/, expanded: false }));
+    await user.click(screen.getByRole('button', { name: /Palmwood/, expanded: false }));
     await user.click(editButton(item('inv-100.pdf')));
     expect(dialog().queryByLabelText('Other')).not.toBeInTheDocument();
   });
@@ -312,23 +329,23 @@ describe('the question is answered for the request it was about', () => {
       user: makeUser('filer'),
       folders: [],
       openBills: [
-        { vendorName: 'Permobil', invoiceNumber: 'INV-1', docDate: '2026-12-01', totalCents: 1000 },
-        { vendorName: 'Permobil', invoiceNumber: 'INV-2', docDate: '2026-12-02', totalCents: 2000 },
+        { vendorName: 'Palmwood', invoiceNumber: 'INV-1', docDate: '2026-12-01', totalCents: 1000 },
+        { vendorName: 'Palmwood', invoiceNumber: 'INV-2', docDate: '2026-12-02', totalCents: 2000 },
       ],
     });
     const [first, second] = sent.model.openBills as DocumentDto[];
     const user = userEvent.setup();
     const { change } = mount((n) => <EditDetailsDialog document={n === 0 ? first! : second!} onSaved={() => undefined} onClose={() => undefined} />);
     await user.clear(dialog().getByLabelText('Vendor'));
-    await user.type(dialog().getByLabelText('Vendor'), 'Medline');
+    await user.type(dialog().getByLabelText('Vendor'), 'Marlowe');
     await user.click(dialog().getByRole('button', { name: 'Save' }));
     await screen.findByRole('heading', { name: 'Which vendor?' });
     change();
     await user.click(dialog().getByRole('button', { name: 'Create new vendor' }));
     await waitFor(() => expect(sentPatches(sent)).toHaveLength(2));
     for (const p of sentPatches(sent)) expect(p.id).toBe(first!.id);
-    expect(sentPatches(sent)[0]!.body).toStrictEqual({ vendorName: 'Medline' });
-    expect(sentPatches(sent)[1]!.body).toStrictEqual({ vendorName: 'Medline', confirmNewVendor: true });
+    expect(sentPatches(sent)[0]!.body).toStrictEqual({ vendorName: 'Marlowe' });
+    expect(sentPatches(sent)[1]!.body).toStrictEqual({ vendorName: 'Marlowe', confirmNewVendor: true });
   });
 });
 
@@ -387,7 +404,7 @@ describe('Edit details: a receipt date in a bundle', () => {
   const bundleFolder = (): FakeFolder => ({
     id: 'pm-2027',
     year: 2027,
-    title: 'Permobil',
+    title: 'Palmwood',
     vendorId: 'v-pm',
     items: [
       bundleItem({
@@ -403,8 +420,8 @@ describe('Edit details: a receipt date in a bundle', () => {
     const sent = useFakeApi({ user: makeUser('filer'), folders: [folder], years, openBills: 0 });
     const user = userEvent.setup();
     renderApp('/folders/pm-2027');
-    await screen.findByRole('heading', { level: 1, name: 'Permobil' });
-    await user.click(await screen.findByRole('button', { name: /Permobil/, expanded: false }));
+    await screen.findByRole('heading', { level: 1, name: 'Palmwood' });
+    await user.click(await screen.findByRole('button', { name: /Palmwood/, expanded: false }));
     const row = within(screen.getAllByRole('listitem').find((li) => li.className.includes('doc') && li.textContent?.includes('wire.pdf'))!);
     await user.click(editButton(row));
     fireEvent.change(dialog().getByLabelText('Payment date'), { target: { value: date } });
@@ -423,6 +440,6 @@ describe('Edit details: a receipt date in a bundle', () => {
     const { user } = await editReceiptDate('2025-12-30');
     await screen.findByRole('heading', { name: 'No folder yet' });
     await user.click(dialog().getByRole('button', { name: 'Create the folder' }));
-    expect(await screen.findByText('Saved. Moved to the Permobil folder for 2025.')).toBeInTheDocument();
+    expect(await screen.findByText('Saved. Moved to the Palmwood folder for 2025.')).toBeInTheDocument();
   });
 });

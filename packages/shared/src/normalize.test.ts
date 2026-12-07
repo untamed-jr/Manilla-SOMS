@@ -3,11 +3,11 @@ import { normalizeInvoiceNumber, normalizeVendorName } from './normalize.ts';
 
 describe('normalizeVendorName', () => {
   it('normalizes vendor name variants to one key', () => {
-    for (const s of ['Permobil', 'PERMOBIL ', ' permobil', 'Permobil, Inc.', 'Permobil  Inc', 'permobil LLC', 'Permobil Corp.', 'Permobil Co.', 'Permobil,'])
-      expect(normalizeVendorName(s)).toBe('permobil');
+    for (const s of ['Palmwood', 'PALMWOOD ', ' palmwood', 'Palmwood, Inc.', 'Palmwood  Inc', 'palmwood LLC', 'Palmwood Corp.', 'Palmwood Co.', 'Palmwood,'])
+      expect(normalizeVendorName(s)).toBe('palmwood');
   });
   it('collapses inner whitespace and lower-cases', () => {
-    expect(normalizeVendorName('  Sherman \t Oaks   Supply ')).toBe('sherman oaks supply');
+    expect(normalizeVendorName('  Harbor \t Oaks   Supply ')).toBe('harbor oaks supply');
   });
   it('strips stacked suffixes and trailing punctuation', () => {
     expect(normalizeVendorName('Acme Co., Inc.')).toBe('acme');

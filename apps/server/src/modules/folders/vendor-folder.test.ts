@@ -52,12 +52,12 @@ const folderRow = async (id: string) => (await t.db.select().from(folders).where
 
 describe('a vendor Manila does not know', () => {
   it('is asked about, with close spellings suggested, and nothing is created', async () => {
-    await addVendor('Permobil');
-    await addVendor('Invacare');
-    await expect(resolve('  Permoibl ')).rejects.toMatchObject({
+    await addVendor('Palmwood');
+    await addVendor('Ironbark');
+    await expect(resolve('  Palmwodo ')).rejects.toMatchObject({
       code: 'VENDOR_NOT_FOUND',
-      message: 'I don\'t know a vendor called "Permoibl".',
-      details: { typed: 'Permoibl', suggestions: [{ name: 'Permobil' }] },
+      message: 'I don\'t know a vendor called "Palmwodo".',
+      details: { typed: 'Palmwodo', suggestions: [{ name: 'Palmwood' }] },
     });
     await expect(resolve('Zebra Medical')).rejects.toMatchObject({ code: 'VENDOR_NOT_FOUND', details: { typed: 'Zebra Medical', suggestions: [] } });
     expect(await t.db.select().from(vendors)).toHaveLength(2);
@@ -73,8 +73,8 @@ describe('a vendor Manila does not know', () => {
   });
 
   it('is never asked about for a known spelling or an alias, flag or not', async () => {
-    const p = await addVendor('Permobil', TEST_ORG_ID, 'PMI');
-    for (const name of ['Permobil', 'PERMOBIL ', 'permobil', 'Permobil, Inc.', 'pmi']) {
+    const p = await addVendor('Palmwood', TEST_ORG_ID, 'PMI');
+    for (const name of ['Palmwood', 'PALMWOOD ', 'palmwood', 'Palmwood, Inc.', 'pmi']) {
       expect((await resolve(name)).id).toBe(p.id);
       expect((await resolve(name, { confirmNewVendor: true })).id).toBe(p.id);
       expect((await t.db.transaction((tx) => findVendor(tx, c, name)))?.id).toBe(p.id);
@@ -85,15 +85,15 @@ describe('a vendor Manila does not know', () => {
 
   it('never suggests or finds a vendor of another organization', async () => {
     const other = await otherOrg();
-    await addVendor('Permobil', other, 'pmi');
+    await addVendor('Palmwood', other, 'pmi');
     // Another organization's alias row pointing at one of our vendors is never followed either.
     const mineZed = await addVendor('Zebra Medical');
     await t.db.insert(vendorAliases).values({ organizationId: other, vendorId: mineZed.id, aliasKey: 'qqqq' });
     await expect(resolve('qqqq')).rejects.toMatchObject({ code: 'VENDOR_NOT_FOUND', details: { suggestions: [] } });
-    await expect(resolve('Permobil')).rejects.toMatchObject({ code: 'VENDOR_NOT_FOUND', details: { suggestions: [] } });
-    await expect(resolve('Permoibl')).rejects.toMatchObject({ details: { suggestions: [] } });
+    await expect(resolve('Palmwood')).rejects.toMatchObject({ code: 'VENDOR_NOT_FOUND', details: { suggestions: [] } });
+    await expect(resolve('Palmwodo')).rejects.toMatchObject({ details: { suggestions: [] } });
     expect(await t.db.transaction((tx) => findVendor(tx, c, 'pmi'))).toBeUndefined();
-    const mine = await resolve('Permobil', { confirmNewVendor: true });
+    const mine = await resolve('Palmwood', { confirmNewVendor: true });
     expect(mine.organizationId).toBe(TEST_ORG_ID);
   });
 
@@ -113,22 +113,22 @@ describe('a vendor Manila does not know', () => {
 
 describe('a vendor with no folder in the year', () => {
   it('is asked about, offering hand-made folders that match the vendor\'s spellings, and nothing is made', async () => {
-    const m = await addVendor('Medline', TEST_ORG_ID, 'Medline Industries');
-    const match = await addFolder(2027, 'Medline');
-    const archived = await addFolder(2027, 'Medline Industries, Inc.', { archived: true });
+    const m = await addVendor('Marlowe', TEST_ORG_ID, 'Marlowe Industries');
+    const match = await addFolder(2027, 'Marlowe');
+    const archived = await addFolder(2027, 'Marlowe Industries, Inc.', { archived: true });
     await addFolder(2027, 'Contracts');
-    await addFolder(2026, 'Medline'); // another year
+    await addFolder(2026, 'Marlowe'); // another year
     const before = await folderRows();
     await expect(fileInto(m.id, 2027)).rejects.toMatchObject({
       code: 'FOLDER_NOT_FOUND',
-      message: 'Medline has no folder in 2027 yet.',
+      message: 'Marlowe has no folder in 2027 yet.',
       details: {
         vendorId: m.id,
-        vendorName: 'Medline',
+        vendorName: 'Marlowe',
         year: 2027,
         handMadeCandidates: [
-          { id: match.id, title: 'Medline', archived: false },
-          { id: archived.id, title: 'Medline Industries, Inc.', archived: true },
+          { id: match.id, title: 'Marlowe', archived: false },
+          { id: archived.id, title: 'Marlowe Industries, Inc.', archived: true },
         ],
       },
     });
@@ -138,40 +138,40 @@ describe('a vendor with no folder in the year', () => {
   });
 
   it('leaves no year behind when it asks', async () => {
-    const m = await addVendor('Medline');
+    const m = await addVendor('Marlowe');
     await expect(fileInto(m.id, 2031)).rejects.toMatchObject({ code: 'FOLDER_NOT_FOUND', details: { handMadeCandidates: [] } });
     expect(await t.db.select().from(years)).toEqual([]);
   });
 
   it('makes the folder, and the year\'s drawer by itself, on confirmCreateFolder', async () => {
-    const m = await addVendor('Medline');
+    const m = await addVendor('Marlowe');
     const f = await fileInto(m.id, 2031, { confirmCreateFolder: true });
-    expect(f).toMatchObject({ year: 2031, title: 'Medline', vendorId: m.id, archivedAt: null });
+    expect(f).toMatchObject({ year: 2031, title: 'Marlowe', vendorId: m.id, archivedAt: null });
     expect((await t.db.select().from(years)).map((y) => y.year)).toEqual([2031]);
     const [entry] = await t.db.select().from(auditEntries).where(eq(auditEntries.action, 'folder.create'));
-    expect(entry).toMatchObject({ entityId: f.id, vendorId: m.id, after: { title: 'Medline', year: 2031, vendorId: m.id } });
+    expect(entry).toMatchObject({ entityId: f.id, vendorId: m.id, after: { title: 'Marlowe', year: 2031, vendorId: m.id } });
     // Asked again, the same folder is used without a question.
     expect((await fileInto(m.id, 2031)).id).toBe(f.id);
     expect(await folderRows()).toHaveLength(1);
   });
 
   it('refuses to make a second folder with a hand-made folder\'s name, pointing to Use an existing folder', async () => {
-    const m = await addVendor('Medline');
-    await addFolder(2027, 'MEDLINE');
+    const m = await addVendor('Marlowe');
+    await addFolder(2027, 'MARLOWE');
     await expect(fileInto(m.id, 2027, { confirmCreateFolder: true })).rejects.toMatchObject({
       code: 'VALIDATION',
-      message: 'A folder called "Medline" already exists in 2027. Choose Use an existing folder.',
+      message: 'A folder called "Marlowe" already exists in 2027. Choose Use an existing folder.',
     });
     expect(await folderRows()).toHaveLength(1);
   });
 
   it('asks to bring back an archived hand-made folder with the vendor\'s name, and uses and links it on yes', async () => {
-    const m = await addVendor('Medline');
-    const old = await addFolder(2027, 'Medline', { archived: true });
+    const m = await addVendor('Marlowe');
+    const old = await addFolder(2027, 'Marlowe', { archived: true });
     await expect(fileInto(m.id, 2027, { confirmCreateFolder: true })).rejects.toMatchObject({
       code: 'FOLDER_ARCHIVED',
       message: 'That folder is archived. Bring it back?',
-      details: { folderId: old.id, title: 'Medline', year: 2027 },
+      details: { folderId: old.id, title: 'Marlowe', year: 2027 },
     });
     const f = await fileInto(m.id, 2027, { confirmCreateFolder: true, confirmUnarchive: true });
     expect(f).toMatchObject({ id: old.id, vendorId: m.id, archivedAt: null });
@@ -180,45 +180,45 @@ describe('a vendor with no folder in the year', () => {
   });
 
   it('says plainly when the vendor\'s name is taken by another vendor\'s folder, active or archived', async () => {
-    const m = await addVendor('Medline');
-    const p = await addVendor('Permobil');
-    const taken = await addFolder(2027, 'MEDLINE', { vendorId: p.id });
+    const m = await addVendor('Marlowe');
+    const p = await addVendor('Palmwood');
+    const taken = await addFolder(2027, 'MARLOWE', { vendorId: p.id });
     await expect(fileInto(m.id, 2027)).rejects.toMatchObject({ code: 'FOLDER_NOT_FOUND', details: { handMadeCandidates: [] } });
     const all = { confirmCreateFolder: true, confirmUnarchive: true };
     await expect(fileInto(m.id, 2027, all)).rejects.toMatchObject({
       code: 'VALIDATION',
-      message: 'The folder "MEDLINE" in 2027 belongs to Permobil. Rename that folder first, then try again.',
+      message: 'The folder "MARLOWE" in 2027 belongs to Palmwood. Rename that folder first, then try again.',
     });
     await t.db.update(folders).set({ archivedAt: new Date() }).where(eq(folders.id, taken.id));
     await expect(fileInto(m.id, 2027, all)).rejects.toMatchObject({
       code: 'VALIDATION',
-      message: 'The archived folder "MEDLINE" in 2027 belongs to Permobil. Rename that folder first, then try again.',
+      message: 'The archived folder "MARLOWE" in 2027 belongs to Palmwood. Rename that folder first, then try again.',
     });
     expect(await folderRow(taken.id)).toMatchObject({ vendorId: p.id });
     expect((await folderRow(taken.id)).archivedAt).not.toBeNull();
     // Once that folder is renamed, Create the folder works.
-    await t.db.update(folders).set({ title: 'Permobil' }).where(eq(folders.id, taken.id));
-    expect(await fileInto(m.id, 2027, { confirmCreateFolder: true })).toMatchObject({ title: 'Medline', vendorId: m.id });
+    await t.db.update(folders).set({ title: 'Palmwood' }).where(eq(folders.id, taken.id));
+    expect(await fileInto(m.id, 2027, { confirmCreateFolder: true })).toMatchObject({ title: 'Marlowe', vendorId: m.id });
     expect(await actions()).toEqual(['folder.create']);
   });
 
   it('uses and links a chosen hand-made folder on useFolderId, recorded as folder.adopt', async () => {
-    const m = await addVendor('Medline');
+    const m = await addVendor('Marlowe');
     const h = await addFolder(2027, 'Med supplies');
     const f = await fileInto(m.id, 2027, { useFolderId: h.id });
     expect(f).toMatchObject({ id: h.id, vendorId: m.id, title: 'Med supplies' });
     const [entry] = await t.db.select().from(auditEntries).where(eq(auditEntries.action, 'folder.adopt'));
     expect(entry).toMatchObject({ entityId: h.id, vendorId: m.id, before: { vendorId: null }, after: { vendorId: m.id } });
-    expect(entry!.summary).toBe(`${c.user.name} linked the folder Med supplies (2027) to the vendor Medline`);
+    expect(entry!.summary).toBe(`${c.user.name} linked the folder Med supplies (2027) to the vendor Marlowe`);
     // Choosing the vendor's own folder is fine and records nothing more.
     expect((await fileInto(m.id, 2027, { useFolderId: h.id })).id).toBe(h.id);
     expect(await actions()).toEqual(['folder.adopt']);
   });
 
   it('refuses useFolderId for another vendor\'s folder, another year, another organization or no folder at all', async () => {
-    const m = await addVendor('Medline');
-    const other = await addVendor('Invacare');
-    const theirs = await addFolder(2027, 'Invacare', { vendorId: other.id });
+    const m = await addVendor('Marlowe');
+    const other = await addVendor('Ironbark');
+    const theirs = await addFolder(2027, 'Ironbark', { vendorId: other.id });
     const lastYear = await addFolder(2026, 'Spare');
     const orgId = await otherOrg();
     const foreign = await addFolder(2027, 'Foreign', { orgId });
@@ -239,22 +239,22 @@ describe('a vendor with no folder in the year', () => {
   });
 
   it('refuses useFolderId for a hand-made folder when the vendor already has its own folder that year', async () => {
-    const m = await addVendor('Medline');
-    await addFolder(2027, 'Medline', { vendorId: m.id });
+    const m = await addVendor('Marlowe');
+    await addFolder(2027, 'Marlowe', { vendorId: m.id });
     const h = await addFolder(2027, 'Spare');
     await expect(fileInto(m.id, 2027, { useFolderId: h.id })).rejects.toMatchObject({
       code: 'VALIDATION',
-      message: 'Medline already has a folder in 2027. Use that folder instead.',
+      message: 'Marlowe already has a folder in 2027. Use that folder instead.',
     });
     expect((await folderRow(h.id)).vendorId).toBeNull();
   });
 
   it('asks before using a chosen archived folder, and brings it back and links it on yes', async () => {
-    const m = await addVendor('Medline');
-    const h = await addFolder(2027, 'Old Medline', { archived: true });
+    const m = await addVendor('Marlowe');
+    const h = await addFolder(2027, 'Old Marlowe', { archived: true });
     await expect(fileInto(m.id, 2027, { useFolderId: h.id })).rejects.toMatchObject({
       code: 'FOLDER_ARCHIVED',
-      details: { folderId: h.id, title: 'Old Medline', year: 2027 },
+      details: { folderId: h.id, title: 'Old Marlowe', year: 2027 },
     });
     expect(await folderRow(h.id)).toMatchObject({ vendorId: null });
     expect((await folderRow(h.id)).archivedAt).not.toBeNull();
@@ -264,7 +264,7 @@ describe('a vendor with no folder in the year', () => {
   });
 
   it('refuses every answer in a closed year', async () => {
-    const m = await addVendor('Medline');
+    const m = await addVendor('Marlowe');
     const h = await addFolder(2025, 'Spare', { status: 'closed' });
     const all = { confirmCreateFolder: true, confirmUnarchive: true };
     await expect(fileInto(m.id, 2025, all)).rejects.toMatchObject({ code: 'YEAR_CLOSED' });
@@ -274,7 +274,7 @@ describe('a vendor with no folder in the year', () => {
   });
 
   it('makes one folder when two confirmed requests overlap', async () => {
-    const m = await addVendor('Medline');
+    const m = await addVendor('Marlowe');
     const got = await Promise.all([1, 2, 3].map(() => fileInto(m.id, 2027, { confirmCreateFolder: true })));
     expect(new Set(got.map((f) => f.id)).size).toBe(1);
     expect(await folderRows()).toHaveLength(1);
@@ -282,7 +282,7 @@ describe('a vendor with no folder in the year', () => {
   });
 
   it('uses a folder made between the question and the answer instead of making a second', async () => {
-    const m = await addVendor('Medline');
+    const m = await addVendor('Marlowe');
     await expect(fileInto(m.id, 2027)).rejects.toMatchObject({ code: 'FOLDER_NOT_FOUND' });
     const made = await fileInto(m.id, 2027, { confirmCreateFolder: true }); // someone else answered first
     expect((await fileInto(m.id, 2027, { confirmCreateFolder: true })).id).toBe(made.id);
@@ -290,9 +290,9 @@ describe('a vendor with no folder in the year', () => {
   });
 
   it('refuses a hand-made folder that was linked to another vendor between the question and the answer', async () => {
-    const m = await addVendor('Medline');
-    const other = await addVendor('Medline Canada');
-    const h = await addFolder(2027, 'Medline');
+    const m = await addVendor('Marlowe');
+    const other = await addVendor('Marlowe Canada');
+    const h = await addFolder(2027, 'Marlowe');
     await expect(fileInto(m.id, 2027)).rejects.toMatchObject({ details: { handMadeCandidates: [{ id: h.id }] } });
     await fileInto(other.id, 2027, { useFolderId: h.id }); // someone else chose it first
     await expect(fileInto(m.id, 2027, { useFolderId: h.id })).rejects.toMatchObject({ code: 'VALIDATION' });
@@ -302,9 +302,9 @@ describe('a vendor with no folder in the year', () => {
 
 describe('an archived vendor folder', () => {
   it('is asked about, and brought back on confirmUnarchive (folder.restore)', async () => {
-    const m = await addVendor('Medline');
-    const f = await addFolder(2027, 'Medline', { vendorId: m.id, archived: true });
-    await expect(fileInto(m.id, 2027)).rejects.toMatchObject({ code: 'FOLDER_ARCHIVED', details: { folderId: f.id, title: 'Medline', year: 2027 } });
+    const m = await addVendor('Marlowe');
+    const f = await addFolder(2027, 'Marlowe', { vendorId: m.id, archived: true });
+    await expect(fileInto(m.id, 2027)).rejects.toMatchObject({ code: 'FOLDER_ARCHIVED', details: { folderId: f.id, title: 'Marlowe', year: 2027 } });
     await expect(fileInto(m.id, 2027, { confirmCreateFolder: true })).rejects.toMatchObject({ code: 'FOLDER_ARCHIVED' });
     expect((await folderRow(f.id)).archivedAt).not.toBeNull();
     const back = await fileInto(m.id, 2027, { confirmUnarchive: true });
@@ -315,8 +315,8 @@ describe('an archived vendor folder', () => {
   });
 
   it('changes nothing when confirmUnarchive answers a question that was not asked', async () => {
-    const m = await addVendor('Medline');
-    const f = await addFolder(2027, 'Medline', { vendorId: m.id });
+    const m = await addVendor('Marlowe');
+    const f = await addFolder(2027, 'Marlowe', { vendorId: m.id });
     expect((await fileInto(m.id, 2027, { confirmUnarchive: true })).id).toBe(f.id);
     await expect(fileInto(m.id, 2028, { confirmUnarchive: true })).rejects.toMatchObject({ code: 'FOLDER_NOT_FOUND' });
     expect(await actions()).toEqual([]);
@@ -324,9 +324,9 @@ describe('an archived vendor folder', () => {
   });
 
   it('never looks at another organization\'s folders', async () => {
-    const m = await addVendor('Medline');
+    const m = await addVendor('Marlowe');
     const orgId = await otherOrg();
-    await addFolder(2027, 'Medline', { orgId });
+    await addFolder(2027, 'Marlowe', { orgId });
     await expect(fileInto(m.id, 2027)).rejects.toMatchObject({ code: 'FOLDER_NOT_FOUND', details: { handMadeCandidates: [] } });
     const theirVendor = await addVendor('Theirs', orgId);
     await expect(fileInto(theirVendor.id, 2027, { confirmCreateFolder: true })).rejects.toMatchObject({ code: 'NOT_FOUND' });

@@ -23,9 +23,9 @@ const hintsOf = (box: HTMLElement): Hints => ({
 const expectHints = (box: HTMLElement, want: Hints) => expect(hintsOf(box)).toMatchObject(want);
 
 const BILLS = [
-  { vendorName: 'Permobil', invoiceNumber: 'INV-100', docDate: '2026-12-18', totalCents: 421000, poNumber: 'PO-1' },
+  { vendorName: 'Palmwood', invoiceNumber: 'INV-100', docDate: '2026-12-18', totalCents: 421000, poNumber: 'PO-1' },
 ];
-const FOLDERS = (): FakeFolder[] => [{ id: 'pm-2026', year: 2026, title: 'Permobil', vendorId: 'v-pm', items: [] }];
+const FOLDERS = (): FakeFolder[] => [{ id: 'pm-2026', year: 2026, title: 'Palmwood', vendorId: 'v-pm', items: [] }];
 
 async function openAddDocumentOn(type: string) {
   useFakeApi({ user: makeUser('filer'), openBills: BILLS, folders: FOLDERS() });
@@ -94,7 +94,7 @@ describe('Add document', () => {
     await openAddDocument(user);
     await user.upload(dialog().getByLabelText('Choose a file'), pdf());
     await user.click(dialog().getByRole('radio', { name: 'Invoice' }));
-    await user.type(dialog().getByLabelText('Vendor'), 'Permobil');
+    await user.type(dialog().getByLabelText('Vendor'), 'Palmwood');
     await user.type(dialog().getByLabelText('Invoice number'), 'INV-9');
     fireEvent.change(dialog().getByLabelText('Invoice date'), { target: { value: '2026-12-31' } });
     await user.type(dialog().getByLabelText('Total', { exact: true }), '5.00{Enter}');
@@ -193,7 +193,7 @@ describe('names of people and folders', () => {
     useFakeApi({ user: makeUser('filer'), openBills: 0, folders: FOLDERS() });
     const user = userEvent.setup();
     renderApp('/years/2026');
-    await user.click(await screen.findByRole('button', { name: 'Options for Permobil' }));
+    await user.click(await screen.findByRole('button', { name: 'Options for Palmwood' }));
     await user.click(screen.getByRole('button', { name: 'Rename' }));
     expectHints(within(screen.getByRole('dialog')).getByLabelText('Folder name'), { autocapitalize: 'words' });
   });

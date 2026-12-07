@@ -209,10 +209,10 @@ describe('Drawer page', () => {
 
   it('counts a Permanent document carried from an earlier year, so no Delete is offered', async () => {
     // The server lists a folder's carried Permanent documents as its items and counts them in itemCount.
-    const carried = documentItem({ permanent: true, vendorId: 'v1', vendorName: 'Permobil', docDate: '2025-02-01', folderId: 'earlier-folder' });
-    const { user } = await openDrawer('admin', [folder('Permobil', { vendorId: 'v1', items: [carried] }), folder('Empty One')]);
-    expect(within(await screen.findByRole('link', { name: /Permobil/ })).getByText('1 item')).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Options for Permobil' }));
+    const carried = documentItem({ permanent: true, vendorId: 'v1', vendorName: 'Palmwood', docDate: '2025-02-01', folderId: 'earlier-folder' });
+    const { user } = await openDrawer('admin', [folder('Palmwood', { vendorId: 'v1', items: [carried] }), folder('Empty One')]);
+    expect(within(await screen.findByRole('link', { name: /Palmwood/ })).getByText('1 item')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Options for Palmwood' }));
     expect(screen.getByRole('button', { name: 'Rename' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Delete' })).not.toBeInTheDocument();
     await user.keyboard('{Escape}');

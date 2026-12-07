@@ -14,11 +14,11 @@ import { ScanPages } from '../components/ScanPages.tsx';
 import type { ScanPage } from '../scan/makePdf.ts';
 import { SAMPLE_PAGE_LINES } from './samplePage.ts';
 import { DEMO_BANNER, DemoApp, installDemoApi } from './DemoApp.tsx';
-import { DEMO_PASSWORD, demoOptions } from './sample-data.ts';
+import { DEMO_PASSWORD, demoOptions, demoReading } from './sample-data.ts';
 
-// Real companies the owner's business deals with, plus other well known names in the trade. None may appear in the demo.
+// Names of real companies in the trade. None may appear in the demo.
 const REAL_VENDORS = [
-  'permobil', 'invacare', 'medline', 'sunrise medical', 'quickie', 'drive medical', 'mckesson', 'cardinal health',
+  'sunrise medical', 'quickie', 'drive medical', 'mckesson', 'cardinal health',
   'owens', 'graham-field', 'pride mobility', 'ottobock', 'hoveround', 'stryker', 'hill-rom', 'medical depot',
   'compass health', 'ki mobility', 'tilite', 'motion composites', 'golden technologies', 'handicare', 'hoyer',
   'trash test',
@@ -187,4 +187,34 @@ describe('the scan demo', () => {
       rmSync(out, { recursive: true, force: true });
     }
   }, 120_000);
+});
+
+describe("the demo's stand-in reader", () => {
+  // jsdom cannot read a File back out of a request body, so the request carries the source as plain text (as a scan's does).
+  async function ask(source: string) {
+    restore = installDemoApi();
+    const form = new FormData();
+    form.append('file', 'x');
+    form.append('meta', JSON.stringify({ source }));
+    return (await fetch('/api/reader/read', { method: 'POST', body: form })).json();
+  }
+
+  it('reads its sample page, as a picture, with the details of the page', async () => {
+    expect(await ask('scan')).toMatchObject({
+      status: 'read', type: 'invoice', fromPicture: true, parts: null,
+      fields: { vendorName: 'Cedar Ridge Supply', number: 'CR-2044', date: '2027-01-11', poNumber: '30215-PM', totalCents: 31840 },
+    });
+  });
+
+  it('reads any other file as one invoice, and offers two documents for a file named "two"', async () => {
+    expect(await ask('upload')).toMatchObject({ status: 'read', fromPicture: false, parts: null });
+    expect(demoReading('two-invoices.pdf', 'upload')).toMatchObject({ parts: [{ first: 1, last: 1 }, { first: 2, last: 2 }] });
+  });
+
+  it('invents no real vendor', () => {
+    for (const reading of [demoReading('a.pdf', 'scan'), demoReading('two.pdf', 'upload')]) {
+      const text = JSON.stringify(reading).toLowerCase();
+      for (const real of REAL_VENDORS) expect(text, real).not.toContain(real);
+    }
+  });
 });

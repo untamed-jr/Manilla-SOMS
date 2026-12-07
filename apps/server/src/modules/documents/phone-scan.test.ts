@@ -71,7 +71,7 @@ describe('scans made by the phone', () => {
     // Well inside the worker's time limit, so a slower server does not refuse it either.
     expect(performance.now() - started).toBeLessThan(PDF_CHECK_TIMEOUT_MS);
 
-    const res = await upload({ kind: 'receipt', vendorName: 'Permobil', confirmNewVendor: true, paymentDate: '2027-01-14', totalCents: 5000, source: 'scan', uploadKey: newUploadKey() }, pdf, scanFileName(NOW));
+    const res = await upload({ kind: 'receipt', vendorName: 'Palmwood', confirmNewVendor: true, paymentDate: '2027-01-14', totalCents: 5000, source: 'scan', uploadKey: newUploadKey() }, pdf, scanFileName(NOW));
     expect(res.statusCode, res.body).toBe(200);
     expect(res.json().document).toMatchObject({ source: 'scan', mime: 'application/pdf', originalName: 'Scan 2027-01-14 10.32.pdf' });
     const [row] = await t.db.select().from(documents);
@@ -87,7 +87,7 @@ describe('scans made by the phone', () => {
     const pdf = await makeScanPdf(pages, scanTakenAt(NOW));
     const key = newUploadKey();
     const res = await upload(
-      { kind: 'invoice', vendorName: 'Permobil', confirmNewVendor: true, invoiceNumber: '100', invoiceDate: '2027-01-14', totalCents: 5000, destination: 'open_bills', source: 'scan', uploadKey: key },
+      { kind: 'invoice', vendorName: 'Palmwood', confirmNewVendor: true, invoiceNumber: '100', invoiceDate: '2027-01-14', totalCents: 5000, destination: 'open_bills', source: 'scan', uploadKey: key },
       pdf,
       scanFileName(NOW),
     );
@@ -100,11 +100,11 @@ describe('scans made by the phone', () => {
     const doc = await PDFDocument.load(stored, { updateMetadata: false });
     expect(doc.getPages().map((p) => p.getRotation().angle)).toEqual([0, 0, 90]);
     const [entry] = (await t.db.select().from(auditEntries)).filter((a) => a.action === 'document.create');
-    expect(entry!.summary).toBe('Test filer 1 added invoice 100 from Permobil (scanned, 3 pages)');
+    expect(entry!.summary).toBe('Test filer 1 added invoice 100 from Palmwood (scanned, 3 pages)');
 
     // A retry sends the same bytes with the same key: the server answers with what it already saved.
     const again = await upload(
-      { kind: 'invoice', vendorName: 'Permobil', invoiceNumber: '100', invoiceDate: '2027-01-14', totalCents: 5000, destination: 'open_bills', source: 'scan', uploadKey: key },
+      { kind: 'invoice', vendorName: 'Palmwood', invoiceNumber: '100', invoiceDate: '2027-01-14', totalCents: 5000, destination: 'open_bills', source: 'scan', uploadKey: key },
       pdf,
       scanFileName(NOW),
     );

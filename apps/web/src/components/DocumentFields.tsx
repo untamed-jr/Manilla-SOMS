@@ -1,5 +1,6 @@
 import { useId } from 'react';
-import { naturalCompare, OTHER_DOCUMENT_SUGGESTIONS, type FolderListItem } from '@manila/shared';
+import { naturalCompare, OTHER_DOCUMENT_SUGGESTIONS, READ_TAG, type FolderListItem } from '@manila/shared';
+import type { BoxName } from '../reading.ts';
 import { parseDollars } from '../format.ts';
 import { MoneyInput } from './MoneyInput.tsx';
 
@@ -61,6 +62,10 @@ type Props = {
   disabled?: boolean;
   /** For a scan in parts: the longest "What is it?" that leaves room for the part number, and the line naming the parts. */
   parts?: { labelMaxLength: number; names: string | null };
+  /** Boxes Manila filled and the person has not edited since; each shows the Read by Manila tag. */
+  readBoxes?: ReadonlySet<BoxName>;
+  /** Invoice numbers a receipt was read to pay. Shown only; never sent. */
+  paidInvoices?: string[];
 };
 
 const NAMES = {
@@ -69,8 +74,9 @@ const NAMES = {
 } as const;
 
 /** The details asked for the chosen type (spec 5.1). The server checks every one of them again. */
-export function DocumentFields({ type, value, onChange, vendors, fixedFolder, openYears, year, folders, disabled = false, parts }: Props) {
+export function DocumentFields({ type, value, onChange, vendors, fixedFolder, openYears, year, folders, disabled = false, parts, readBoxes, paidInvoices }: Props) {
   const ids = useId();
+  const tag = (box: BoxName) => (readBoxes?.has(box) ? <span className="tag read-tag">{READ_TAG}</span> : null);
   const set = (change: Partial<Fields>) => onChange({ ...value, ...change });
 
   if (type === 'misc') {
@@ -129,26 +135,32 @@ export function DocumentFields({ type, value, onChange, vendors, fixedFolder, op
           {vendors.map((name) => <option key={name} value={name} />)}
         </datalist>
       </label>
+      {tag('vendor')}
       {names && (
         <label className="field">
           <span>{names.number}</span>
           <input type="text" className="mono" autoComplete="off" inputMode="text" autoCapitalize="characters" autoCorrect="off" spellCheck={false} enterKeyHint="next" value={value.number} disabled={disabled} onChange={(e) => set({ number: e.target.value })} />
         </label>
       )}
+      {names && tag('number')}
       <label className="field">
         <span>{names ? names.date : 'Payment date'}</span>
         <input type="date" value={value.date} disabled={disabled} onChange={(e) => set({ date: e.target.value })} />
       </label>
+      {tag('date')}
       {names && (
         <label className="field">
           <span>PO number (optional)</span>
           <input type="text" className="mono" autoComplete="off" inputMode="text" autoCapitalize="characters" autoCorrect="off" spellCheck={false} enterKeyHint="next" value={value.po} disabled={disabled} onChange={(e) => set({ po: e.target.value })} />
         </label>
       )}
+      {names && tag('po')}
       <label className="field">
         <span>{names ? names.amount : 'Amount'}</span>
         <MoneyInput className="mono" creditMemo={type === 'credit_memo'} value={value.amount} disabled={disabled} onValueChange={(text) => onChange(withAmount(value, type, text))} />
       </label>
+      {tag('amount')}
+      {type === 'receipt' && paidInvoices && paidInvoices.length > 0 && <p className="muted">Invoices it pays (read by Manila): {paidInvoices.join(', ')}</p>}
       {names && (
         <fieldset className="choice">
           <legend>Where should it go?</legend>

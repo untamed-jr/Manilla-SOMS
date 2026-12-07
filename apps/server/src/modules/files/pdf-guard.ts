@@ -31,7 +31,10 @@ const MEMORY_SAMPLE_MS = 20;
 export const pdfSlots = new Slots(PDF_JOBS_AT_ONCE, PDF_QUEUE_WAIT_MS, PDF_BUSY_MESSAGE);
 
 /** The worker files. A test may point one at a file that does not exist, to see a failing worker reported. */
-export const pdfWorkerFiles = { pages: new URL('./pdf-pages.worker.ts', import.meta.url) };
+export const pdfWorkerFiles = {
+  pages: new URL('./pdf-pages.worker.ts', import.meta.url),
+  split: new URL('./pdf-split.worker.ts', import.meta.url),
+};
 
 /**
  * A worker that crashed or could not start: a fault of the server (for example a Node.js without TypeScript type
@@ -48,7 +51,11 @@ export type WorkerLimits = {
   heapMb: number;
   /** The worker's own memory (heap plus outside the heap), not counted while it saves its output. */
   memoryMb: number;
-  /** Each step's time; a shorter `firstStepMs` stops the first step sooner and is reported as 'budget'. */
+  /** Each step's time (default PDF_CHECK_TIMEOUT_MS). The reader gives a slow step, such as reading a picture, more. */
+  stepMs?: number;
+  /** The whole job's time, however fast each step is (default: no limit). Going over it is reported as 'timeout'. */
+  totalMs?: number;
+  /** A shorter time for the first step only; stopping it is reported as 'budget'. */
   firstStepMs?: number;
 };
 
@@ -57,7 +64,7 @@ export type Stopped = { stopped: 'timeout' | 'memory' | 'budget'; step: number }
 
 /**
  * Runs one worker to its answer. The worker posts `{ step, save? }` as it starts each step and `{ done }` at the end.
- * Each step gets PDF_CHECK_TIMEOUT_MS (PDF_SAVE_TIMEOUT_MS for the final save). The worker's own memory is sampled
+ * Each step gets `limits.stepMs` (default PDF_CHECK_TIMEOUT_MS; PDF_SAVE_TIMEOUT_MS for the final save). The worker's own memory is sampled
  * while it works and it is stopped above `memoryMb`. A worker that crashes or cannot start rejects with
  * PdfWorkerFailed. The worker is always terminated. The caller must hold a slot (pdfSlots.run).
  */
@@ -76,9 +83,11 @@ export function runPdfWorker<T>(file: URL, data: unknown, limits: WorkerLimits):
     let finished = false;
     let sampling = false;
     let timer: NodeJS.Timeout | undefined;
+    const total = limits.totalMs === undefined ? undefined : setTimeout(() => finish({ stopped: 'timeout', step }), limits.totalMs);
     const end = () => {
       finished = true;
       clearTimeout(timer);
+      clearTimeout(total);
       clearInterval(watch);
       void worker.terminate();
     };
@@ -94,8 +103,9 @@ export function runPdfWorker<T>(file: URL, data: unknown, limits: WorkerLimits):
     };
     const startStep = () => {
       clearTimeout(timer);
-      const short = step === 0 && !saving && limits.firstStepMs !== undefined && limits.firstStepMs < PDF_CHECK_TIMEOUT_MS;
-      const ms = saving ? PDF_SAVE_TIMEOUT_MS : short ? limits.firstStepMs! : PDF_CHECK_TIMEOUT_MS;
+      const each = limits.stepMs ?? PDF_CHECK_TIMEOUT_MS;
+      const short = step === 0 && !saving && limits.firstStepMs !== undefined && limits.firstStepMs < each;
+      const ms = saving ? PDF_SAVE_TIMEOUT_MS : short ? limits.firstStepMs! : each;
       timer = setTimeout(() => finish({ stopped: short ? 'budget' : 'timeout', step }), Math.max(ms, 0));
     };
     // The worker answers how much memory it holds even while it is busy parsing.
@@ -162,6 +172,22 @@ export async function countPdfPages(
       opts.workerMs?.(performance.now() - t0);
     }
   });
+  if ('done' in outcome) return outcome.done;
+  return { refused: outcome.stopped };
+}
+
+/** A part of a PDF made by makePdfPart, or why it could not be made. `pages`: the PDF has fewer pages than `last`. */
+export type PdfPart = { bytes: Uint8Array } | { refused: 'pages' | 'locked' | 'unreadable' | 'timeout' | 'memory' | 'budget' };
+
+/**
+ * Makes a new PDF of pages `first` to `last` (counted from 1) of an untrusted PDF, in its own worker: whole pages copied
+ * unchanged, the same bytes every time (pdf-split.worker.ts). The original is only read. Waits in line like
+ * countPdfPages; a long wait throws SERVICE_BUSY, a worker that fails to run throws PdfWorkerFailed.
+ */
+export async function makePdfPart(input: Uint8Array, first: number, last: number): Promise<PdfPart> {
+  const outcome = await pdfSlots.run(() =>
+    runPdfWorker<PdfPart>(pdfWorkerFiles.split, { input, first, last }, { heapMb: PDF_WORKER_HEAP_MB, memoryMb: PDF_WORKER_MEMORY_MB }),
+  );
   if ('done' in outcome) return outcome.done;
   return { refused: outcome.stopped };
 }

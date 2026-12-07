@@ -6,7 +6,7 @@ const base: DocumentDto = {
   id: 'd1',
   type: 'invoice',
   vendorId: 'v1',
-  vendorName: 'Permobil',
+  vendorName: 'Palmwood',
   invoiceNumber: '100',
   docDate: '2027-01-03',
   poNumber: null,
@@ -21,6 +21,7 @@ const base: DocumentDto = {
   source: 'upload',
   originalName: 'bill.pdf',
   mime: 'application/pdf',
+  splitFrom: null,
 };
 const doc = (o: Partial<DocumentDto>): DocumentDto => ({ ...base, ...o });
 
@@ -36,8 +37,8 @@ describe('diffDocument', () => {
 
   it('names fields by the document type and shows blanks and credits plainly', () => {
     const cm = doc({ type: 'credit_memo', invoiceNumber: 'CM-1', totalCents: -25000 });
-    expect(diffDocument(cm, { ...cm, invoiceNumber: 'CM-2', totalCents: -30000, poNumber: '12345-PM', vendorName: 'Invacare' })).toEqual([
-      { field: 'vendorName', name: 'vendor', before: 'Permobil', after: 'Invacare' },
+    expect(diffDocument(cm, { ...cm, invoiceNumber: 'CM-2', totalCents: -30000, poNumber: '12345-PM', vendorName: 'Ironbark' })).toEqual([
+      { field: 'vendorName', name: 'vendor', before: 'Palmwood', after: 'Ironbark' },
       { field: 'invoiceNumber', name: 'credit memo number', before: 'CM-1', after: 'CM-2' },
       { field: 'totalCents', name: 'amount', before: '-$250.00', after: '-$300.00' },
       { field: 'poNumber', name: 'PO number', before: null, after: '12345-PM' },
@@ -64,13 +65,13 @@ describe('diffDocument', () => {
 describe('changeSummary', () => {
   it('says who changed what, field by field, and where it moved', () => {
     const after = doc({ totalCents: 45000, docDate: '2027-01-04' });
-    expect(changeSummary('Ana', base, diffDocument(base, after), { folderId: 'f2', title: 'Permobil', year: 2027 })).toBe(
-      'Ana changed invoice 100 from Permobil: total $400.00 to $450.00; invoice date 2027-01-03 to 2027-01-04. Moved to the Permobil folder for 2027.',
+    expect(changeSummary('Ana', base, diffDocument(base, after), { folderId: 'f2', title: 'Palmwood', year: 2027 })).toBe(
+      'Ana changed invoice 100 from Palmwood: total $400.00 to $450.00; invoice date 2027-01-03 to 2027-01-04. Moved to the Palmwood folder for 2027.',
     );
   });
 
   it('writes a blank as "(blank)" and leaves out the move when there is none', () => {
     const after = doc({ poNumber: '12345-PM' });
-    expect(changeSummary('Ana', base, diffDocument(base, after), null)).toBe('Ana changed invoice 100 from Permobil: PO number (blank) to 12345-PM.');
+    expect(changeSummary('Ana', base, diffDocument(base, after), null)).toBe('Ana changed invoice 100 from Palmwood: PO number (blank) to 12345-PM.');
   });
 });

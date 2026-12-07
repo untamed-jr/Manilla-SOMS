@@ -44,7 +44,7 @@ async function addFolder(year: number, title: string, vendorId: string | null, s
 
 const inv = (o: Record<string, unknown> = {}) => ({
   kind: 'invoice',
-  vendorName: 'Permobil',
+  vendorName: 'Palmwood',
   invoiceNumber: '100',
   invoiceDate: '2027-02-01',
   totalCents: 5000,
@@ -53,7 +53,7 @@ const inv = (o: Record<string, unknown> = {}) => ({
 });
 const cm = (o: Record<string, unknown> = {}) => ({
   kind: 'credit_memo',
-  vendorName: 'Permobil',
+  vendorName: 'Palmwood',
   creditMemoNumber: 'CM-1',
   creditMemoDate: '2027-02-01',
   totalCents: -25000,
@@ -66,8 +66,8 @@ const code = (res: { json(): { error: { code: string } } }) => res.json().error.
 
 describe('filing away a dollar amount when a document is added', () => {
   beforeEach(async () => {
-    const p = await addVendor('Permobil');
-    await addFolder(2027, 'Permobil', p.id);
+    const p = await addVendor('Palmwood');
+    await addFolder(2027, 'Palmwood', p.id);
   });
 
   it('asks before filing away an invoice or credit memo with a dollar amount, and stores the reason', async () => {
@@ -96,8 +96,8 @@ describe('filing away a dollar amount when a document is added', () => {
     const entries = await t.db.select().from(auditEntries).where(eq(auditEntries.action, 'document.create'));
     expect(entries.map((e) => e.summary)).toEqual(
       expect.arrayContaining([
-        `${filer.ctx.user.name} filed invoice 100 from Permobil directly, no payment: refunded to our credit card`,
-        `${filer.ctx.user.name} filed credit memo CM-1 from Permobil directly, no payment: Vendor sent a check`,
+        `${filer.ctx.user.name} filed invoice 100 from Palmwood directly, no payment: refunded to our credit card`,
+        `${filer.ctx.user.name} filed credit memo CM-1 from Palmwood directly, no payment: Vendor sent a check`,
       ]),
     );
     expect(entries.map((e) => e.after)).toEqual(
@@ -124,7 +124,7 @@ describe('filing away a dollar amount when a document is added', () => {
     const withReason = await upload(inv({ totalCents: 0, invoiceNumber: '101', ...REFUND }));
     expect(withReason.json().document.noPaymentReason).toBeNull();
     const summaries = (await t.db.select().from(auditEntries).where(eq(auditEntries.action, 'document.create'))).map((e) => e.summary);
-    expect(summaries).toContain(`${filer.ctx.user.name} filed invoice 101 from Permobil directly, no payment`);
+    expect(summaries).toContain(`${filer.ctx.user.name} filed invoice 101 from Palmwood directly, no payment`);
   });
 
   it('does not ask when the invoice goes to Open Bills', async () => {
@@ -136,12 +136,12 @@ describe('filing away a dollar amount when a document is added', () => {
   it('asks the questions in order: vendor, duplicate, dollar amount, folder', async () => {
     await upload(inv({ invoiceNumber: '7', ...REFUND }));
     const steps = [
-      [{ vendorName: 'Permoibl' }, 'VENDOR_NOT_FOUND'],
-      [{ vendorName: 'Permobil' }, 'DUPLICATE_INVOICE'],
+      [{ vendorName: 'Palmwodo' }, 'VENDOR_NOT_FOUND'],
+      [{ vendorName: 'Palmwood' }, 'DUPLICATE_INVOICE'],
       [{ confirmDuplicate: true }, 'FILE_WITH_AMOUNT'],
       [REFUND, 'FOLDER_NOT_FOUND'],
     ] as const;
-    let body: Record<string, unknown> = inv({ invoiceNumber: '7', invoiceDate: '2028-03-01', vendorName: 'Permoibl' });
+    let body: Record<string, unknown> = inv({ invoiceNumber: '7', invoiceDate: '2028-03-01', vendorName: 'Palmwodo' });
     for (const [answer, expected] of steps) {
       body = { ...body, ...answer };
       expect(code(await upload(body))).toBe(expected);
@@ -182,7 +182,7 @@ describe('File directly from Open Bills', () => {
   }
 
   beforeEach(async () => {
-    vendorId = (await addVendor('Permobil')).id;
+    vendorId = (await addVendor('Palmwood')).id;
   });
 
   it('files a bill in one click, asking the same questions, then the folder question', async () => {
@@ -191,7 +191,7 @@ describe('File directly from Open Bills', () => {
     expect(first.statusCode).toBe(409);
     expect(first.json().error).toMatchObject({ code: 'FILE_WITH_AMOUNT', details: { type: 'invoice', totalCents: 5000 } });
     const second = await fileDirectly(d.id, REFUND);
-    expect(second.json().error).toMatchObject({ code: 'FOLDER_NOT_FOUND', message: 'Permobil has no folder in 2027 yet.' });
+    expect(second.json().error).toMatchObject({ code: 'FOLDER_NOT_FOUND', message: 'Palmwood has no folder in 2027 yet.' });
     expect(await t.db.select().from(folders)).toHaveLength(0);
     expect((await allDocs())[0]).toMatchObject({ location: 'open_bills', noPayment: false, noPaymentReasonCode: null });
 
@@ -199,17 +199,17 @@ describe('File directly from Open Bills', () => {
     expect(done.statusCode).toBe(200);
     const [folder] = await t.db.select().from(folders);
     expect(done.json().document).toMatchObject({ id: d.id, location: 'folder', folderId: folder!.id, noPayment: true, noPaymentReason: { code: 'card_refund' } });
-    expect(folder).toMatchObject({ year: 2027, title: 'Permobil', vendorId });
+    expect(folder).toMatchObject({ year: 2027, title: 'Palmwood', vendorId });
     // The answer names the folder the bill went into, so the screen can say where it is.
-    expect(done.json().folder).toEqual({ id: folder!.id, title: 'Permobil', year: 2027 });
+    expect(done.json().folder).toEqual({ id: folder!.id, title: 'Palmwood', year: 2027 });
     const [entry] = await t.db.select().from(auditEntries).where(eq(auditEntries.action, 'document.file_directly'));
     expect(entry).toMatchObject({ entityId: d.id, vendorId, before: { location: 'open_bills', noPaymentReason: null } });
     expect(entry!.after).toMatchObject({ location: 'folder', noPayment: true, noPaymentReason: { code: 'card_refund' } });
-    expect(entry!.summary).toBe(`${filer.ctx.user.name} filed invoice 100 from Permobil directly, no payment: refunded to our credit card`);
+    expect(entry!.summary).toBe(`${filer.ctx.user.name} filed invoice 100 from Palmwood directly, no payment: refunded to our credit card`);
   });
 
   it('files a credit memo with a reason in words, and a $0.00 invoice without a question or a body', async () => {
-    await addFolder(2027, 'Permobil', vendorId);
+    await addFolder(2027, 'Palmwood', vendorId);
     const memo = await openBill({ type: 'credit_memo', invoiceNumber: 'CM-7', invoiceNumberKey: 'CM7', totalCents: -1500 });
     expect(code(await fileDirectly(memo.id))).toBe('FILE_WITH_AMOUNT');
     const res = await fileDirectly(memo.id, { confirmFileWithAmount: true, noPaymentReason: { code: 'other', text: 'Used on the next order' } });
@@ -219,14 +219,14 @@ describe('File directly from Open Bills', () => {
     expect(z.statusCode).toBe(200);
     expect(z.json().document).toMatchObject({ location: 'folder', noPayment: true, noPaymentReason: null });
     const summaries = (await t.db.select().from(auditEntries).where(eq(auditEntries.action, 'document.file_directly'))).map((e) => e.summary);
-    expect(summaries).toContain(`${filer.ctx.user.name} filed credit memo CM-7 from Permobil directly, no payment: Used on the next order`);
-    expect(summaries).toContain(`${filer.ctx.user.name} filed invoice 0 from Permobil directly, no payment`);
+    expect(summaries).toContain(`${filer.ctx.user.name} filed credit memo CM-7 from Palmwood directly, no payment: Used on the next order`);
+    expect(summaries).toContain(`${filer.ctx.user.name} filed invoice 0 from Palmwood directly, no payment`);
   });
 
   it('refuses one-click File directly for a receipt or a bundled invoice, with every answer given', async () => {
     const all = { ...REFUND, confirmCreateFolder: true, confirmUnarchive: true };
     const receipt = await openBill({ type: 'receipt', invoiceNumber: null, invoiceNumberKey: null, location: 'unattached' });
-    const f = await addFolder(2027, 'Permobil', vendorId);
+    const f = await addFolder(2027, 'Palmwood', vendorId);
     const [b] = await t.db.insert(bundles).values({ organizationId: TEST_ORG_ID, vendorId, folderId: f.id, createdBy: filer.ctx.user.id }).returning();
     const bundled = await openBill({ location: 'bundle', bundleId: b!.id });
     const filed = await openBill({ location: 'folder', folderId: f.id, noPayment: true, totalCents: 0 });
@@ -243,7 +243,7 @@ describe('File directly from Open Bills', () => {
     const noTotal = await openBill({ invoiceNumber: '123', invoiceNumberKey: '123', totalCents: null });
     const res = await fileDirectly(noTotal.id, all);
     expect(res.statusCode).toBe(400);
-    expect(res.json().error).toMatchObject({ code: 'VALIDATION', message: 'Invoice 123 from Permobil has no total. Add it with Edit details, then try again.' });
+    expect(res.json().error).toMatchObject({ code: 'VALIDATION', message: 'Invoice 123 from Palmwood has no total. Add it with Edit details, then try again.' });
     for (const o of [{ vendorId: null }, { docDate: null }]) {
       const d = await openBill({ invoiceNumber: 'X', invoiceNumberKey: 'X', ...o });
       const r = await fileDirectly(d.id, all);
@@ -257,7 +257,7 @@ describe('File directly from Open Bills', () => {
   it('refuses a closed year, a viewer, another organization and an unknown id', async () => {
     const all = { ...REFUND, confirmCreateFolder: true, confirmUnarchive: true };
     const d = await openBill({ docDate: '2025-06-01' });
-    await addFolder(2025, 'Permobil', vendorId, 'closed');
+    await addFolder(2025, 'Palmwood', vendorId, 'closed');
     expect(code(await fileDirectly(d.id, all))).toBe('YEAR_CLOSED');
     // A closed year is refused before any question is asked.
     expect(code(await fileDirectly(d.id))).toBe('YEAR_CLOSED');
@@ -265,7 +265,7 @@ describe('File directly from Open Bills', () => {
     const viewer = await t.as('viewer');
     expect((await fileDirectly(d.id, all, viewer)).statusCode).toBe(403);
     const [org] = await t.db.insert(organizations).values({ name: 'Other Co' }).returning();
-    const [theirVendor] = await t.db.insert(vendors).values({ organizationId: org!.id, name: 'Permobil', nameKey: 'permobil' }).returning();
+    const [theirVendor] = await t.db.insert(vendors).values({ organizationId: org!.id, name: 'Palmwood', nameKey: 'palmwood' }).returning();
     const [theirs] = await t.db
       .insert(documents)
       .values({ ...(await t.db.select().from(documents).where(eq(documents.id, d.id)))[0]!, id: undefined, organizationId: org!.id, vendorId: theirVendor!.id, docDate: '2027-01-01' })

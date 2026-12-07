@@ -1,6 +1,6 @@
 {
   "name": "manila",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": true,
   "type": "module",
   "packageManager": "pnpm@10.28.0",
@@ -12,9 +12,12 @@
     "typecheck": "pnpm -r typecheck && tsc --noEmit -p tsconfig.e2e.json",
     "build": "pnpm --filter @manila/web build",
     "e2e": "pnpm --filter @manila/web build && playwright test",
+    "read-check": "pnpm --filter @manila/server read-check",
     "mutation:server": "pnpm --filter @manila/server exec stryker run",
     "mutation:shared": "pnpm --filter @manila/shared exec stryker run",
-    "mutation:web": "pnpm --filter @manila/web exec stryker run"
+    "mutation:web": "pnpm --filter @manila/web exec stryker run",
+    "phone": "pnpm --filter @manila/web build:demo && node scripts/phone-preview.mjs",
+    "phone:setup": "playwright install webkit"
   },
   "devDependencies": {
     "@playwright/test": "1.56.1",

@@ -20,7 +20,7 @@ export function noPaymentText(d: Pick<DocumentDto, 'noPaymentReason'>): string {
   return 'No payment';
 }
 
-/** "invoice 123 from Permobil", "credit memo CM-7 from Permobil": how a bill is named in buttons and questions. */
+/** "invoice 123 from Palmwood", "credit memo CM-7 from Palmwood": how a bill is named in buttons and questions. */
 export function billName(d: Pick<DocumentDto, 'type' | 'invoiceNumber' | 'vendorName'>): string {
   const what = d.type === 'credit_memo' ? 'credit memo' : 'invoice';
   return `${what} ${d.invoiceNumber ?? ''} from ${d.vendorName ?? 'this vendor'}`;

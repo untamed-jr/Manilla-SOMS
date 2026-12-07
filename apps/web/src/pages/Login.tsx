@@ -3,6 +3,7 @@ import { Navigate } from 'react-router-dom';
 import { ApiError } from '../api.ts';
 import { useSession } from '../auth.tsx';
 import { usePageTitle } from '../usePageTitle.ts';
+import { Logo } from '../components/Logo.tsx';
 import { PRODUCT_NAME } from '../config.ts';
 import { isAppleSafari, isStandalone } from '../standalone.ts';
 
@@ -30,6 +31,7 @@ export function Login() {
 
   return (
     <form className="card login" onSubmit={(e) => void submit(e)}>
+      <Logo size={56} />
       <h1>Sign in</h1>
       <p className="muted">Welcome to {PRODUCT_NAME}.</p>
       {error && <p role="alert" className="message message--error">{error}</p>}

@@ -1,12 +1,14 @@
 import { useMutation } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { BundleDto, DocumentDto } from '@manila/shared';
+import { SUGGESTED_TAG, type BundleDto, type DocumentDto } from '@manila/shared';
 import { api, ApiError } from '../api.ts';
 import { billName } from '../documentNames.ts';
 import { useRefreshCabinet } from '../folders.ts';
 import { formatDate } from '../format.ts';
 import { Amount } from './Amount.tsx';
 import { useOpenBills } from '../openBills.ts';
+import { suggestedFirst, useSuggestions } from '../suggestions.ts';
+import { AcceptSuggestions } from './AcceptSuggestions.tsx';
 import { ConfirmDialog } from './ConfirmDialog.tsx';
 import { isConfirmQuestion, useConfirmFlow, type ConfirmFlags } from './ConfirmFlow.tsx';
 import { Dialog } from './Dialog.tsx';
@@ -107,7 +109,7 @@ export function AddReceiptDialog({ bundle, onClose: finish, onLeftSaved }: Props
   if (step === 'invoices') {
     return (
       <Dialog title="Which invoices does this receipt pay?" onClose={onClose} locked={add.busy}>
-        <InvoiceChoice bundle={bundle} ticked={ticked} onTick={setTicked} onOffer={setOffered} disabled={add.busy} />
+        <InvoiceChoice bundle={bundle} receiptId={receiptId()} ticked={ticked} onTick={setTicked} onOffer={setOffered} disabled={add.busy} />
         {add.error && <p role="alert" className="message message--error">{add.error.message}</p>}
         <div className="dialog__actions">
           <button type="button" className="button button--light" disabled={add.busy} onClick={onClose}>Cancel</button>
@@ -140,6 +142,8 @@ export function AddReceiptDialog({ bundle, onClose: finish, onLeftSaved }: Props
 
 type ChoiceProps = {
   bundle: BundleDto;
+  /** The receipt just saved, whose suggested bills are marked. */
+  receiptId: string | null;
   ticked: Set<string>;
   onTick: (next: Set<string>) => void;
   /** Told which open bills are on offer, so the ticks can be sorted into invoices and credit memos. */
@@ -148,7 +152,8 @@ type ChoiceProps = {
 };
 
 /** The bundle's own credit memos and invoices as already included, and this vendor's open bills to add. None is ticked for the person. */
-function InvoiceChoice({ bundle, ticked, onTick, onOffer, disabled }: ChoiceProps) {
+function InvoiceChoice({ bundle, receiptId, ticked, onTick, onOffer, disabled }: ChoiceProps) {
+  const suggested = useSuggestions(receiptId);
   const open = useOpenBills({ q: '', vendorId: bundle.vendorId });
   const bills = useMemo(() => open.data?.groups.flatMap((g) => g.bills) ?? [], [open.data]);
   useEffect(() => onOffer(bills), [bills, onOffer]);
@@ -175,12 +180,13 @@ function InvoiceChoice({ bundle, ticked, onTick, onOffer, disabled }: ChoiceProp
           </li>
         ))}
       </ul>
+      <AcceptSuggestions ids={bills.filter((b) => suggested.has(b.id)).map((b) => b.id)} onAccept={(ids) => onTick(new Set([...ticked, ...ids]))} disabled={disabled} />
       {open.isPending && <p role="status">Loading open bills…</p>}
       {open.isError && <p role="alert" className="message message--error">{open.error.message}</p>}
       {open.data && bills.length === 0 && <p className="muted">There are no other open bills for {bundle.vendorName}.</p>}
       {bills.length > 0 && (
         <ul className="choice-list" aria-label={`Open bills from ${bundle.vendorName}`}>
-          {bills.map((b) => (
+          {suggestedFirst(bills, suggested).map((b) => (
             <li key={b.id} className="choice-list__item">
               <label className="check">
                 <input
@@ -192,6 +198,7 @@ function InvoiceChoice({ bundle, ticked, onTick, onOffer, disabled }: ChoiceProp
                 />
                 {b.type === 'credit_memo' && <span className="tag">Credit memo</span>}
                 <span className="mono">{b.invoiceNumber}</span>
+                {suggested.has(b.id) && <span className="tag">{SUGGESTED_TAG}</span>}
               </label>
               {b.docDate && <span>{formatDate(b.docDate)}</span>}
               {b.totalCents !== null && <span className="mono"><Amount cents={b.totalCents} /></span>}

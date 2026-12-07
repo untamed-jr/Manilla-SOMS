@@ -28,12 +28,12 @@ afterEach(() => setTouchFirst(null));
 type User = ReturnType<typeof userEvent.setup>;
 
 const bills = (): FakeBill[] => [
-  { vendorName: 'Permobil', invoiceNumber: 'INV-100', docDate: '2026-12-18', totalCents: 421000 },
-  { vendorName: 'Medline', invoiceNumber: 'CM-1', docDate: '2026-12-21', totalCents: -5000, type: 'credit_memo' },
+  { vendorName: 'Palmwood', invoiceNumber: 'INV-100', docDate: '2026-12-18', totalCents: 421000 },
+  { vendorName: 'Marlowe', invoiceNumber: 'CM-1', docDate: '2026-12-21', totalCents: -5000, type: 'credit_memo' },
 ];
 const folders = (): FakeFolder[] => [
-  { id: 'permobil-2027', year: 2027, title: 'Permobil', vendorId: 'vendor-permobil' },
-  { id: 'medline-2027', year: 2027, title: 'Medline', vendorId: 'vendor-medline' },
+  { id: 'palmwood-2027', year: 2027, title: 'Palmwood', vendorId: 'vendor-palmwood' },
+  { id: 'marlowe-2027', year: 2027, title: 'Marlowe', vendorId: 'vendor-marlowe' },
   { id: 'f-w9', year: 2027, title: 'Folder 10' },
   { id: 'f-w2', year: 2027, title: 'Folder 2' },
   { id: 'old-2026', year: 2026, title: 'Old Co' },
@@ -54,7 +54,7 @@ const meta = (sent: ReturnType<typeof useFakeApi>, i = 0) => sent.cabinet.upload
 describe('Add document: Invoice', () => {
   it('adds an invoice to Open Bills with the details as typed, the total in cents and no answer on the first request', async () => {
     const { sent, user } = await openOpenBills();
-    await fillInvoice(user, { vendor: 'Permobil', number: 'INV-400', date: '2026-12-31', po: 'PO-4', total: '$4,210.50' });
+    await fillInvoice(user, { vendor: 'Palmwood', number: 'INV-400', date: '2026-12-31', po: 'PO-4', total: '$4,210.50' });
     expect(dialog().getByRole('radio', { name: 'Open Bills' })).toBeChecked();
     await saveDocument(user);
     await gone();
@@ -62,7 +62,7 @@ describe('Add document: Invoice', () => {
     expect(sent.cabinet.uploads).toEqual([
       {
         name: 'invoice.pdf',
-        meta: { kind: 'invoice', vendorName: 'Permobil', invoiceNumber: 'INV-400', invoiceDate: '2026-12-31', poNumber: 'PO-4', totalCents: 421050, destination: 'open_bills' },
+        meta: { kind: 'invoice', vendorName: 'Palmwood', invoiceNumber: 'INV-400', invoiceDate: '2026-12-31', poNumber: 'PO-4', totalCents: 421050, destination: 'open_bills' },
       },
     ]);
     expect(screen.getByText('Added to Open Bills.')).toBeInTheDocument();
@@ -81,20 +81,20 @@ describe('Add document: Invoice', () => {
     const { user } = await openOpenBills();
     await choose(user, 'Invoice');
     const list = document.querySelector('datalist')!;
-    expect(Array.from(list.querySelectorAll('option')).map((o) => o.getAttribute('value'))).toEqual(['Medline', 'Permobil']);
+    expect(Array.from(list.querySelectorAll('option')).map((o) => o.getAttribute('value'))).toEqual(['Marlowe', 'Palmwood']);
     expect(dialog().getByLabelText('Vendor')).toHaveAttribute('list', list.id);
   });
 
   it('refuses to send an invoice without a total, a vendor, a number or a date', async () => {
     const { sent, user } = await openOpenBills();
-    await fillInvoice(user, { vendor: 'Permobil', number: 'INV-400', date: '2026-12-31', total: '' });
+    await fillInvoice(user, { vendor: 'Palmwood', number: 'INV-400', date: '2026-12-31', total: '' });
     await saveDocument(user);
     expect(await dialog().findByRole('alert')).toHaveTextContent('Enter the invoice total.');
     await user.type(dialog().getByLabelText('Total'), '10.00');
     await user.clear(dialog().getByLabelText('Vendor'));
     await saveDocument(user);
     expect(await dialog().findByRole('alert')).toHaveTextContent('Enter the vendor.');
-    await user.type(dialog().getByLabelText('Vendor'), 'Permobil');
+    await user.type(dialog().getByLabelText('Vendor'), 'Palmwood');
     await user.clear(dialog().getByLabelText('Invoice number'));
     await saveDocument(user);
     expect(await dialog().findByRole('alert')).toHaveTextContent('Enter the invoice number.');
@@ -107,7 +107,7 @@ describe('Add document: Invoice', () => {
 
   it('pre-selects File directly only for a total of 0.00, and lets the person change it', async () => {
     const { sent, user } = await openOpenBills();
-    await fillInvoice(user, { vendor: 'Permobil', number: 'Z-1', date: '2026-11-02', total: '0.00' });
+    await fillInvoice(user, { vendor: 'Palmwood', number: 'Z-1', date: '2026-11-02', total: '0.00' });
     const direct = dialog().getByRole('radio', { name: 'File directly' });
     const inOpen = dialog().getByRole('radio', { name: 'Open Bills' });
     expect(direct).toBeChecked();
@@ -164,7 +164,7 @@ describe('Add document: Invoice', () => {
 
   it('asks before filing a duplicate invoice and proceeds on confirm', async () => {
     const { sent, user } = await openOpenBills();
-    await fillInvoice(user, { vendor: 'PERMOBIL ', number: 'inv-100', date: '2026-12-31' });
+    await fillInvoice(user, { vendor: 'PALMWOOD ', number: 'inv-100', date: '2026-12-31' });
     await saveDocument(user);
     expect(await screen.findByText('This vendor already has invoice # inv-100. File it anyway?')).toBeInTheDocument();
     expect(meta(sent)).not.toHaveProperty('confirmDuplicate');
@@ -182,20 +182,20 @@ describe('Add document: Credit memo', () => {
     ['-$250.00', -25000],
   ])('stores a credit memo typed as %s as %i cents', async (typed, cents) => {
     const { sent, user } = await openOpenBills();
-    await fillCreditMemo(user, { vendor: 'Medline', number: 'CM-9', date: '2026-12-30', po: 'PO-3', total: typed });
+    await fillCreditMemo(user, { vendor: 'Marlowe', number: 'CM-9', date: '2026-12-30', po: 'PO-3', total: typed });
     await saveDocument(user);
     await gone();
     expect(sent.cabinet.uploads).toEqual([
       {
         name: 'credit-memo.pdf',
-        meta: { kind: 'credit_memo', vendorName: 'Medline', creditMemoNumber: 'CM-9', creditMemoDate: '2026-12-30', poNumber: 'PO-3', totalCents: cents, destination: 'open_bills' },
+        meta: { kind: 'credit_memo', vendorName: 'Marlowe', creditMemoNumber: 'CM-9', creditMemoDate: '2026-12-30', poNumber: 'PO-3', totalCents: cents, destination: 'open_bills' },
       },
     ]);
   });
 
   it('refuses an amount of 0.00 or none before anything is sent', async () => {
     const { sent, user } = await openOpenBills();
-    await fillCreditMemo(user, { vendor: 'Medline', number: 'CM-9', date: '2026-12-30', total: '0.00' });
+    await fillCreditMemo(user, { vendor: 'Marlowe', number: 'CM-9', date: '2026-12-30', total: '0.00' });
     await saveDocument(user);
     expect(await dialog().findByRole('alert')).toHaveTextContent('A credit memo needs an amount above $0.00.');
     await user.clear(dialog().getByLabelText('Amount'));
@@ -206,7 +206,7 @@ describe('Add document: Credit memo', () => {
 
   it('asks the duplicate question for a credit memo number the vendor already has', async () => {
     const { sent, user } = await openOpenBills();
-    await fillCreditMemo(user, { vendor: 'Medline', number: 'cm-1', date: '2026-12-30', total: '50.00' });
+    await fillCreditMemo(user, { vendor: 'Marlowe', number: 'cm-1', date: '2026-12-30', total: '50.00' });
     await saveDocument(user);
     expect(await screen.findByRole('heading', { name: 'Possible duplicate' })).toBeInTheDocument();
     expect(dialog().getByText('This vendor already has a credit memo with that number. Continue only if it is really a different credit memo.')).toBeInTheDocument();
@@ -217,7 +217,7 @@ describe('Add document: Credit memo', () => {
 
   it('asks why before filing away a credit memo directly', async () => {
     const { sent, user } = await openOpenBills();
-    await fillCreditMemo(user, { vendor: 'Medline', number: 'CM-9', date: '2027-01-30', total: '250' });
+    await fillCreditMemo(user, { vendor: 'Marlowe', number: 'CM-9', date: '2027-01-30', total: '250' });
     await user.click(dialog().getByRole('radio', { name: 'File directly' }));
     await saveDocument(user);
     expect(await screen.findByRole('heading', { name: 'File directly?' })).toBeInTheDocument();
@@ -238,12 +238,12 @@ describe('Add document: Receipt', () => {
     await choose(user, 'Receipt');
     expect(dialog().queryByLabelText('Invoice number')).not.toBeInTheDocument();
     expect(dialog().queryByRole('radio', { name: 'File directly' })).not.toBeInTheDocument();
-    await user.type(dialog().getByLabelText('Vendor'), 'Permobil');
+    await user.type(dialog().getByLabelText('Vendor'), 'Palmwood');
     fireEvent.change(dialog().getByLabelText('Payment date'), { target: { value: '2027-01-14' } });
     await user.type(dialog().getByLabelText('Amount'), '4,210.00');
     await saveDocument(user);
     await gone();
-    expect(sent.cabinet.uploads).toEqual([{ name: 'wire.pdf', meta: { kind: 'receipt', vendorName: 'Permobil', paymentDate: '2027-01-14', totalCents: 421000 } }]);
+    expect(sent.cabinet.uploads).toEqual([{ name: 'wire.pdf', meta: { kind: 'receipt', vendorName: 'Palmwood', paymentDate: '2027-01-14', totalCents: 421000 } }]);
     expect(screen.getByText('The receipt was saved. It is listed under Receipts waiting to be attached.')).toBeInTheDocument();
   });
 
@@ -251,7 +251,7 @@ describe('Add document: Receipt', () => {
     const { sent, user } = await openOpenBills();
     await user.upload(dialog().getByLabelText('Choose a file'), pdf('wire.pdf'));
     await choose(user, 'Receipt');
-    await user.type(dialog().getByLabelText('Vendor'), 'Permobil');
+    await user.type(dialog().getByLabelText('Vendor'), 'Palmwood');
     await saveDocument(user);
     expect(await dialog().findByRole('alert')).toHaveTextContent('Enter the payment date.');
     fireEvent.change(dialog().getByLabelText('Payment date'), { target: { value: '2027-01-14' } });
@@ -305,7 +305,7 @@ describe('Add document: Other document', () => {
     expect(within(yearBox).getAllByRole('option').map((o) => o.textContent)).toEqual(['2027', '2026']);
     expect(yearBox).toHaveValue('2027');
     const folderOptions = async () => within(await dialog().findByLabelText('Which folder?')).getAllByRole('option').map((o) => o.textContent);
-    await waitFor(async () => expect(await folderOptions()).toEqual(['Choose a folder', 'Folder 2', 'Folder 10', 'Medline', 'Permobil']));
+    await waitFor(async () => expect(await folderOptions()).toEqual(['Choose a folder', 'Folder 2', 'Folder 10', 'Marlowe', 'Palmwood']));
     await user.selectOptions(yearBox, '2026');
     await waitFor(async () => expect(await folderOptions()).toEqual(['Choose a folder', 'Old Co']));
   });
@@ -395,7 +395,7 @@ describe('Add document: drag and drop', () => {
 describe('Add document: amounts tidy themselves when the person leaves the box', () => {
   it('invoice total: 4210.5 shows as 4,210.50 after tabbing away, and 421050 cents is what is sent', async () => {
     const { sent, user } = await openOpenBills();
-    await fillInvoice(user, { vendor: 'Permobil', number: 'INV-401', date: '2026-12-31', total: '' });
+    await fillInvoice(user, { vendor: 'Palmwood', number: 'INV-401', date: '2026-12-31', total: '' });
     await user.type(dialog().getByLabelText('Total'), '4210.5');
     expect(dialog().getByLabelText('Total')).toHaveValue('4210.5');
     await user.tab();
@@ -407,7 +407,7 @@ describe('Add document: amounts tidy themselves when the person leaves the box',
 
   it('invoice total typed as 0 shows 0.00 and still pre-selects File directly', async () => {
     const { user } = await openOpenBills();
-    await fillInvoice(user, { vendor: 'Permobil', number: 'INV-402', date: '2026-12-31', total: '0' });
+    await fillInvoice(user, { vendor: 'Palmwood', number: 'INV-402', date: '2026-12-31', total: '0' });
     await user.tab();
     expect(dialog().getByLabelText('Total')).toHaveValue('0.00');
     expect(dialog().getByRole('radio', { name: 'File directly' })).toBeChecked();
@@ -415,7 +415,7 @@ describe('Add document: amounts tidy themselves when the person leaves the box',
 
   it('an invalid total is left exactly as typed and the usual message appears', async () => {
     const { sent, user } = await openOpenBills();
-    await fillInvoice(user, { vendor: 'Permobil', number: 'INV-403', date: '2026-12-31', total: '1e3' });
+    await fillInvoice(user, { vendor: 'Palmwood', number: 'INV-403', date: '2026-12-31', total: '1e3' });
     await user.tab();
     expect(dialog().getByLabelText('Total')).toHaveValue('1e3');
     await saveDocument(user);
@@ -425,7 +425,7 @@ describe('Add document: amounts tidy themselves when the person leaves the box',
 
   it('credit memo amount: 250 shows as -250.00 after tabbing away, and -25000 cents is what is sent', async () => {
     const { sent, user } = await openOpenBills();
-    await fillCreditMemo(user, { vendor: 'Medline', number: 'CM-8', date: '2026-12-30', total: '250' });
+    await fillCreditMemo(user, { vendor: 'Marlowe', number: 'CM-8', date: '2026-12-30', total: '250' });
     expect(dialog().getByLabelText('Amount')).toHaveValue('250');
     await user.tab();
     expect(dialog().getByLabelText('Amount')).toHaveValue('-250.00');
@@ -436,7 +436,7 @@ describe('Add document: amounts tidy themselves when the person leaves the box',
 
   it('credit memo amount typed -250 stays -250.00', async () => {
     const { user } = await openOpenBills();
-    await fillCreditMemo(user, { vendor: 'Medline', number: 'CM-7', date: '2026-12-30', total: '-250' });
+    await fillCreditMemo(user, { vendor: 'Marlowe', number: 'CM-7', date: '2026-12-30', total: '-250' });
     await user.tab();
     expect(dialog().getByLabelText('Amount')).toHaveValue('-250.00');
   });
@@ -445,7 +445,7 @@ describe('Add document: amounts tidy themselves when the person leaves the box',
     const { sent, user } = await openOpenBills();
     await user.upload(dialog().getByLabelText('Choose a file'), pdf('wire.pdf'));
     await choose(user, 'Receipt');
-    await user.type(dialog().getByLabelText('Vendor'), 'Permobil');
+    await user.type(dialog().getByLabelText('Vendor'), 'Palmwood');
     fireEvent.change(dialog().getByLabelText('Payment date'), { target: { value: '2027-01-14' } });
     await user.type(dialog().getByLabelText('Amount'), '.5');
     await user.tab();
@@ -502,7 +502,7 @@ describe('Add document: upload keys', () => {
 
   it('makes a new key when a different file is chosen', async () => {
     const { sent, user } = await openOpenBills({ dropUploadReplies: 1 });
-    await fillInvoice(user, { vendor: 'Permobil', number: 'INV-500', date: '2026-12-31', file: pdf('first.pdf') });
+    await fillInvoice(user, { vendor: 'Palmwood', number: 'INV-500', date: '2026-12-31', file: pdf('first.pdf') });
     await saveDocument(user);
     expect(await dialog().findByRole('alert')).toHaveTextContent('Manila could not reach the server. Check your connection and try again.');
     await user.upload(dialog().getByLabelText('Choose a file'), pdf('second.pdf'));
@@ -517,7 +517,7 @@ describe('Add document: upload keys', () => {
 
   it('sends the same file and key again after the connection drops, keeps what was typed, and says when it was already saved', async () => {
     const { sent, user } = await openOpenBills({ dropUploadReplies: 1 });
-    await fillInvoice(user, { vendor: 'Permobil', number: 'INV-500', date: '2026-12-31' });
+    await fillInvoice(user, { vendor: 'Palmwood', number: 'INV-500', date: '2026-12-31' });
     await saveDocument(user);
     expect(await dialog().findByRole('alert')).toHaveTextContent('Manila could not reach the server. Check your connection and try again.');
     expect(dialog().getByLabelText('Invoice number')).toHaveValue('INV-500');
@@ -565,13 +565,13 @@ describe('Add document: Scan pages', () => {
     const { sent, user } = await openOpenBills();
     await scanPages(user, 2);
     expect(dialog().getByText(/^Scan, 2 pages \(\d+(\.\d)? MB\)$/)).toBeInTheDocument();
-    await fillInvoice(user, { vendor: 'Permobil', number: 'INV-600', date: '2026-12-31', file: null });
+    await fillInvoice(user, { vendor: 'Palmwood', number: 'INV-600', date: '2026-12-31', file: null });
     await saveDocument(user);
     await gone();
     expect(sent.cabinet.uploads).toHaveLength(1);
     expect(sent.cabinet.uploads[0]!.name).toMatch(/^Scan \d{4}-\d\d-\d\d \d\d\.\d\d\.pdf$/);
     expect(sent.cabinet.uploads[0]!.meta).toEqual({
-      kind: 'invoice', vendorName: 'Permobil', invoiceNumber: 'INV-600', invoiceDate: '2026-12-31', totalCents: 1000, destination: 'open_bills',
+      kind: 'invoice', vendorName: 'Palmwood', invoiceNumber: 'INV-600', invoiceDate: '2026-12-31', totalCents: 1000, destination: 'open_bills',
     });
     expect(sent.cabinet.origins[0]).toEqual({ uploadKey: expect.stringMatching(UUID), source: 'scan', scanPart: undefined });
   });
@@ -603,7 +603,7 @@ describe('Add document: Scan pages', () => {
     setTouchFirst(true);
     const { sent, user } = await openOpenBills();
     await scanPages(user, 1);
-    await fillCreditMemo(user, { vendor: 'Medline', number: 'CM-9', date: '2027-01-30', total: '250', file: null });
+    await fillCreditMemo(user, { vendor: 'Marlowe', number: 'CM-9', date: '2027-01-30', total: '250', file: null });
     await user.click(dialog().getByRole('radio', { name: 'File directly' }));
     await saveDocument(user);
     await screen.findByRole('heading', { name: 'File directly?' });
@@ -621,7 +621,7 @@ describe('Add document: Scan pages', () => {
     setTouchFirst(true);
     const { sent, user } = await openOpenBills({ dropUploadReplies: 1 });
     await scanPages(user, 1);
-    await fillInvoice(user, { vendor: 'Permobil', number: 'INV-700', date: '2026-12-31', file: null });
+    await fillInvoice(user, { vendor: 'Palmwood', number: 'INV-700', date: '2026-12-31', file: null });
     await saveDocument(user);
     await dialog().findByRole('alert'); // the reply was lost
     await user.click(dialog().getByRole('button', { name: 'Change pages' }));
@@ -654,7 +654,7 @@ describe('Add document: Scan pages', () => {
       const { sent, user } = await openOpenBills();
       await scanPages(user, 51);
       expect(dialog().getByText(/^Scan in two parts: Part 1, 50 pages \(.+ MB\); Part 2, 1 page \(.+ MB\)$/)).toBeInTheDocument();
-      await fillInvoice(user, { vendor: 'Permobil', number: 'INV-800', date: '2026-12-31', file: null });
+      await fillInvoice(user, { vendor: 'Palmwood', number: 'INV-800', date: '2026-12-31', file: null });
       expect(dialog().getByText(SCAN_PARTS_OTHER_ONLY_MESSAGE)).toBeInTheDocument();
       expect(dialog().getByRole('button', { name: 'Save' })).toBeDisabled();
       await choose(user, 'Other document');

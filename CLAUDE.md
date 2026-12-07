@@ -1,6 +1,6 @@
 # Instructions for AI coding sessions
 
-Manila (working name) is a digital filing cabinet for vendor invoices, built for Sherman Oaks Medical Supplies and intended to be sold to other small businesses later.
+Manila (working name) is a digital filing cabinet for vendor invoices, built for Example Medical Supplies and intended to be sold to other small businesses later.
 
 Worker and reviewer roles are in @AGENTS.md.
 
@@ -47,7 +47,7 @@ The owner wants to avoid wasting usage and does not know when a model change is 
 - **Every table except `organizations` has `organization_id`**, and every query filters by it.
 - **Manila never files, moves or deletes an email on its own.** A person triggers every mail action.
 - **Nothing leaves the server.** No invoice, receipt or card detail is sent to an outside service, including AI services.
-- **The card wallet is a separate module** that is off unless enabled for an installation. It is for Sherman Oaks Medical Supplies only and must not be included in a published build.
+- **The card wallet is a separate module** that is off unless enabled for an installation. It is for Example Medical Supplies only and must not be included in a published build.
 - **No secrets in the repository.** Passwords, keys and the mailbox login live in environment configuration on the server.
 
 ## Conventions
@@ -60,7 +60,7 @@ The owner wants to avoid wasting usage and does not know when a model change is 
 
 ## Versions
 
-The version lives in the root `package.json`. Follow the owner's versioning rules in `VERSIONING.md` (updated 2026-11-07): before go-live every release is a numbered beta of 1.0, written `v1.0-beta.1`, `v1.0-beta.2` … in tags and titles and `1.0.0-beta.1` in `package.json`, then `v1.0-rc.1`, then go-live `v1.0`. Releases up to 0.3.0 keep their numbers; the app shows versions before 1.0 as "Beta" (update `displayVersion` for the `-beta.N` form in the first beta). Every release adds a plain-English entry to `CHANGELOG.md`, a git tag and a GitHub Release. Do not bump the major version without the owner's say-so.
+The version lives in the root `package.json`. Follow the owner's versioning rules in `VERSIONING.md`. Owner's exception for this project (December 7, 2026): while Manila is being built and only the owner tests it, each plan is a 0.x release (`v0.4.0` for Plan 3, `v0.5.0` for Plan 4 …, `0.4.0` in `package.json`; the app shows it as "Beta 0.4.0"). As soon as building is complete and employees start testing, switch to the numbered betas: `v1.0-beta.1`, `v1.0-beta.2` … in tags and titles and `1.0.0-beta.1` in `package.json`, then `v1.0-rc.1`, then go-live `v1.0`. Every release adds a plain-English entry to `CHANGELOG.md` and a row in the history table of `VERSIONING.md` (GitHub then makes the tag and Release when it reaches `main`). Do not bump the major version without the owner's say-so. Never renumber a released version.
 
 ## Commands
 
@@ -74,8 +74,10 @@ Added by Plan 1, Task 1.
 - Build the screens: `pnpm build` (the server serves them from `apps/web/dist` when that folder exists)
 - Screens while developing: `pnpm --filter @manila/web dev` (sends `/api` calls to the server on port 3000)
 - Redraw the Home Screen icons after `apps/web/icons/icon.svg` changes: `pnpm --filter @manila/web icons` (never run by a build; commit the new PNGs)
+- Try the phone screens in a Safari-engine phone window (demo, for the owner on Windows; first time `pnpm phone:setup`): `pnpm phone`
 - End-to-end: `pnpm e2e` (builds the screens, then drives a real browser, first at computer size and then in phone emulation (390 and 320 pixels wide, touch), against a throwaway server with test-only users; see `e2e/server.ts`)
-- Clear sign-in waits in an emergency: `pnpm --filter @manila/server reset-sign-in <username>` or `--all` (run on the server; see README "Running it")
+- How well the reader finds the details, on a folder of real documents (prints only counts): `pnpm read-check "<full path of the folder>" --answers "<full path of the answers .tsv>" --org "<company name>" --learn` (see README "Checking how well Manila reads")
+- Clear sign-in waits in an emergency: `pnpm --filter @manila/server reset-sign-in <username>` or `--all` (run on the server; see README "Configuration")
 See AGENTS.md for DeFi Command Center status rules.
 
 <!-- project-desk:status -->

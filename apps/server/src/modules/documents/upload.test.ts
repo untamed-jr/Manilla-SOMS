@@ -100,7 +100,7 @@ function upload(meta: unknown, file: Buffer, filename = 'Scan 2027-01-14 10.32.p
 
 const inv = (o: Record<string, unknown> = {}) => ({
   kind: 'invoice',
-  vendorName: 'Permobil',
+  vendorName: 'Palmwood',
   confirmNewVendor: true,
   invoiceNumber: '100',
   invoiceDate: '2027-01-14',
@@ -110,7 +110,7 @@ const inv = (o: Record<string, unknown> = {}) => ({
 });
 const cm = (o: Record<string, unknown> = {}) => ({
   kind: 'credit_memo',
-  vendorName: 'Permobil',
+  vendorName: 'Palmwood',
   confirmNewVendor: true,
   creditMemoNumber: 'CM-7',
   creditMemoDate: '2027-01-14',
@@ -120,7 +120,7 @@ const cm = (o: Record<string, unknown> = {}) => ({
 });
 const rcpt = (o: Record<string, unknown> = {}) => ({
   kind: 'receipt',
-  vendorName: 'Permobil',
+  vendorName: 'Palmwood',
   confirmNewVendor: true,
   paymentDate: '2027-01-14',
   totalCents: 5000,
@@ -182,7 +182,7 @@ describe('scans', () => {
     expect(sha256(readStored((await allDocs())[0]!.sha256))).toBe(sha256(bytes));
     const entry = await lastAudit();
     expect(entry).toMatchObject({
-      summary: 'Test filer 1 added invoice 100 from Permobil (scanned, 3 pages)',
+      summary: 'Test filer 1 added invoice 100 from Palmwood (scanned, 3 pages)',
       after: expect.objectContaining({ pages: 3, source: 'scan' }),
     });
     expect((entry!.after as Record<string, unknown>).part).toBeUndefined();
@@ -198,7 +198,7 @@ describe('scans', () => {
       await scanPdf(1),
     );
     expect(res.statusCode).toBe(200);
-    expect((await lastAudit())!.summary).toBe('Test filer 1 filed credit memo CM-7 from Permobil directly, no payment: refunded to our credit card (scanned, 1 page)');
+    expect((await lastAudit())!.summary).toBe('Test filer 1 filed credit memo CM-7 from Palmwood directly, no payment: refunded to our credit card (scanned, 1 page)');
     expect((await lastAudit())!.after).toMatchObject({ pages: 1, source: 'scan' });
   });
 
@@ -240,7 +240,7 @@ describe('scans', () => {
   it('treats a request without source as an ordinary upload', async () => {
     const res = await upload(rcpt(), await scanPdf(2), 'bill.pdf');
     expect(res.json().document.source).toBe('upload');
-    expect((await lastAudit())!.summary).toBe('Test filer 1 added a receipt from Permobil');
+    expect((await lastAudit())!.summary).toBe('Test filer 1 added a receipt from Palmwood');
     expect((await lastAudit())!.after).not.toHaveProperty('pages');
     expect((await upload(rcpt({ source: 'upload' }), PHOTO, 'image.jpg')).json().document).toMatchObject({ source: 'upload', mime: 'image/jpeg' });
   });
@@ -259,7 +259,7 @@ describe('scans', () => {
   });
 
   it('still asks every question for a scan, in the usual order', async () => {
-    expect((await upload(inv(), await scanPdf(1), 'first.pdf')).statusCode).toBe(200); // Permobil invoice 100 exists
+    expect((await upload(inv(), await scanPdf(1), 'first.pdf')).statusCode).toBe(200); // Palmwood invoice 100 exists
     const bytes = await scanPdf(2);
     const ask = async (extra: Record<string, unknown>) => {
       const res = await upload(

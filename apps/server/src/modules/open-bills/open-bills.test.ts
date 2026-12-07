@@ -72,29 +72,29 @@ describe('GET /api/open-bills', () => {
   });
 
   it('lists only invoices whose location is open_bills', async () => {
-    await bill('Permobil', 'OPEN-1');
-    await bill('Permobil', 'FILED-1', { location: 'folder' });
-    await bill('Permobil', 'BUNDLED-1', { location: 'bundle' });
-    await bill('Permobil', 'TRASH-1', { location: 'trash' });
-    await bill('Permobil', 'RECEIPT-1', { type: 'receipt', location: 'unattached' });
+    await bill('Palmwood', 'OPEN-1');
+    await bill('Palmwood', 'FILED-1', { location: 'folder' });
+    await bill('Palmwood', 'BUNDLED-1', { location: 'bundle' });
+    await bill('Palmwood', 'TRASH-1', { location: 'trash' });
+    await bill('Palmwood', 'RECEIPT-1', { type: 'receipt', location: 'unattached' });
     const body = (await list(filer)).json();
     expect(numbers(body)).toEqual(['OPEN-1']);
     expect(body).toMatchObject({ total: 1, shown: 1 });
-    expect(body.vendors).toEqual([{ vendorId: await vendor('Permobil'), vendorName: 'Permobil', count: 1 }]);
+    expect(body.vendors).toEqual([{ vendorId: await vendor('Palmwood'), vendorName: 'Palmwood', count: 1 }]);
   });
 
   it('groups by vendor A to Z, then date, then natural invoice number', async () => {
-    await bill('permobil', '100', { date: '2027-01-08' });
-    await bill('Invacare', '7', { date: '2027-01-10' });
-    await bill('Permobil Parts', '99', { date: '2027-01-08' });
-    await bill('Invacare', '12', { date: '2027-01-03' });
-    await bill('Invacare', 'INV-100', { date: '2027-02-01' });
-    await bill('Invacare', 'INV-99', { date: '2027-02-01' });
+    await bill('palmwood', '100', { date: '2027-01-08' });
+    await bill('Ironbark', '7', { date: '2027-01-10' });
+    await bill('Palmwood Parts', '99', { date: '2027-01-08' });
+    await bill('Ironbark', '12', { date: '2027-01-03' });
+    await bill('Ironbark', 'INV-100', { date: '2027-02-01' });
+    await bill('Ironbark', 'INV-99', { date: '2027-02-01' });
     const body = (await list(admin)).json();
-    expect(body.groups.map((g: any) => g.vendorName)).toEqual(['Invacare', 'permobil', 'Permobil Parts']);
+    expect(body.groups.map((g: any) => g.vendorName)).toEqual(['Ironbark', 'palmwood', 'Palmwood Parts']);
     expect(body.groups[0].bills.map((x: any) => x.invoiceNumber)).toEqual(['12', '7', 'INV-99', 'INV-100']);
-    expect(body.groups[0].bills[0]).toMatchObject({ vendorName: 'Invacare', docDate: '2027-01-03', location: 'open_bills' });
-    expect(body.vendors.map((v: any) => v.vendorName)).toEqual(['Invacare', 'permobil', 'Permobil Parts']);
+    expect(body.groups[0].bills[0]).toMatchObject({ vendorName: 'Ironbark', docDate: '2027-01-03', location: 'open_bills' });
+    expect(body.vendors.map((v: any) => v.vendorName)).toEqual(['Ironbark', 'palmwood', 'Palmwood Parts']);
     expect(body.vendors[0].count).toBe(4);
   });
 
@@ -103,11 +103,11 @@ describe('GET /api/open-bills', () => {
   });
 
   it('filters q across vendor, invoice number, PO number, ignoring case', async () => {
-    await bill('Permobil', 'A-1', { po: 'PO-777' });
-    await bill('Invacare', 'B-2', { po: 'xyz' });
-    await bill('Invacare', 'perm-3');
+    await bill('Palmwood', 'A-1', { po: 'PO-777' });
+    await bill('Ironbark', 'B-2', { po: 'xyz' });
+    await bill('Ironbark', 'palm-3');
     const q = async (s: string) => numbers((await list(admin, `?q=${encodeURIComponent(s)}`)).json()).sort();
-    expect(await q('PERM')).toEqual(['A-1', 'perm-3']);
+    expect(await q('PALM')).toEqual(['A-1', 'palm-3']);
     expect(await q('b-2')).toEqual(['B-2']);
     expect(await q('po-77')).toEqual(['A-1']);
     expect(await q('  nothing ')).toEqual([]);
@@ -117,10 +117,10 @@ describe('GET /api/open-bills', () => {
   });
 
   it('matches amounts however they are typed', async () => {
-    await bill('Permobil', 'A-1', { cents: 421000 });
-    await bill('Permobil', 'A-2', { cents: 42100 });
-    await bill('Permobil', 'A-3', { cents: 421050 });
-    await bill('Permobil', 'A-4', { cents: null });
+    await bill('Palmwood', 'A-1', { cents: 421000 });
+    await bill('Palmwood', 'A-2', { cents: 42100 });
+    await bill('Palmwood', 'A-3', { cents: 421050 });
+    await bill('Palmwood', 'A-4', { cents: null });
     const q = async (s: string) => numbers((await list(admin, `?q=${encodeURIComponent(s)}`)).json());
     for (const s of ['4210', '4,210', '4210.00', '4,210.00', '$4,210.00', '$ 4210', '4210.0', '4210.']) {
       expect(await q(s), s).toEqual(['A-1']);
@@ -131,33 +131,33 @@ describe('GET /api/open-bills', () => {
   });
 
   it('lists credit memos on top of their vendor\'s invoices and counts them', async () => {
-    await bill('Permobil', '7', { date: '2027-01-03', cents: 1000 });
-    await bill('Permobil', 'CM-2', { date: '2027-01-05', cents: -500, type: 'credit_memo' });
-    await bill('Invacare', '1', { date: '2027-01-01', cents: 100 });
-    await bill('Permobil', 'CM-10', { date: '2027-01-02', cents: -700, type: 'credit_memo' });
-    await bill('Permobil', 'CM-GONE', { cents: -700, type: 'credit_memo', location: 'folder' });
+    await bill('Palmwood', '7', { date: '2027-01-03', cents: 1000 });
+    await bill('Palmwood', 'CM-2', { date: '2027-01-05', cents: -500, type: 'credit_memo' });
+    await bill('Ironbark', '1', { date: '2027-01-01', cents: 100 });
+    await bill('Palmwood', 'CM-10', { date: '2027-01-02', cents: -700, type: 'credit_memo' });
+    await bill('Palmwood', 'CM-GONE', { cents: -700, type: 'credit_memo', location: 'folder' });
     const body = (await list(filer)).json();
     expect(numbers(body)).toEqual(['1', 'CM-10', 'CM-2', '7']);
-    expect(body.groups.map((g: any) => g.vendorName)).toEqual(['Invacare', 'Permobil']);
+    expect(body.groups.map((g: any) => g.vendorName)).toEqual(['Ironbark', 'Palmwood']);
     expect(body.groups[1].bills.map((b: any) => b.type)).toEqual(['credit_memo', 'credit_memo', 'invoice']);
     expect(body.groups[1].bills[0]).toMatchObject({ totalCents: -700, label: null, noPaymentReason: null });
     expect(body).toMatchObject({ total: 4, shown: 4 });
     expect(body.vendors).toEqual([
-      expect.objectContaining({ vendorName: 'Invacare', count: 1 }),
-      expect.objectContaining({ vendorName: 'Permobil', count: 3 }),
+      expect.objectContaining({ vendorName: 'Ironbark', count: 1 }),
+      expect.objectContaining({ vendorName: 'Palmwood', count: 3 }),
     ]);
   });
 
   it('puts a credit memo on top even when it is newer than the invoices', async () => {
-    await bill('Permobil', 'A', { date: '2026-01-01', cents: 1 });
-    await bill('Permobil', 'CM-1', { date: '2027-06-01', cents: -1, type: 'credit_memo' });
+    await bill('Palmwood', 'A', { date: '2026-01-01', cents: 1 });
+    await bill('Palmwood', 'CM-1', { date: '2027-06-01', cents: -1, type: 'credit_memo' });
     expect(numbers((await list(filer)).json())).toEqual(['CM-1', 'A']);
   });
 
   it('finds a credit memo by amount with or without the minus sign', async () => {
-    await bill('Permobil', 'CM-1', { cents: -25000, type: 'credit_memo' });
-    await bill('Permobil', 'A-1', { cents: 421000 });
-    await bill('Permobil', 'A-2', { cents: 30000 });
+    await bill('Palmwood', 'CM-1', { cents: -25000, type: 'credit_memo' });
+    await bill('Palmwood', 'A-1', { cents: 421000 });
+    await bill('Palmwood', 'A-2', { cents: 30000 });
     const q = async (s: string) => numbers((await list(admin, `?q=${encodeURIComponent(s)}`)).json());
     for (const s of ['250', '-250', '250.00', '-250.00', '$250', '-$250.00', '- 250', '-$ 250.0']) {
       expect(await q(s), s).toEqual(['CM-1']);
@@ -168,7 +168,7 @@ describe('GET /api/open-bills', () => {
   });
 
   it('finds a credit memo by its number and PO number', async () => {
-    await bill('Permobil', 'CM-55', { cents: -1, type: 'credit_memo', po: 'PO-9' });
+    await bill('Palmwood', 'CM-55', { cents: -1, type: 'credit_memo', po: 'PO-9' });
     const q = async (s: string) => numbers((await list(admin, `?q=${s}`)).json());
     expect(await q('cm-55')).toEqual(['CM-55']);
     expect(await q('po-9')).toEqual(['CM-55']);
@@ -176,12 +176,12 @@ describe('GET /api/open-bills', () => {
 
   it('never lists another organization\'s credit memos', async () => {
     const [other] = await t.db.insert(organizations).values({ name: 'Other' }).returning();
-    await bill('Permobil', 'CM-THEIRS', { cents: -1, type: 'credit_memo', orgId: other!.id });
+    await bill('Palmwood', 'CM-THEIRS', { cents: -1, type: 'credit_memo', orgId: other!.id });
     expect(await list(filer).then((r) => r.json())).toMatchObject({ total: 0 });
   });
 
   it('does not list or count another organization\'s document even when it points at this organization\'s vendor', async () => {
-    const mine = await bill('Permobil', 'MINE-1');
+    const mine = await bill('Palmwood', 'MINE-1');
     const [other] = await t.db.insert(organizations).values({ name: 'Other' }).returning();
     // The vendor foreign key is a single column, so the database allows this row; the query must still filter by organization.
     const { id: _id, createdAt: _c, ...rest } = mine;
@@ -194,16 +194,16 @@ describe('GET /api/open-bills', () => {
   });
 
   it('keeps exact duplicates in a stable order, by id', async () => {
-    for (let i = 0; i < 6; i++) await bill('Permobil', 'SAME', { date: '2027-01-05', cents: 100 });
+    for (let i = 0; i < 6; i++) await bill('Palmwood', 'SAME', { date: '2027-01-05', cents: 100 });
     const ids = (await list(filer)).json().groups[0].bills.map((b: any) => b.id);
     expect(ids).toEqual([...ids].sort());
     expect(ids).toHaveLength(6);
   });
 
   it('treats % and _ in q literally', async () => {
-    await bill('Permobil', '50%-OFF');
-    await bill('Permobil', 'ABC');
-    await bill('Permobil', 'A_C');
+    await bill('Palmwood', '50%-OFF');
+    await bill('Palmwood', 'ABC');
+    await bill('Palmwood', 'A_C');
     const q = async (s: string) => numbers((await list(admin, `?q=${encodeURIComponent(s)}`)).json());
     expect(await q('%')).toEqual(['50%-OFF']);
     expect(await q('A_C')).toEqual(['A_C']);
@@ -211,14 +211,14 @@ describe('GET /api/open-bills', () => {
   });
 
   it('filters by vendorId and still reports every vendor count', async () => {
-    await bill('Permobil', 'P-1');
-    await bill('Permobil', 'P-2');
-    await bill('Invacare', 'I-1');
-    const pid = await vendor('Permobil');
+    await bill('Palmwood', 'P-1');
+    await bill('Palmwood', 'P-2');
+    await bill('Ironbark', 'I-1');
+    const pid = await vendor('Palmwood');
     const body = (await list(admin, `?vendorId=${pid}`)).json();
     expect(numbers(body)).toEqual(['P-1', 'P-2']);
     expect(body).toMatchObject({ total: 3, shown: 2 });
-    expect(body.vendors.map((v: any) => [v.vendorName, v.count])).toEqual([['Invacare', 1], ['Permobil', 2]]);
+    expect(body.vendors.map((v: any) => [v.vendorName, v.count])).toEqual([['Ironbark', 1], ['Palmwood', 2]]);
     const both = (await list(admin, `?vendorId=${pid}&q=P-2`)).json();
     expect(numbers(both)).toEqual(['P-2']);
     expect(both).toMatchObject({ total: 3, shown: 1 });
@@ -235,19 +235,19 @@ describe('GET /api/open-bills', () => {
 
   it('never shows another organization\'s bills', async () => {
     const [other] = await t.db.insert(organizations).values({ name: 'Other' }).returning();
-    await bill('Permobil', 'MINE-1');
-    await bill('Permobil', 'THEIRS-1', { orgId: other!.id });
+    await bill('Palmwood', 'MINE-1');
+    await bill('Palmwood', 'THEIRS-1', { orgId: other!.id });
     await bill('Zzz Vendor', 'THEIRS-2', { orgId: other!.id });
     const body = (await list(admin)).json();
     expect(numbers(body)).toEqual(['MINE-1']);
     expect(body.total).toBe(1);
-    expect(body.vendors.map((v: any) => v.vendorName)).toEqual(['Permobil']);
+    expect(body.vendors.map((v: any) => v.vendorName)).toEqual(['Palmwood']);
     const theirVendor = await vendor('Zzz Vendor', other!.id);
     expect(numbers((await list(admin, `?vendorId=${theirVendor}`)).json())).toEqual([]);
   });
 
   it('hides Open Bills from viewers by default', async () => {
-    await bill('Permobil', 'A-1');
+    await bill('Palmwood', 'A-1');
     const res = await list(viewer);
     expect(res.statusCode).toBe(403);
     expect(res.json().error.code).toBe('FORBIDDEN');
@@ -256,7 +256,7 @@ describe('GET /api/open-bills', () => {
   });
 
   it('shows Open Bills to viewers once the admin turns the setting on, and hides them again when it is off', async () => {
-    await bill('Permobil', 'A-1');
+    await bill('Palmwood', 'A-1');
     const on = await admin.inject({ method: 'PUT', url: '/api/settings/viewers_see_open_bills', payload: { value: true } });
     expect(on.statusCode).toBe(200);
     const res = await list(viewer);

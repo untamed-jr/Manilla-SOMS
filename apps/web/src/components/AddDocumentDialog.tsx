@@ -1,16 +1,31 @@
 import { useQuery } from '@tanstack/react-query';
-import { lazy, Suspense, useRef, useState } from 'react';
-import { MAX_PART_LABEL_LENGTH, partLabel, type DocumentDto, SCAN_PARTS_OTHER_ONLY_MESSAGE, type FolderListItem, type UploadResult, type YearSummary } from '@manila/shared';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  MAX_PART_LABEL_LENGTH,
+  partLabel,
+  SCAN_PARTS_OTHER_ONLY_MESSAGE,
+  splitHeading,
+  splitStoppedMessage,
+  type DocumentDto,
+  type FolderListItem,
+  type ReadPart,
+  type Reading,
+  type SplitPages,
+  type UploadResult,
+  type YearSummary,
+} from '@manila/shared';
 import { api } from '../api.ts';
 import { canScanWithCamera } from '../config.ts';
 import type { ScanPage } from '../scan/makePdf.ts';
 import { newUploadKey } from '../uploadKey.ts';
 import { useRefreshCabinet } from '../folders.ts';
+import { BOXES, fillFrom, useReading, type BoxName } from '../reading.ts';
 import { parseCreditMemoAmount, parseDollars } from '../format.ts';
 import { useConfirmFlow, type ConfirmFlags } from './ConfirmFlow.tsx';
 import { Dialog } from './Dialog.tsx';
 import { DOC_TYPES, DocumentFields, EMPTY_FIELDS, withAmount, type DocType, type Fields, type FolderRef } from './DocumentFields.tsx';
 import { FileDrop } from './FileDrop.tsx';
+import { ReadBanner } from './ReadBanner.tsx';
 import { sendScanParts, type UploadPart } from './sendScanParts.ts';
 import type { ScanUpload } from './ScanPages.tsx';
 
@@ -34,8 +49,14 @@ type Props = {
   onAdded?: (message: string) => void;
 };
 
-/** What a request is about: kept and resent unchanged for every answer the person gives. */
-type Snapshot = { uploads: UploadPart[]; scanned: boolean; type: DocType; fields: Fields };
+/** What a request is about: kept and resent unchanged for every answer the person gives. `split`: the pages of a part. */
+type Snapshot = { uploads: UploadPart[]; scanned: boolean; type: DocType; fields: Fields; split?: SplitPages };
+
+/**
+ * A PDF Manila read as several documents, once the person chose Make separate documents: its parts, one upload key per
+ * part (made at that moment, so a repeated Save of a part never saves it twice), and which part is being checked.
+ */
+type Splitting = { parts: ReadPart[]; keys: string[]; index: number; fromPicture: boolean };
 
 const megabytes = (bytes: number) => `${Math.max(0.1, Number((bytes / (1024 * 1024)).toFixed(1)))} MB`;
 const pagesOf = (n: number) => `${n} ${n === 1 ? 'page' : 'pages'}`;
@@ -100,13 +121,80 @@ export function AddDocumentDialog({ initial = {}, onClose, onAdded }: Props) {
   const savedKeys = useRef(new Set<string>());
   const file = uploads[0]?.file ?? null;
   const inParts = uploads.length > 1;
-  const chooseFile = (chosen: File) => {
-    setUploads([{ file: chosen, uploadKey: newUploadKey() }]);
-    setScanned(false);
-    setPages([]);
-  };
   const [type, setType] = useState<DocType | null>(initial.type ?? null);
   const [fields, setFields] = useState<Fields>(EMPTY_FIELDS);
+  // True while the type on screen is the one Manila chose from a reading, not one the person picked.
+  const [typeFromReading, setTypeFromReading] = useState(false);
+  /**
+   * Another file or scan replaces the one that was read: what Manila filled from the old reading (the boxes the person
+   * has not edited, and a type Manila chose) goes with it, so nothing of it is left behind untagged.
+   */
+  const forgetReading = () => {
+    setFields((now) => {
+      const next = { ...now };
+      for (const box of readBoxes) next[box] = EMPTY_FIELDS[box];
+      if (readBoxes.has('amount') && !now.chosen) next.destination = 'open_bills';
+      return next;
+    });
+    if (typeFromReading) {
+      setType(null);
+      setTypeFromReading(false);
+    }
+    setReadBoxes(new Set());
+    setReadFilled(false);
+  };
+  const chooseFile = (chosen: File) => {
+    setUploads([{ file: chosen, uploadKey: newUploadKey() }]);
+    setSplit(null);
+    setScanned(false);
+    setPages([]);
+    setReadStopped(false);
+    forgetReading();
+  };
+  // Reading (plan 3): Manila fills only boxes the person has not touched, and tags them until the person edits them.
+  const [touched, setTouched] = useState<ReadonlySet<BoxName>>(new Set());
+  const [readBoxes, setReadBoxes] = useState<ReadonlySet<BoxName>>(new Set());
+  // Set when Save is chosen, so a reading still on its way is cancelled and never changes what was sent.
+  const [readStopped, setReadStopped] = useState(false);
+  // Whether the reading put anything on screen, so the banner never claims more than it did.
+  const [readFilled, setReadFilled] = useState(false);
+  const reader = useReading(file === null || inParts || initial.folder !== undefined || readStopped ? null : { file, source: scanned ? 'scan' : 'upload' });
+  const reading = reader.reading;
+  // A PDF holding several documents (spec 5.1): null until the person answers the offer, then kept as one or split.
+  const [split, setSplit] = useState<'kept' | Splitting | null>(null);
+  const parting = split !== null && split !== 'kept' ? split : null;
+  const offered = split === null && reading?.status === 'read' && reading.parts !== null && reading.parts.length > 1;
+  // While a part is checked, its own reading fills the boxes; while the offer is open, nothing is filled.
+  const partReading = useMemo<Reading | null>(
+    () => (parting ? { status: 'read', type: parting.parts[parting.index]!.type, fields: parting.parts[parting.index]!.fields, fromPicture: parting.fromPicture, parts: null } : null),
+    [parting],
+  );
+  const applied = parting ? partReading : offered ? null : reading;
+  const lastApplied = useRef<unknown>(null);
+  useEffect(() => {
+    if (applied?.status !== 'read' || lastApplied.current === applied) return;
+    lastApplied.current = applied;
+    const chosen = type ?? applied.type;
+    if (type === null && applied.type !== null) {
+      setType(applied.type);
+      setTypeFromReading(true);
+    }
+    const filled = fillFrom(fields, chosen, applied.fields, touched);
+    // A read total of 0.00 on an invoice pre-selects File directly, as typing it would.
+    setFields(filled.filled.includes('amount') ? withAmount(filled.fields, chosen === 'invoice' ? 'invoice' : null, filled.fields.amount) : filled.fields);
+    setReadBoxes(new Set(filled.filled));
+    setReadFilled(filled.filled.length > 0 || (type === null && applied.type !== null));
+    // fields, type and touched are read as they are when the reading arrives, which is what "not touched yet" means.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [applied]);
+  /** Every change the person makes marks those boxes as touched: Manila never overwrites them, and their tag goes. */
+  const edit = (next: Fields) => {
+    const changed = BOXES.filter((box) => next[box] !== fields[box]);
+    setFields(next);
+    if (changed.length === 0) return;
+    setTouched((now) => new Set([...now, ...changed]));
+    setReadBoxes((now) => new Set([...now].filter((box) => !changed.includes(box))));
+  };
 
   const vendors = useQuery({ queryKey: ['vendors'], queryFn: async () => (await api.get<{ vendors: { id: string; name: string }[] }>('/api/vendors')).vendors });
   const years = useQuery({ queryKey: ['years'], queryFn: () => api.get<YearSummary[]>('/api/years'), enabled: type === 'misc' && !initial.folder });
@@ -126,7 +214,14 @@ export function AddDocumentDialog({ initial = {}, onClose, onAdded }: Props) {
       form.append('file', part.file);
       form.append(
         'meta',
-        JSON.stringify({ ...meta, ...answers, ...(snap.scanned ? { source: 'scan' } : {}), uploadKey: part.uploadKey, ...(part.scanPart ? { scanPart: part.scanPart } : {}) }),
+        JSON.stringify({
+          ...meta,
+          ...answers,
+          ...(snap.scanned ? { source: 'scan' } : {}),
+          uploadKey: part.uploadKey,
+          ...(part.scanPart ? { scanPart: part.scanPart } : {}),
+          ...(snap.split ? { split: snap.split } : {}),
+        }),
       );
       const result = await api.postForm<UploadResult>('/api/documents', form);
       await refresh();
@@ -139,8 +234,27 @@ export function AddDocumentDialog({ initial = {}, onClose, onAdded }: Props) {
     const { alreadySaved } = await sendScanParts(snap.uploads, savedKeys.current, sendOne);
     return alreadySaved ? ALREADY_SAVED : 'Saved as Part 1 and Part 2.';
   }
+  /** Closing part way through a split says which pages were left unsaved; they stay in the original. */
+  const close = () => {
+    if (parting && parting.index > 0) onAdded?.(splitStoppedMessage(parting.index, parting.parts));
+    onClose();
+  };
+  // What each part of a split said when it was saved, so the closing sentence tells where every document went.
+  const partSaid = useRef<string[]>([]);
   const save = useConfirmFlow(send, (message) => {
-    onAdded?.(message);
+    // A part that is not the last moves on to the next part, which starts empty and is filled from its own reading.
+    if (parting && parting.index < parting.parts.length - 1) {
+      partSaid.current.push(message);
+      setSplit({ ...parting, index: parting.index + 1 });
+      setType(null);
+      setTypeFromReading(false);
+      setFields(EMPTY_FIELDS);
+      setTouched(new Set());
+      setReadBoxes(new Set());
+      setReadFilled(false);
+      return;
+    }
+    onAdded?.(parting ? `Saved as ${parting.parts.length} separate documents. ${[...partSaid.current, message].map((m, i) => `Document ${i + 1} of ${parting.parts.length}: ${m}`).join(' ')}` : message);
     onClose();
   }, {
     messages: type === 'invoice' ? { DUPLICATE_INVOICE: `This vendor already has invoice # ${fields.number.trim()}. File it anyway?` } : {},
@@ -148,6 +262,7 @@ export function AddDocumentDialog({ initial = {}, onClose, onAdded }: Props) {
 
   const choose = (next: DocType) => {
     setType(next);
+    setTypeFromReading(false);
     // The amount is read again for the new type, so File directly is pre-selected only for an invoice of 0.00.
     // Leaving Credit memo drops the minus it showed; going to Credit memo leaves the text alone (it is tidied on leaving the box).
     const leavingCredit = type === 'credit_memo' && next !== 'credit_memo';
@@ -170,6 +285,9 @@ export function AddDocumentDialog({ initial = {}, onClose, onAdded }: Props) {
               setPages(kept);
               setUploads(made);
               setScanned(true);
+              setSplit(null);
+              setReadStopped(false);
+              forgetReading();
               setStep('details');
             }}
           />
@@ -179,13 +297,13 @@ export function AddDocumentDialog({ initial = {}, onClose, onAdded }: Props) {
   }
   const names = inParts && type === 'misc' && fields.label.trim() !== '' ? [1, 2].map((index) => `"${partLabel(fields.label, { index, of: 2 })}"`).join(' and ') : null;
   return (
-    <Dialog title="Add document" onClose={onClose} locked={save.busy} onFileDrop={(dropped) => !save.busy && chooseFile(dropped)}>
+    <Dialog title={parting ? splitHeading(parting.index, parting.parts) : 'Add document'} onClose={close} locked={save.busy} onFileDrop={(dropped) => !save.busy && !parting && chooseFile(dropped)}>
       {/* A form only so a phone's keyboard offers Next between the boxes; Enter does nothing, and Save stays a plain button. */}
       <form onSubmit={(e) => e.preventDefault()} noValidate>
         <FileDrop
           file={file}
           onFile={chooseFile}
-          disabled={save.busy}
+          disabled={save.busy || parting !== null}
           scan={{ offered: canScanWithCamera(), summary: scanned ? scanSummary(uploads as ScanUpload[]) : null, onScan: () => setStep('scan') }}
         />
         <fieldset className="choice">
@@ -197,12 +315,24 @@ export function AddDocumentDialog({ initial = {}, onClose, onAdded }: Props) {
             </label>
           ))}
         </fieldset>
+        <ReadBanner
+          {...(parting ? { state: 'done' as const, reading: partReading } : reader)}
+          filled={readFilled}
+          offer={
+            offered && reading?.status === 'read' && reading.parts
+              ? {
+                  onKeep: () => setSplit('kept'),
+                  onSplit: () => setSplit({ parts: reading.parts!, keys: reading.parts!.map(() => newUploadKey()), index: 0, fromPicture: reading.fromPicture }),
+                }
+              : undefined
+          }
+        />
         {inParts && type !== null && type !== 'misc' && <p role="alert" className="message message--error">{SCAN_PARTS_OTHER_ONLY_MESSAGE}</p>}
         {type && (
           <DocumentFields
             type={type}
             value={fields}
-            onChange={setFields}
+            onChange={edit}
             vendors={(vendors.data ?? []).map((v) => v.name)}
             fixedFolder={initial.folder}
             openYears={openYears}
@@ -210,13 +340,31 @@ export function AddDocumentDialog({ initial = {}, onClose, onAdded }: Props) {
             folders={folders.data ?? null}
             disabled={save.busy}
             parts={inParts ? { labelMaxLength: MAX_PART_LABEL_LENGTH, names: names && `Saved as ${names}.` } : undefined}
+            readBoxes={readBoxes}
+            paidInvoices={type === 'receipt' && applied?.status === 'read' ? applied.fields.paidInvoiceNumbers : undefined}
           />
         )}
       </form>
       {save.error && <p role="alert" className="message message--error">{save.error.message}</p>}
+      {/* Nothing is saved yet, so a refused split still has a way out: add the file as one document. */}
+      {save.error && parting && parting.index === 0 && (
+        <p>
+          <button type="button" className="button button--light" disabled={save.busy} onClick={() => { save.clearError(); setSplit('kept'); }}>Keep as one document</button>
+        </p>
+      )}
       <div className="dialog__actions">
-        <button type="button" className="button button--light" disabled={save.busy} onClick={onClose}>Cancel</button>
-        <button type="button" className="button" disabled={!ready} onClick={() => type && ready && save.start({ uploads, scanned, type, fields })}>
+        <button type="button" className="button button--light" disabled={save.busy} onClick={close}>Cancel</button>
+        <button type="button" className="button" disabled={!ready} onClick={() => {
+          if (!type || !ready) return;
+          if (parting) {
+            // The reading is already done and its parts are kept; each part goes with its own pages and key.
+            const { first, last } = parting.parts[parting.index]!;
+            save.start({ uploads: [{ file: file!, uploadKey: parting.keys[parting.index]! }], scanned, type, fields, split: { first, last } });
+            return;
+          }
+          setReadStopped(true);
+          save.start({ uploads, scanned, type, fields });
+        }}>
           {save.busy ? 'Saving…' : 'Save'}
         </button>
       </div>

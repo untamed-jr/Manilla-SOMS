@@ -25,7 +25,7 @@ describe('Trash page', () => {
     await waitFor(() => expect(rows()).toHaveLength(2));
     const first = within(rows()[0]!);
     expect(first.getByText('Invoice')).toBeInTheDocument();
-    expect(first.getByText('Permobil')).toBeInTheDocument();
+    expect(first.getByText('Palmwood')).toBeInTheDocument();
     expect(first.getByText('INV-100')).toHaveClass('mono');
     expect(first.getByText('Dec 18, 2026')).toBeInTheDocument();
     expect(first.getByText('$1,234.56')).toBeInTheDocument();

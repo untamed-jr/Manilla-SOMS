@@ -77,6 +77,8 @@ const combineWorker = new URL('./pdf-combine.worker.ts', import.meta.url);
 export const BUNDLE_CHECK_BUDGET_MS = 2 * PDF_CHECK_TIMEOUT_MS;
 /** Once one PDF of a download was too slow, the rest get this long each: plenty for a normal PDF (about 0.2 to 0.4 s). */
 export const BUNDLE_CHECK_AFTER_SLOW_MS = 1000;
+/** The budget in use. A test with very many large PDFs on a slow machine raises it, so the limit under test is what it sees. */
+export const bundleTiming = { budgetMs: BUNDLE_CHECK_BUDGET_MS };
 /** The combining worker holds every page's objects at once, so it gets more room than a single check. */
 const COMBINE_LIMITS = { heapMb: 2 * PDF_WORKER_HEAP_MB, memoryMb: 2048 };
 
@@ -126,7 +128,7 @@ const refusedPdfs = new RefusedPdfs(1000, 15 * 60_000);
 export async function buildBundlePdf(dataDir: string, docs: PdfSource[]): Promise<Uint8Array> {
   const parts: CombinePart[] = [];
   let pages = 0;
-  let checkMsLeft = BUNDLE_CHECK_BUDGET_MS;
+  let checkMsLeft = bundleTiming.budgetMs;
   let slowSeen = false;
   for (const doc of docs) {
     const name = cleanFileName(doc.originalName ?? doc.sha256.slice(0, 8));

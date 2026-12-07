@@ -1,11 +1,11 @@
-import { getResponse } from 'msw';
+import { getResponse, http, HttpResponse } from 'msw';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { App } from '../App.tsx';
 import { setFileHref, setScanDemo } from '../config.ts';
 import { hasEarlierPageInApp, isStandalone } from '../standalone.ts';
 import { buildFakeApi } from '../test/fakeApi.ts';
 import { drawSamplePage } from './samplePage.ts';
-import { DEMO_PASSWORD, demoOptions } from './sample-data.ts';
+import { DEMO_PASSWORD, demoOptions, demoReading } from './sample-data.ts';
 
 export const DEMO_BANNER = 'Demo with invented data. Nothing is saved, and files cannot be opened.';
 const FILE_PAGE = '/file-unavailable';
@@ -16,7 +16,16 @@ const FILE_PAGE = '/file-unavailable';
  */
 export function installDemoApi(): () => void {
   const realFetch = globalThis.fetch;
-  const { handlers } = buildFakeApi(demoOptions());
+  const fake = buildFakeApi(demoOptions()).handlers;
+  const handlers = [
+    http.post('/api/reader/read', async ({ request }) => {
+      const form = await request.formData();
+      const file = form.get('file');
+      const meta = JSON.parse(String(form.get('meta') ?? '{}')) as { source?: string };
+      return HttpResponse.json(demoReading(file !== null && typeof file !== 'string' ? file.name : '', meta.source));
+    }),
+    ...fake,
+  ];
   setFileHref(() => `#${FILE_PAGE}`);
   setScanDemo({ offered: true, samplePage: drawSamplePage });
   globalThis.fetch = async (input, init) => {
@@ -66,6 +75,7 @@ export function DemoApp() {
               </p>
               <p>To see the "Which vendor?" question, bundle a bill with a receipt, or file a new document, and type Brightwatr as the vendor.</p>
               <p>On a computer, try Add document, then Scan with camera and Use a sample page.</p>
+              <p>To see Manila read a document, choose any PDF in Add document. A file with "two" in its name is offered a split into two documents.</p>
             </div>
           )}
           <App />

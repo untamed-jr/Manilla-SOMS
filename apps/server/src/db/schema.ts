@@ -206,6 +206,10 @@ export const documents = pgTable(
       .references(() => users.id),
     /** The random key a screen sends with an upload, so a repeated request returns this document instead of saving it twice. Never shown. */
     uploadKey: uuid('upload_key'),
+    /** For a document split from a PDF (plan 3, Task 8): the stored original's fingerprint and the pages copied from it. */
+    splitFromSha256: text('split_from_sha256'),
+    splitFirstPage: integer('split_first_page'),
+    splitLastPage: integer('split_last_page'),
   },
   (t) => [
     index('documents_org_location_idx').on(t.organizationId, t.location),
@@ -237,6 +241,12 @@ export const documents = pgTable(
       'documents_location_valid',
       sql`${t.location} in ('open_bills', 'unattached', 'bundle', 'folder', 'trash')`,
     ),
+    // Not by organization: the Trash asks whether any document anywhere still uses a stored original.
+    index('documents_split_from_idx').on(t.splitFromSha256),
+    check(
+      'documents_split_shape',
+      sql`(${t.splitFromSha256} is null and ${t.splitFirstPage} is null and ${t.splitLastPage} is null) or (${t.splitFromSha256} is not null and ${t.splitFirstPage} is not null and ${t.splitLastPage} is not null and ${t.splitFirstPage} >= 1 and ${t.splitLastPage} >= ${t.splitFirstPage})`,
+    ),
   ],
 );
 
@@ -261,5 +271,45 @@ export const auditEntries = pgTable(
   (t) => [
     index('audit_entries_org_at_idx').on(t.organizationId, t.at),
     index('audit_entries_org_vendor_idx').on(t.organizationId, t.vendorId),
+  ],
+);
+
+/**
+ * What Manila learned about where a vendor prints a detail (plan 3, D6), and the web or email addresses it learned for a
+ * vendor. A detail hint: for this vendor and type of document, `field` is the value right of or below `anchor` (a label,
+ * normalised). A marker (`relation` domain, `field` vendor, no type): `anchor` is a domain printed on that vendor's
+ * documents; its vendor is null once it has been learned for two different vendors, which makes it unusable for both.
+ */
+export const vendorReadingHints = pgTable(
+  'vendor_reading_hints',
+  {
+    id: id(),
+    organizationId: organizationId(),
+    vendorId: uuid('vendor_id').references(() => vendors.id),
+    docType: text('doc_type').$type<'invoice' | 'credit_memo' | 'receipt'>(),
+    field: text('field').$type<'vendor' | 'number' | 'date' | 'po' | 'total'>().notNull(),
+    anchor: text('anchor').notNull(),
+    relation: text('relation').$type<'right' | 'below' | 'domain'>().notNull(),
+    updatedBy: uuid('updated_by')
+      .notNull()
+      .references(() => users.id),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('vendor_reading_hints_detail_uq')
+      .on(t.organizationId, t.vendorId, t.docType, t.field)
+      .where(sql`${t.relation} <> 'domain'`),
+    uniqueIndex('vendor_reading_hints_marker_uq')
+      .on(t.organizationId, t.anchor)
+      .where(sql`${t.relation} = 'domain'`),
+    check('vendor_reading_hints_field_valid', sql`${t.field} in ('vendor', 'number', 'date', 'po', 'total')`),
+    check('vendor_reading_hints_relation_valid', sql`${t.relation} in ('right', 'below', 'domain')`),
+    check('vendor_reading_hints_doc_type_valid', sql`${t.docType} in ('invoice', 'credit_memo', 'receipt')`),
+    check('vendor_reading_hints_anchor_length', sql`char_length(${t.anchor}) between 1 and 40`),
+    check(
+      'vendor_reading_hints_shape',
+      sql`(${t.relation} = 'domain' and ${t.field} = 'vendor' and ${t.docType} is null) or (${t.relation} <> 'domain' and ${t.field} <> 'vendor' and ${t.docType} is not null and ${t.vendorId} is not null)`,
+    ),
+    check('vendor_reading_hints_no_digit_run', sql`${t.relation} = 'domain' or ${t.anchor} !~ '[0-9]{4}'`),
   ],
 );

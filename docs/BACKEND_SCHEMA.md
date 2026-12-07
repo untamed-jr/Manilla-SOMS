@@ -36,11 +36,24 @@ Migrations `0006_credit_memos_and_labels` and `0007_sign_in_throttles` are addit
 
 Migration `0008_upload_keys` is additive: existing rows keep `upload_key` null.
 
+## Plan 3 tables
+
+| Table | Columns | Notes |
+|---|---|---|
+| `vendor_reading_hints` | `id`, `organization_id`, `vendor_id` (null only for an unusable address), `doc_type` (`invoice`, `credit_memo`, `receipt`; null for an address), `field` (`vendor`, `number`, `date`, `po`, `total`), `anchor` (1 to 40 characters), `relation` (`right`, `below`, `domain`), `updated_by`, `updated_at` | Where a vendor prints a detail: the value is `right` of or `below` the label `anchor` (normalised; never a run of 4 digits). One row per organization, vendor, type and detail; a newer correction replaces the older. A `domain` row (`field` vendor, no type) is a web or email address learned for a vendor; learned for a second vendor, its `vendor_id` becomes null and it fills neither. Written in the document's own transaction. Never holds the words read from a document. |
+
+Migration `0009_vendor_reading_hints` is additive.
+
+| Table | Columns added (Task 8) | Notes |
+|---|---|---|
+| `documents` | `split_from_sha256` (text), `split_first_page` (int), `split_last_page` (int), all nullable | For a document split from a PDF that holds several: the fingerprint of the uploaded original (stored exactly as uploaded) and the pages copied from it. All three null, or all three set with `1 <= first <= last` (check `documents_split_shape`). The row's own `sha256` is the part's file, a new PDF of those whole pages copied unchanged; its `original_name` is "<name>, pages 3 to 4.pdf", from which the original's name is worked back. Index `documents_split_from_idx` (not by organization, like the Trash's file check): a permanent delete removes a stored file only when no document anywhere uses it as its `sha256` or its `split_from_sha256`. |
+
+Migration `0010_split_documents` is additive: existing rows keep the three columns null.
+
 ## Tables later plans add
 
 | Plan | Table | Holds |
 |---|---|---|
-| 3 | `vendor_reading_hints` | Where each vendor prints each detail, learned from corrections |
 | 4 | `mail_items` | Which email a document came from, its category, and any move still owed (so an email cannot be filed twice) |
 | 4 | `sender_hints` | Label corrections remembered per sender |
 | 5 | `archives` | One row per archived year: archive file, index, when archived |

@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 360" width="1280" height="360">
+  <!-- README banner: the app icon beside the name. Same drawing as apps/web/icons/icon.svg. -->
+  <defs>
+    <clipPath id="m"><path d="M96 408V104h78l82 132 82-132h78v304h-80V248l-80 124-80-124v160z"/></clipPath>
+  </defs>
+  <rect width="1280" height="360" rx="28" fill="#E7E3DA"/>
+  <g transform="translate(90 50) scale(0.5078)">
+    <rect width="512" height="512" rx="96" fill="#2F363C"/>
+    <g transform="translate(256 256) scale(0.85) translate(-256 -256)">
+      <g clip-path="url(#m)">
+        <rect width="512" height="512" fill="#EBD59C"/>
+        <rect y="104" width="512" height="10" fill="#E3C87F"/>
+        <rect x="96" y="202" width="80" height="6" fill="#2F363C"/><rect x="336" y="202" width="80" height="6" fill="#2F363C"/>
+        <rect x="96" y="304" width="80" height="6" fill="#2F363C"/><rect x="336" y="304" width="80" height="6" fill="#2F363C"/>
+      </g>
+      <g fill="#2F363C">
+        <rect x="114" y="146" width="44" height="10" rx="5"/><rect x="354" y="146" width="44" height="10" rx="5"/>
+        <rect x="114" y="248" width="44" height="10" rx="5"/><rect x="354" y="248" width="44" height="10" rx="5"/>
+        <rect x="114" y="350" width="44" height="10" rx="5"/><rect x="354" y="350" width="44" height="10" rx="5"/>
+      </g>
+      <g fill="none" stroke="#2F363C" stroke-width="3">
+        <rect x="124" y="124" width="24" height="14"/><rect x="364" y="124" width="24" height="14"/>
+        <rect x="124" y="226" width="24" height="14"/><rect x="364" y="226" width="24" height="14"/>
+        <rect x="124" y="328" width="24" height="14"/><rect x="364" y="328" width="24" height="14"/>
+      </g>
+    </g>
+  </g>
+  <text x="400" y="190" font-family="Georgia, 'Times New Roman', serif" font-size="128" font-weight="700" fill="#2B2620">Manila</text>
+  <text x="404" y="252" font-family="'Helvetica Neue', Arial, sans-serif" font-size="34" fill="#4A4339">A digital filing cabinet for vendor invoices</text>
+</svg>

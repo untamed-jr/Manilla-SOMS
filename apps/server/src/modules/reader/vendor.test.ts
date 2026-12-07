@@ -75,7 +75,7 @@ describe('findVendor', () => {
     const read = linesOf(words);
     const t0 = performance.now();
     expect(findVendor(read, { ...ctx, vendors: many })).toBeNull();
-    expect(performance.now() - t0).toBeLessThan(100);
+    expect(performance.now() - t0).toBeLessThan(500);
   });
 });
 

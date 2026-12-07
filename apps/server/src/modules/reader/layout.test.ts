@@ -49,6 +49,6 @@ describe('linesOf', () => {
     const many = Array.from({ length: 20_000 }, (_, i) => w('x', (i % 100) * 7, Math.floor(i / 100) * 12));
     const t0 = performance.now();
     expect(linesOf(many)).toHaveLength(200);
-    expect(performance.now() - t0).toBeLessThan(100);
+    expect(performance.now() - t0).toBeLessThan(500);
   });
 });

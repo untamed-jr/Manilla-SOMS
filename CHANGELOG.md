@@ -1,8 +1,12 @@
 # Changelog
 
-What changed in each version, in plain English. Versions use x.y.z. Releases before go-live are `0.y.z-beta`.
+What changed in each version, in plain English. Versions follow the owner's rules in `VERSIONING.md`: everything before go-live is a beta (v0.y.z), and go-live is v1.0. Versions 0.1.0 to 0.3.0 were first written `0.y.z-beta`; their numbers are unchanged.
 
-## 0.3.0-beta
+## Unreleased
+
+- Version labels now use the owner's standard style (`v0.3.0`, no `-beta` ending). The app still shows **Beta 0.3.0**: any version before 1.0 is shown as a beta.
+
+## v0.3.0 (beta)
 
 Manila now works on a phone and can scan paper with the phone's camera. Not yet installed on the office server.
 
@@ -23,7 +27,7 @@ Coming later: the live camera scanner (a camera view that outlines the page and 
 
 Still open for the owner: after Part 1 of a two-part scan has saved, changing the label or the pages before pressing Save again is not guarded (Part 2 would get a different label, or Part 1 would be saved twice). It is rare and does not block anything.
 
-## 0.2.0-beta
+## v0.2.0 (beta)
 
 Everything you asked for after trying the first version is built. Not yet installed on the office server.
 
@@ -43,7 +47,7 @@ Everything you asked for after trying the first version is built. Not yet instal
 
 Still open for the owner: whether to keep the **Reset all sign-in waits** button, and whether Manila should remember a corrected vendor spelling.
 
-## 0.1.0-beta
+## v0.1.0 (beta)
 
 The core cabinet works from end to end. Not yet installed on the office server.
 

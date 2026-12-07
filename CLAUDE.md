@@ -60,7 +60,7 @@ The owner wants to avoid wasting usage and does not know when a model change is 
 
 ## Versions
 
-The version lives in the root `package.json`. Pre-release versions are `0.y.z-beta`. Every release adds a plain-English entry to `CHANGELOG.md` and a git tag. Do not bump the major version without the owner's say-so.
+The version lives in the root `package.json`. Follow the owner's versioning rules in `VERSIONING.md` (updated 2026-11-07): before go-live every release is a numbered beta of 1.0, written `v1.0-beta.1`, `v1.0-beta.2` … in tags and titles and `1.0.0-beta.1` in `package.json`, then `v1.0-rc.1`, then go-live `v1.0`. Releases up to 0.3.0 keep their numbers; the app shows versions before 1.0 as "Beta" (update `displayVersion` for the `-beta.N` form in the first beta). Every release adds a plain-English entry to `CHANGELOG.md`, a git tag and a GitHub Release. Do not bump the major version without the owner's say-so.
 
 ## Commands
 
@@ -78,3 +78,33 @@ Added by Plan 1, Task 1.
 - End-to-end: `pnpm e2e` (builds the screens, then drives a real browser, first at computer size and then in phone emulation (390 and 320 pixels wide, touch), against a throwaway server with test-only users; see `e2e/server.ts`)
 - How well the reader finds the details, on a folder of real documents (prints only counts): `pnpm read-check "<full path of the folder>" --answers "<full path of the answers .tsv>" --org "<company name>" --learn` (see README "Checking how well Manila reads")
 - Clear sign-in waits in an emergency: `pnpm --filter @manila/server reset-sign-in <username>` or `--all` (run on the server; see README "Running it")
+See AGENTS.md for DeFi Command Center status rules.
+
+<!-- project-desk:status -->
+## Project Desk status
+
+This repo's `PROJECT_BULLETIN.yml` feeds the owner's Project Desk dashboard, which reads it every few hours. Keep it current:
+
+- At the start of a work session, read it to see where the project stands. Then set `status: working`, commit and push that one-line change right away, so the desk shows an AI is on it.
+- Whenever the situation changes, and before your last commit of a session, update these fields and commit the file together with your work:
+  - `status`, one of:
+    - `needs-you`: you can't go further until the owner answers, decides, approves or sends something
+    - `waiting`: blocked on someone else (a client, a teammate, a supplier, a review)
+    - `active`: work is moving and nobody is blocked
+    - `live`: shipped and running, still getting improvements
+    - `working`: only while you are working right now; change it to one of the above when you finish
+  - `waiting_on`: for `needs-you`, exactly what the owner must do (one short sentence); for `waiting`, who and what. Leave it empty otherwise.
+  - `next_action`: the single next thing to do, in one plain sentence
+  - `summary`: one or two plain sentences on what this is and where it stands
+  - `updated_at`: today's date (YYYY-MM-DD)
+- Never set `status` to `idea`, `paused`, `done` or `dropped` yourself; only the owner decides those. If the file says one of them and you are doing real work on the project, set it to `working` (then `active` or another status when you finish).
+- Write in plain language. The owner reads this on a phone.
+
+<!-- owner:versioning -->
+## Versions and releases
+
+Follow the owner's versioning rules in `VERSIONING.md` for every version number, CHANGELOG.md entry, Git tag and
+GitHub Release. That file also shows this project's version history and which tags and releases still need to be
+created. When you release a version, add it to the history table there in the same commit; GitHub then creates its tag and Release.
+If older notes in this repo describe a different numbering style, these rules win for new versions; never renumber
+a version that was already released.

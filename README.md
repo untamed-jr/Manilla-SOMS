@@ -8,7 +8,7 @@ First customer: Example Medical Supplies. Target: version 1.0.0 live on January 
 
 ## Status
 
-Design approved. Plan 1 (core cabinet), Plan 1b (the owner's changes after trying Plan 1) and Plan 2 (phone layout, iPhone app and built-in scanner) are built (0.3.0-beta). Plan 1 and 1b gave: sign-in with a slowdown after repeated wrong passwords, the cabinet and its folders, one Add document flow (invoices, receipts, credit memos, other documents), Open Bills and Receipts waiting, Manila asking before it creates a vendor or folder, Edit details, bundling a receipt with its invoices and credit memos, the combined PDF, the Trash, users and the audit trail. Plan 2 added: every screen fits a phone with a Menu, Manila can be added to an iPhone's Home Screen and opens full screen with a Back button, and Add document can scan paper with the phone's camera using Manila's own scanner (it finds, straightens and trims the page and keeps its colours; one PDF per scan, up to 50 pages, longer scans in two parts), with safe retries on a poor connection. Current version: 0.3.0-beta. Plans 3 to 7 are not built yet.
+Design approved. Plan 1 (core cabinet), Plan 1b (the owner's changes after trying Plan 1) and Plan 2 (phone layout, iPhone app and built-in scanner) are built (v0.3.0). Plan 1 and 1b gave: sign-in with a slowdown after repeated wrong passwords, the cabinet and its folders, one Add document flow (invoices, receipts, credit memos, other documents), Open Bills and Receipts waiting, Manila asking before it creates a vendor or folder, Edit details, bundling a receipt with its invoices and credit memos, the combined PDF, the Trash, users and the audit trail. Plan 2 added: every screen fits a phone with a Menu, Manila can be added to an iPhone's Home Screen and opens full screen with a Back button, and Add document can scan paper with the phone's camera using Manila's own scanner (it finds, straightens and trims the page and keeps its colours; one PDF per scan, up to 50 pages, longer scans in two parts), with safe retries on a poor connection. Current version: v0.3.0 (beta). Plans 3 to 7 are not built yet.
 
 ## Where things are
 
@@ -94,4 +94,4 @@ Results are in the repository on GitHub under the **Actions** tab (everyday chec
 
 ## Versions
 
-Versions use x.y.z: x for major changes, y for small features, z for fixes. Releases before go-live are `0.y.z-beta` and display as "Beta 0.y.z". Go-live is 1.0.0.
+Versions follow the owner's rules in `VERSIONING.md`: before go-live every release is a numbered beta (`v1.0-beta.1`, `v1.0-beta.2` …), then a release candidate `v1.0-rc.1`, then go-live `v1.0`. After that, `v1.1` adds features and `v1.0.1` fixes. Releases up to 0.3.0 keep their old numbers.

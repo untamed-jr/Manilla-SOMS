@@ -30,7 +30,14 @@ Real invoices never go into the project. The check prints only counts: how many 
 
 Easiest way: **ask the coordinator** to run it. Upload a folder of 20 to 50 real invoices, credit memos and receipts to the session. The coordinator keeps them outside the project, builds an answer key, runs the check, deletes the files, and tells you the counts. Please include some scans, some receipts of different kinds (card, bank, emailed), some statements, and a few PDFs that hold two documents.
 
-On your own computer instead (needs the project set up, see the README): put copies of the files in a folder such as `C:\manila-samples`, open the project's terminal, and run `pnpm read-check "C:\manila-samples" --org "Your Company Name"`. Without an answers file it counts how many were read, how many from pictures, how many splits were offered and how long each took. For right and wrong counts it also needs an answers file (the README, "Checking how well Manila reads", says exactly how it is written); the coordinator can make one for you.
+On your own computer instead (the project must already be set up, see the README):
+
+1. Make a folder, for example `C:\manila-samples`, and put **copies** of 20 or more real invoices, credit memos and receipts in it. Never put them inside the `manilla` project folder.
+2. Open a terminal in the project folder (in File Explorer, open the `manilla` folder, click the address bar, type `cmd`, press Enter).
+3. Type `pnpm read-check "C:\manila-samples" --org "Your Company Name"` and press Enter (use your own company name, so Manila never takes it for a vendor). After a minute or two it prints counts: how many documents were read, how many from pictures, how many splits were offered, and how long a file took. It does not say whether the details were right.
+4. For right, blank and wrong counts it needs an answers file: a plain text file with a line for each document saying what it really is (type, vendor, number, date, PO, total). The README, "Checking how well Manila reads", gives the exact layout. Ask the coordinator to help you make one, or to make it from a folder you upload. Then add it to the command: `pnpm read-check "C:\manila-samples" --answers "C:\manila-answers.tsv" --org "Your Company Name" --learn`. The `--learn` part then also shows how much better Manila reads after you correct one document per vendor.
+5. Send the coordinator only the counts it prints. They contain no file names, words or amounts.
+6. When you are done, delete the folder with the copies if you no longer need it.
 
 What we are aiming for (on 56 real documents): the type right at least 52, the vendor 46, the number 47, the date 50, the PO 44 and the total 50, with almost nothing wrong; all documents holding two documents offered a split.
 

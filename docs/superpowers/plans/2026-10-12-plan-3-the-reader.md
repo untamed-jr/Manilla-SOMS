@@ -15,7 +15,7 @@
 
 **Spec:** `docs/superpowers/specs/2026-10-06-manila-design.md`: section 7 (Automatic reading), 5.1 (Add document), 5.3 (receipt amount "from Plan 3"), 5.4 (Invoice suggestions), 6.2 step 2 (the confirm wording), 11.2 (Reader: PDF text extraction, Tesseract OCR), 11.3 (vendor reading hints), and the **Amendments of October 12, 2026** (split documents; total rather than balance due; how reading and learning work).
 
-**Ends at:** `0.4.0-beta`.
+**Ends at:** `v0.4.0`.
 
 **Coordinator:** Sonnet, medium effort, in a fresh session. Each task names the implementer and reviewer models; pass them when spawning subagents ("This switches automatically. You don't need to do anything.").
 
@@ -42,7 +42,7 @@ Usage budget rules apply: the cheapest model that can do the job, one reviewer p
 | 6. Invoice suggestions | Sonnet, medium | One Sonnet, medium | Read-only; nothing is ever ticked for the person |
 | 7. The accuracy check, and tuning | Sonnet, medium (tuning rounds: Sonnet, medium) | One Sonnet, medium | Measurement runs: Haiku (run and report counts) |
 | 8. Split a PDF that holds more than one document | Opus, high | Two Opus, high | Originals, the file store and the Trash (full process) |
-| 9. Journeys, owner checklist, release `0.4.0-beta` | Sonnet, medium | One Sonnet, medium | Tests and release work |
+| 9. Journeys, owner checklist, release `v0.4.0` | Sonnet, medium | One Sonnet, medium | Tests and release work |
 | Coordinating (the main session) | Sonnet, medium | | The plan carries the decisions |
 | Final whole-branch review (after Task 9) | Opus, high | | |
 
@@ -388,19 +388,19 @@ Also: all 3 files holding two documents get the right split offer and no other f
 
 - [x] **Steps 1 to 5**, plus the PostgreSQL run. Commit `feat: split a PDF that holds more than one document, keeping the original`.
 
-### Task 9: Journeys, owner checklist, release `0.4.0-beta`
+### Task 9: Journeys, owner checklist, release `v0.4.0`
 
 **Models:** implementer Sonnet, medium; one reviewer Sonnet, medium. The final whole-branch review after this task is Opus, high.
 
-**Files:** create `e2e/reader.spec.ts`, `docs/checklists/plan-3-owner-checklist.md`; modify `apps/web/src/demo/*` (the demo's stand-in reader: an invented reading for the sample page and for a sample PDF), `CHANGELOG.md`, `package.json` (`0.4.0-beta`), the tests that expect "Beta 0.3.0", `README.md` (Status, `read-check`), `docs/IMPLEMENTATION_PLAN.md` (status), `docs/APP_FLOW.md` and `docs/DESIGN_BRIEF.md` (the confirm screen, Suggested, the split offer).
+**Files:** create `e2e/reader.spec.ts`, `docs/checklists/plan-3-owner-checklist.md`; modify `apps/web/src/demo/*` (the demo's stand-in reader: an invented reading for the sample page and for a sample PDF), `CHANGELOG.md`, `package.json` (`v0.4.0`), the tests that expect "Beta 0.3.0", `README.md` (Status, `read-check`), `docs/IMPLEMENTATION_PLAN.md` (status), `docs/APP_FLOW.md` and `docs/DESIGN_BRIEF.md` (the confirm screen, Suggested, the split offer).
 
 **Journeys** (`reader.spec.ts`; invented fixtures written by the test with pdf-lib): (1) computer: drop an invented invoice PDF on Add document; the boxes fill with **Read by Manila**; correct the PO; Save; the bill is in Open Bills; as Admin the audit trail shows the entry. (2) the same vendor's next invoice fills the PO from the hint. (3) phone project: a scanned page (the OCR fixture inside a scan PDF) fills the number and total and shows the picture note. (4) Receipts waiting: Attach to bills shows **Suggested**; **Accept suggestions** ticks; attach. (5) Split: a two-invoice PDF, **Make 2 separate documents**, save both, open the original from one. (6) A busy or failed reading leaves blank boxes and Save still works.
 
 **Owner checklist** (`plan-3-owner-checklist.md`), in plain words: (A) on the demo: what the confirm screen looks like, the tags, a changed detail, the split offer; (B) on your own computer, step by step: put a copy of a folder of real invoices somewhere, run the accuracy check (exact keystrokes, as for `pnpm phone`), and send the coordinator only the counts it prints; (C) after Plan 7, on the real server: add five real invoices, one credit memo, one receipt and one phone scan, and note for each which details were filled, which were wrong, and how long reading took; correct one vendor's PO and add another of that vendor's invoices; split a vendor PDF that holds two documents; attach a waiting receipt with suggestions. What is checked only by tests: hostile files, the network block, the other organization.
 
-**CHANGELOG `0.4.0-beta`:** Manila reads invoices, credit memos and receipts on the server and fills in the details for you to check; nothing is saved until you press Save; scans and photos are read too, less accurately; it fills in the total, not the balance due; it learns where each vendor prints its details when you correct it; matching open invoices are suggested when attaching a waiting receipt; a PDF holding two documents can be split, keeping the original; nothing is sent outside the server.
+**CHANGELOG `v0.4.0`:** Manila reads invoices, credit memos and receipts on the server and fills in the details for you to check; nothing is saved until you press Save; scans and photos are read too, less accurately; it fills in the total, not the balance due; it learns where each vendor prints its details when you correct it; matching open invoices are suggested when attaching a waiting receipt; a PDF holding two documents can be split, keeping the original; nothing is sent outside the server.
 
-- [ ] **Steps 1 to 4** (`pnpm -r test && pnpm typecheck && pnpm e2e`, then CI green on the pushed commit). **Step 5:** Commit `chore: release 0.4.0-beta`, then tag `v0.4.0-beta` locally (pushing tags is the owner's call; see `docs/HANDOFF.md`).
+- [ ] **Steps 1 to 4** (`pnpm -r test && pnpm typecheck && pnpm e2e`, then CI green on the pushed commit). **Step 5:** Commit `chore: release 0.4.0-beta`, the tag and GitHub Release are made automatically from `VERSIONING.md` when the branch reaches `main`; owner's decision of December 7, 2026: 0.x numbering until building is complete, then numbered betas.
 
 ## Plan 1, 1b and 2 carry-overs
 

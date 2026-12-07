@@ -6,7 +6,7 @@ What changed in each version, in plain English. Versions follow the owner's rule
 
 Nothing yet.
 
-## v0.4.0 (Plan 3: the reader and the confirm screen)
+## v0.4.0 (December 7, 2026): Plan 3, the reader and the confirm screen
 
 Manila now reads your documents for you. Not yet installed on the office server.
 

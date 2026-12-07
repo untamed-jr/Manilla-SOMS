@@ -85,6 +85,8 @@ a { color: inherit; }
 .app-bar .app-bar__back { min-width: var(--target); min-height: var(--target); padding: 0 0.75rem 0 0.5rem; gap: 0.125rem; }
 .app-bar__chevron { font-size: 1.75rem; line-height: 1; margin-top: -0.125rem; }
 .app-bar__nav { display: flex; flex-wrap: wrap; gap: 0 0.25rem; }
+/* On the narrowest phones Back, the name and Menu need the room. */
+@media (max-width: 359px) { .app-bar__name .logo { display: none; } }
 .app-bar__link {
   display: inline-flex;
   align-items: center;

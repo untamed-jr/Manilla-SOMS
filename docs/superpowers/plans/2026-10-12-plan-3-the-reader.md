@@ -240,9 +240,9 @@ docs/checklists/plan-3-owner-checklist.md                                       
 
 **Tests (write first):** a three-page invented invoice (`fixtures.ts`, pdf-lib standard fonts) gives the right words in reading order with positions; a rotated page gives upright positions; a picture-only page is marked `picture`; a locked PDF is refused; the Plan 2 hostile PDFs (bomb, page-tree loop, many objects) are stopped and the next reading works; a reading never takes a `pdfSlots` slot (a scan check runs while a reading is stuck); a 31-page PDF is read on pages 1 to 30 only; with network functions throwing, reading completes; `linesOf` builds header-over-value tables and split cells correctly.
 
-- [ ] **Step 1:** Write the failing tests. **Step 2:** Run `pnpm --filter @manila/server test`: FAIL.
-- [ ] **Step 3:** Implement. **Step 4:** Run the server tests and `pnpm typecheck`: PASS.
-- [ ] **Step 5:** Commit `feat: read the text of a PDF with positions, in a guarded worker`.
+- [x] **Step 1:** Write the failing tests. **Step 2:** Run `pnpm --filter @manila/server test`: FAIL.
+- [x] **Step 3:** Implement. **Step 4:** Run the server tests and `pnpm typecheck`: PASS.
+- [x] **Step 5:** Commit `feat: read the text of a PDF with positions, in a guarded worker`.
 
 ### Task 2: Reading pictures (OCR)
 
@@ -258,7 +258,7 @@ docs/checklists/plan-3-owner-checklist.md                                       
 
 **Tests (write first):** the fixture page reads at least 90 per cent of its words and every one of its number, date and total exactly; the same page inside a scan PDF (one JPEG per page, made with pdf-lib as Plan 2's scan) and with `/Rotate 90` reads the same; a PNG and a HEIC of it read the same; a 30000 by 30000 picture is refused before decoding; a picture kind that cannot be read is skipped; a job over its time is stopped and the next job works; with network functions throwing, OCR completes. Keep OCR tests to a handful (each takes seconds).
 
-- [ ] **Steps 1 to 5** as Task 1. Commit `feat: read scans and photos with Tesseract on the server`.
+- [x] **Steps 1 to 5** as Task 1. Commit `feat: read scans and photos with Tesseract on the server`.
 
 ### Task 3: Finding the details
 
@@ -288,7 +288,7 @@ docs/checklists/plan-3-owner-checklist.md                                       
 14. Split: two invoices on pages 1 and 2; a credit memo on pages 1 to 2 (page 2 fine print) then an invoice on 3 to 4; an 8-page invoice with its header and number on every page plus a fine-print page (one part); a 5-page service bill whose later pages are reports with no number (one part).
 15. Hostile text: 20,000 words of repeated symbols are handled in under 100 ms.
 
-- [ ] **Steps 1 to 5** as Task 1. Commit `feat: find the type, vendor, number, date, PO and total in what was read`.
+- [x] **Steps 1 to 5** as Task 1. Commit `feat: find the type, vendor, number, date, PO and total in what was read`.
 
 ### Task 4: The read request and vendor reading hints
 
@@ -305,7 +305,7 @@ docs/checklists/plan-3-owner-checklist.md                                       
 
 **Tests (write first):** the read request answers the fields of an invented invoice, stores no file (the data folder is unchanged), adds no row and no audit entry; a Viewer gets 403; a hostile PDF answers `nothing`; a stuck reading makes the next request answer `busy` after the wait; saving after a corrected PO writes one hint and `after.reading.learned` contains `po`; the next reading of that vendor's lookalike uses it; a save refused by a question writes no hint; a second organization reading the same file is not affected by the first one's hints and markers; a domain saved for two vendors fills neither; no hint anchor has 4 digits in a row; with the cache emptied (restart), saving learns nothing and still saves.
 
-- [ ] **Steps 1 to 5** as Task 1, plus the PostgreSQL run. Commit `feat: the read request, and Manila learns where each vendor prints its details`.
+- [x] **Steps 1 to 5** as Task 1, plus the PostgreSQL run. Commit `feat: the read request, and Manila learns where each vendor prints its details`.
 
 ### Task 5: The confirm screen
 
@@ -384,7 +384,7 @@ Also: all 3 files holding two documents get the right split offer and no other f
 - `DocumentDto` gains `splitFrom: { first: number; last: number; originalName: string } | null`. `GET /api/documents/:id/original` streams the original (404 when not split), with the same role and location rules as `/file`.
 - **Screen:** when the reading has `parts`, `ReadBanner` shows "This PDF seems to hold 2 documents: pages 1 to 2 (credit memo CM-7) and pages 3 to 4 (invoice 100)." with **Make 2 separate documents** and **Keep as one document**. After **Make …** the dialog heading says "Document 1 of 2: pages 1 to 2", filled from that part's reading; **Save** saves it through the usual questions, then the dialog moves to "Document 2 of 2: pages 3 to 4". Closing after document 1: "Document 1 of 2 was saved. Pages 3 to 4 were not saved as a document; they stay in the original, which you can open from document 1." A split document's row and Edit details show "Made from pages 3 to 4 of <file name>" and **Open the original**.
 
-**Tests (write first):** Review Focus 10, plus: a 1-page part; refusing `last` past the end, `split` on a JPEG, `split` with `scanPart`; each part asks its own questions (vendor, duplicate, folder) and keeps its own upload key; a repeated part request returns the saved part; a Viewer can open the original of a filed part but not of an open bill; the screen flow through two parts, and closing after the first.
+**Tests (write first):** Review Focus 10, plus: a 1-page part; refusing `last` past the end, `split` on a JPEG, `split` with `scanPart`; each part asks its own questions (vendor, duplicate, folder) and keeps its own upload key; a repeated part request returns the saved part; only an Admin or a Filer can open the original (a Viewer gets 403, owner decision of December 7, 2026); the screen flow through two parts, and closing after the first.
 
 - [x] **Steps 1 to 5**, plus the PostgreSQL run. Commit `feat: split a PDF that holds more than one document, keeping the original`.
 
@@ -400,7 +400,7 @@ Also: all 3 files holding two documents get the right split offer and no other f
 
 **CHANGELOG `v0.4.0`:** Manila reads invoices, credit memos and receipts on the server and fills in the details for you to check; nothing is saved until you press Save; scans and photos are read too, less accurately; it fills in the total, not the balance due; it learns where each vendor prints its details when you correct it; matching open invoices are suggested when attaching a waiting receipt; a PDF holding two documents can be split, keeping the original; nothing is sent outside the server.
 
-- [ ] **Steps 1 to 4** (`pnpm -r test && pnpm typecheck && pnpm e2e`, then CI green on the pushed commit). **Step 5:** Commit `chore: release 0.4.0-beta`, the tag and GitHub Release are made automatically from `VERSIONING.md` when the branch reaches `main`; owner's decision of December 7, 2026: 0.x numbering until building is complete, then numbered betas.
+- [x] **Steps 1 to 4** (`pnpm -r test && pnpm typecheck && pnpm e2e`, then CI green on the pushed commit). **Step 5:** Commit `chore: release 0.4.0-beta`, the tag and GitHub Release are made automatically from `VERSIONING.md` when the branch reaches `main`; owner's decision of December 7, 2026: 0.x numbering until building is complete, then numbered betas.
 
 ## Plan 1, 1b and 2 carry-overs
 

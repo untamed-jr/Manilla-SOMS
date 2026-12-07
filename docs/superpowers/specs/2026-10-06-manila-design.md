@@ -507,7 +507,7 @@ Version numbers use the form **x.y.z**:
 - **y (minor):** small new features and improvements
 - **z (patch):** bug fixes, spelling corrections and error fixes
 
-Until go-live, releases are beta and numbered **0.y.z-beta**, shown in the app as "Beta 0.4.0" for example. The go-live release on January 1, 2027 is **1.0.0**.
+While Manila is being built and only the owner tests it, each plan is a release numbered **0.y.z** (v0.4.0), shown in the app as "Beta 0.4.0". When building is complete and employees start testing, releases are numbered betas of the launch version (**v1.0-beta.1**, v1.0-beta.2 …, shown as "1.0 Beta 1"), then a release candidate, and the go-live release on January 1, 2027 is **1.0.0** (owner's decision, December 7, 2026; see `VERSIONING.md`).
 
 The version is shown at the bottom of every screen. Every release is listed in a CHANGELOG file in plain English and tagged in GitHub.
 

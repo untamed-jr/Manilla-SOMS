@@ -3,7 +3,7 @@ import { fileHref } from '../config.ts';
 import { fileLinkNote, fileLinkTarget } from '../standalone.ts';
 
 /** "Made from pages 3 to 4 of bills.pdf" and, for Admins and Filers only, Open the original, for a document split from a PDF (spec 5.1). */
-export function SplitFrom({ document: d, canOpen = true }: { document: DocumentDto; canOpen?: boolean }) {
+export function SplitFrom({ document: d, canOpen }: { document: DocumentDto; canOpen: boolean }) {
   if (!d.splitFrom) return null;
   return (
     <p className="muted">

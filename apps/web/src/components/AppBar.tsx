@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react';
+import { Logo } from './Logo.tsx';
 import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import type { Role } from '@manila/shared';
 import { useSession } from '../auth.tsx';
@@ -64,7 +65,7 @@ export function AppBar() {
           <span aria-hidden="true" className="app-bar__chevron">‹</span> Back
         </button>
       )}
-      <NavLink to="/" className="app-bar__name">{PRODUCT_NAME}</NavLink>
+      <NavLink to="/" className="app-bar__name"><Logo size={26} />{PRODUCT_NAME}</NavLink>
       {user && (
         <>
           <button

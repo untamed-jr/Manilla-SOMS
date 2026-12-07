@@ -28,7 +28,7 @@ The coordinator sends you the demo link (invented data only; nothing is saved). 
 
 Real invoices never go into the project. The check prints only counts: how many were right, blank and wrong for each detail, and which document number (in the list, not its name) missed something. It never shows a file name, a word or an amount.
 
-Easiest way: **ask the coordinator** to run it. Upload a folder of 20 to 50 real invoices, credit memos and receipts to the session. The coordinator keeps them outside the project, builds an answer key, runs the check, deletes the files, and tells you the counts. Please include some scans, some receipts of different kinds (card, bank, emailed), some statements, and a few PDFs that hold two documents.
+Two ways to do it. **Doing it on your own computer (below) keeps your real invoices on your computer.** The other way is to **upload a folder to the coordinator's session**: that sends your real documents to the AI service that powers the coordinator, which is a different thing from Manila itself (Manila never sends anything out). If you choose it, the coordinator keeps the files outside the project, builds the answer key, runs the check, deletes the files and tells you the counts. Include some scans, receipts of different kinds (card, bank, emailed), some statements and a few PDFs that hold two documents.
 
 On your own computer instead (the project must already be set up, see the README):
 

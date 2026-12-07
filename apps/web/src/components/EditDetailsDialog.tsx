@@ -153,7 +153,7 @@ export function EditDetailsDialog({ document: d, onClose, onSaved }: Props) {
   const shown = problem ?? save.error?.message ?? null;
   return (
     <Dialog title="Edit details" onClose={onClose} locked={save.busy}>
-      <SplitFrom document={d} />
+      <SplitFrom document={d} canOpen />
       {/* A form only so a phone's keyboard offers Next between the boxes; Enter does nothing, and Save stays a plain button. */}
       <form onSubmit={(e) => e.preventDefault()} noValidate>
         {d.type === 'misc' ? (

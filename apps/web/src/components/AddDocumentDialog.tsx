@@ -121,17 +121,36 @@ export function AddDocumentDialog({ initial = {}, onClose, onAdded }: Props) {
   const savedKeys = useRef(new Set<string>());
   const file = uploads[0]?.file ?? null;
   const inParts = uploads.length > 1;
+  const [type, setType] = useState<DocType | null>(initial.type ?? null);
+  const [fields, setFields] = useState<Fields>(EMPTY_FIELDS);
+  // True while the type on screen is the one Manila chose from a reading, not one the person picked.
+  const [typeFromReading, setTypeFromReading] = useState(false);
+  /**
+   * Another file or scan replaces the one that was read: what Manila filled from the old reading (the boxes the person
+   * has not edited, and a type Manila chose) goes with it, so nothing of it is left behind untagged.
+   */
+  const forgetReading = () => {
+    setFields((now) => {
+      const next = { ...now };
+      for (const box of readBoxes) next[box] = EMPTY_FIELDS[box];
+      if (readBoxes.has('amount') && !now.chosen) next.destination = 'open_bills';
+      return next;
+    });
+    if (typeFromReading) {
+      setType(null);
+      setTypeFromReading(false);
+    }
+    setReadBoxes(new Set());
+    setReadFilled(false);
+  };
   const chooseFile = (chosen: File) => {
     setUploads([{ file: chosen, uploadKey: newUploadKey() }]);
     setSplit(null);
     setScanned(false);
     setPages([]);
     setReadStopped(false);
-    setReadBoxes(new Set());
-    setReadFilled(false);
+    forgetReading();
   };
-  const [type, setType] = useState<DocType | null>(initial.type ?? null);
-  const [fields, setFields] = useState<Fields>(EMPTY_FIELDS);
   // Reading (plan 3): Manila fills only boxes the person has not touched, and tags them until the person edits them.
   const [touched, setTouched] = useState<ReadonlySet<BoxName>>(new Set());
   const [readBoxes, setReadBoxes] = useState<ReadonlySet<BoxName>>(new Set());
@@ -156,7 +175,10 @@ export function AddDocumentDialog({ initial = {}, onClose, onAdded }: Props) {
     if (applied?.status !== 'read' || lastApplied.current === applied) return;
     lastApplied.current = applied;
     const chosen = type ?? applied.type;
-    if (type === null && applied.type !== null) setType(applied.type);
+    if (type === null && applied.type !== null) {
+      setType(applied.type);
+      setTypeFromReading(true);
+    }
     const filled = fillFrom(fields, chosen, applied.fields, touched);
     // A read total of 0.00 on an invoice pre-selects File directly, as typing it would.
     setFields(filled.filled.includes('amount') ? withAmount(filled.fields, chosen === 'invoice' ? 'invoice' : null, filled.fields.amount) : filled.fields);
@@ -225,6 +247,7 @@ export function AddDocumentDialog({ initial = {}, onClose, onAdded }: Props) {
       partSaid.current.push(message);
       setSplit({ ...parting, index: parting.index + 1 });
       setType(null);
+      setTypeFromReading(false);
       setFields(EMPTY_FIELDS);
       setTouched(new Set());
       setReadBoxes(new Set());
@@ -239,6 +262,7 @@ export function AddDocumentDialog({ initial = {}, onClose, onAdded }: Props) {
 
   const choose = (next: DocType) => {
     setType(next);
+    setTypeFromReading(false);
     // The amount is read again for the new type, so File directly is pre-selected only for an invoice of 0.00.
     // Leaving Credit memo drops the minus it showed; going to Credit memo leaves the text alone (it is tidied on leaving the box).
     const leavingCredit = type === 'credit_memo' && next !== 'credit_memo';
@@ -263,8 +287,7 @@ export function AddDocumentDialog({ initial = {}, onClose, onAdded }: Props) {
               setScanned(true);
               setSplit(null);
               setReadStopped(false);
-              setReadBoxes(new Set());
-              setReadFilled(false);
+              forgetReading();
               setStep('details');
             }}
           />

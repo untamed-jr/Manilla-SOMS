@@ -38,7 +38,7 @@ export function ReceiptsWaiting({ receipts, onAttach, onSaved }: Props) {
                 {r.totalCents !== null && <div className="facts__item"><dt>Amount</dt><dd className="mono"><Amount cents={r.totalCents} /></dd></div>}
               </dl>
             </div>
-            <SplitFrom document={r} />
+            <SplitFrom document={r} canOpen />
             <div className="bill__actions">
               <a href={fileHref(`/api/documents/${r.id}/file`)} target={fileLinkTarget()} rel="noopener noreferrer" className="bill__link">
                 Open original<span className="sr-only"> of {nameOf(r)} {fileLinkNote()}</span>

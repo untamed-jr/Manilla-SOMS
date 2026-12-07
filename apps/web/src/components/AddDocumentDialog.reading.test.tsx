@@ -180,6 +180,31 @@ describe('Add document: Manila reads the chosen file', () => {
     expect(dialog().queryByText(READ_TAG)).not.toBeInTheDocument();
   });
 
+  it('forgets what file A filled, including the type it chose, when another file is chosen that reads as nothing', async () => {
+    const { user } = await open({ reader: { answer: (name) => (name === 'a.pdf' ? read('credit_memo', { poNumber: '4417-3' }) : { status: 'nothing' }) } });
+    await choose(user, pdf('a.pdf'));
+    await waitFor(() => expect(dialog().getByRole('radio', { name: 'Credit memo' })).toBeChecked());
+    expect(dialog().getByLabelText('PO number (optional)')).toHaveValue('4417-3');
+    await choose(user, pdf('b.pdf'));
+    expect(await dialog().findByText(READ_NOTHING_MESSAGE)).toBeInTheDocument();
+    // Nothing of A's reading is left behind: no type chosen for the person, and every box is blank.
+    expect(dialog().getByRole('radio', { name: 'Credit memo' })).not.toBeChecked();
+    await user.click(dialog().getByRole('radio', { name: 'Invoice' }));
+    expect(dialog().getByLabelText('PO number (optional)')).toHaveValue('');
+    expect(dialog().getByLabelText('Vendor')).toHaveValue('');
+    expect(dialog().getByLabelText('Invoice number')).toHaveValue('');
+  });
+
+  it('keeps a type and a box the person chose or typed when another file is chosen', async () => {
+    const { user } = await open({ reader: { answer: { status: 'nothing' } } });
+    await choose(user, pdf('a.pdf'));
+    await user.click(dialog().getByRole('radio', { name: 'Invoice' }));
+    await user.type(dialog().getByLabelText('Vendor'), 'Mine');
+    await choose(user, pdf('b.pdf'));
+    expect(dialog().getByRole('radio', { name: 'Invoice' })).toBeChecked();
+    expect(dialog().getByLabelText('Vendor')).toHaveValue('Mine');
+  });
+
   it('does not say it filled anything for an Other document, where nothing is filled', async () => {
     const { user } = await open({ reader: { answer: read('invoice') } });
     await user.click(dialog().getByRole('radio', { name: 'Other document' }));

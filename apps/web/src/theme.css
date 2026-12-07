@@ -71,6 +71,7 @@ a { color: inherit; }
 }
 .app-bar a { text-decoration: none; }
 .app-bar__name {
+  gap: 0.5rem;
   display: inline-flex;
   align-items: center;
   min-height: var(--target);
@@ -153,6 +154,8 @@ a { color: inherit; }
 
 .card { background: #ffffff; border-radius: 10px; padding: 1.25rem; box-shadow: 0 1px 3px rgb(43 38 32 / 25%); }
 .login { max-width: 26rem; margin: 2rem auto; }
+.login > .logo { display: block; margin: 0 auto 0.5rem; }
+.login h1 { text-align: center; }
 .login .button { width: 100%; }
 .login__tip { margin: 1rem 0 0; font-size: 1rem; }
 

@@ -1,6 +1,6 @@
 # Manila: Design Spec
 
-- **Date:** October 6, 2026 (amended October 8, October 12 and November 17, 2026)
+- **Date:** October 6, 2026 (amended October 8, October 12, November 17 and December 7, 2026)
 - **Status:** Approved by the owner, with the amendments below
 - **First customer:** Example Medical Supplies
 - **Target:** Beta testing in December 2026, version 1.0.0 live on January 1, 2027
@@ -43,6 +43,13 @@ Decided by the owner while Plan 3 (the reader) was written. The sections named w
 Decided by the owner. To be built as its own task after Plan 3 (see `docs/HANDOFF.md`). Section 4.1 and section 5.2 gain the rule below once it is built.
 
 - **DO NOT PAY hold on an open bill** (4.1, 5.2). An Admin or Filer can mark any invoice or credit memo in Open Bills **DO NOT PAY**. Manila asks **who asked for it** (a name typed in words, required, for example "Maria in purchasing" or "the vendor") and offers an optional **Notes** box (for example the reason, a credit expected, a refund expected). The bill shows a clear DO NOT PAY tag with who asked, the notes, and who marked it and when. While a bill is on hold it cannot be ticked for a bundle and cannot be attached to a receipt; the server refuses it, not only the screen. A hold is cleared with **Clear hold** (Admin or Filer), which asks how it was settled (required, kept); after that the bill is a normal open bill. Edit details, Move to Trash and File directly still work on a held bill (File directly keeps its own questions). Setting and clearing a hold are each recorded in the audit trail. Viewers cannot set or clear a hold.
+
+
+### Amendments, December 7, 2026
+
+Decided by the owner.
+
+- **Only Admins and Filers can open the original of a split document** (5.1). The original PDF holds every page of the upload, including pages of documents a Viewer may not see (an open bill, a document in the Trash). A Viewer still sees a split document filed in a folder and its line "Made from pages 3 to 4 of <file name>", but not **Open the original**, and the server refuses the request (403).
 
 ## 1. Purpose
 
@@ -199,7 +206,7 @@ Version 1.0.0 has one look, the Simple view. A 3D view may follow later.
 - Drag and drop also works on the folder page itself: dropping a file there opens Add document with it.
 - A vendor Manila does not know yet, or a vendor with no folder in the year, is asked about first (section 5.7).
 - **Reading.** As soon as a file is chosen or a phone scan is made, Manila reads it (section 7) and fills in the type and the details, each marked "Read by Manila", for the person to check and correct. Nothing is saved until **Save**. A detail the person already typed is never replaced, and a type the person chose is never changed.
-- **A PDF that holds more than one document.** When Manila finds more than one document in a PDF (for example a credit memo on pages 1 to 2 and an invoice on pages 3 to 4), it offers **Make 2 separate documents** or **Keep as one document**. Each separate document is checked and saved on its own, with the usual questions. It is a new file made by copying those whole pages of the original unchanged, and shows "Made from pages 3 to 4 of <file name>" with **Open the original**. The original is stored exactly as uploaded and kept as long as any document made from it exists.
+- **A PDF that holds more than one document.** When Manila finds more than one document in a PDF (for example a credit memo on pages 1 to 2 and an invoice on pages 3 to 4), it offers **Make 2 separate documents** or **Keep as one document**. Each separate document is checked and saved on its own, with the usual questions. It is a new file made by copying those whole pages of the original unchanged, and shows "Made from pages 3 to 4 of <file name>" with **Open the original** (Admins and Filers only, see the amendment of December 7, 2026). The original is stored exactly as uploaded and kept as long as any document made from it exists.
 
 ### 5.1a Permanent documents
 

@@ -118,9 +118,10 @@ export async function registerDocuments(app: FastifyInstance, db: Db, dataDir: s
     return reply.send(openFile(dataDir, doc.sha256));
   });
 
-  // The uploaded PDF a part was split from, with the same permissions as the part's own file. 404 for a document not split.
+  // The uploaded PDF a part was split from. Admins and Filers only: it holds every page of the upload, including pages of
+  // documents a Viewer may not see (an open bill, the Trash). 404 for a document not split.
   app.get('/api/documents/:id/original', async (req, reply) => {
-    const ctx = app.requireUser(req);
+    const ctx = app.requireRole(req, 'admin', 'filer');
     const { id } = idParams.parse(req.params);
     const { original } = await getDocumentFile(db, ctx, id);
     if (!original) throw new AppError('NOT_FOUND', 'This document was not made from another file.');

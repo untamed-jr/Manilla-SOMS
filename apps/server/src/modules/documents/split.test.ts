@@ -293,12 +293,16 @@ describe('splitting a PDF into separate documents', () => {
 });
 
 describe('opening the original', () => {
-  it('lets a Viewer open the original of a filed part but not of an open bill, and is 404 for a document not split', async () => {
+  it('lets Admins and Filers open the original, never a Viewer (its other pages may belong to documents a Viewer cannot see), and is 404 for a document not split', async () => {
     const original = await twoDocumentPdf();
     const folder = await makeFolder();
     const filed = await upload({ kind: 'misc', folderId: folder.id, label: 'Statement', split: { first: 1, last: 2 } }, original);
     const open = await upload(inv(), original);
-    expect((await viewer.inject({ method: 'GET', url: `/api/documents/${filed.json().document.id}/original` })).rawPayload.equals(original)).toBe(true);
+    expect((await filer.inject({ method: 'GET', url: `/api/documents/${filed.json().document.id}/original` })).rawPayload.equals(original)).toBe(true);
+    expect((await admin.inject({ method: 'GET', url: `/api/documents/${filed.json().document.id}/original` })).rawPayload.equals(original)).toBe(true);
+    // Even for a part filed in a folder, which a Viewer may open itself.
+    expect((await viewer.inject({ method: 'GET', url: `/api/documents/${filed.json().document.id}/file` })).statusCode).toBe(200);
+    expect((await viewer.inject({ method: 'GET', url: `/api/documents/${filed.json().document.id}/original` })).statusCode).toBe(403);
     expect((await viewer.inject({ method: 'GET', url: `/api/documents/${open.json().document.id}/original` })).statusCode).toBe(403);
     expect((await filer.inject({ method: 'GET', url: `/api/documents/${open.json().document.id}/original` })).statusCode).toBe(200);
     const whole = await upload(inv({ split: undefined, invoiceNumber: '300' }), await twoDocumentPdf());

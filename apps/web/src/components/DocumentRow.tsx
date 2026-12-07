@@ -77,7 +77,7 @@ export function DocumentRow({ document: d, canFile, inBundle = false, actions, c
           </div>
         ))}
       </dl>
-      <SplitFrom document={d} />
+      <SplitFrom document={d} canOpen={canFile} />
       {mayAct && (
         <div className="doc__actions">
           {d.type === 'misc' && (

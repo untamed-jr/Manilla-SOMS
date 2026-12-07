@@ -1,10 +1,27 @@
 # Changelog
 
-What changed in each version, in plain English. Versions follow the owner's rules in `VERSIONING.md`: everything before go-live is a beta (v0.y.z), and go-live is v1.0. Versions 0.1.0 to 0.3.0 were first written `0.y.z-beta`; their numbers are unchanged.
+What changed in each version, in plain English. Versions follow the owner's rules in `VERSIONING.md`: before go-live every release is a numbered beta of v1.0 (v1.0-beta.1, v1.0-beta.2 and so on), then v1.0-rc.1, and go-live is v1.0. Versions v0.1.0 to v0.3.0 were released before that and keep their numbers.
 
 ## Unreleased
 
-- Version labels now use the owner's standard style (`v0.3.0`, no `-beta` ending). The app still shows **Beta 0.3.0**: any version before 1.0 is shown as a beta.
+Nothing yet.
+
+## v1.0-beta.1 (Plan 3: the reader and the confirm screen)
+
+Manila now reads your documents for you. Not yet installed on the office server.
+
+- **Manila reads invoices, credit memos and receipts and fills in the details for you to check.** Choose a file (or finish a phone scan) in **Add document** and Manila reads it on the server: what it is, the vendor, the number, the date, the PO and the total (for a receipt: the payment date, the amount and the invoices it pays). Each box it filled shows a small **Read by Manila** tag until you change it. A detail it is not sure of is left blank, never guessed.
+- **Nothing is saved until you press Save.** You can type while Manila is reading, a box you typed is never changed, and **Save** works even if the reading has not finished.
+- **Scans and photos are read too**, a little less accurately, and Manila says so.
+- **The total, not the balance due.** When an invoice prints both, Manila fills in the invoice total. A $0.00 invoice still suggests **File directly**.
+- **Manila learns where each vendor prints its details.** When you correct a detail, Manila remembers where that vendor prints it, for that vendor only, and uses it on that vendor's next document.
+- **Suggested invoices.** In **Attach to bills** and **Add another receipt**, the open invoices a receipt probably pays are marked **Suggested** and listed first, with an **Accept suggestions** button. Nothing is ticked for you.
+- **A PDF that holds more than one document can be split.** Manila offers **Make 2 separate documents** or **Keep as one document**. Each part is saved on its own with the usual questions, and shows "Made from pages 3 to 4 of …". The original is kept exactly as uploaded. Only Admins and Filers can **Open the original**, because it may hold pages of documents a Viewer cannot see.
+- **A way to measure how well Manila reads**: `pnpm read-check` prints only counts, never a name, a word or an amount.
+- **Nothing leaves the server.** Reading runs entirely on Manila's own server; no invoice or receipt is sent to an outside service.
+- The version label now reads the numbered betas: this release shows as **1.0 Beta 1**.
+
+Not measured yet: how accurately Manila reads your real documents. The accuracy check needs the sample files again; see the owner checklist.
 
 ## v0.3.0 (beta)
 

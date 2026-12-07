@@ -4,17 +4,18 @@ This project follows the owner's versioning rules, copied in full at the end of 
 
 ## Where this project stands
 
-- Current version: **v0.3.0**
+- Current version: **v1.0-beta.1**
 - Public launch version: **v1.0**
-- Before launch, every release is a numbered beta of the launch version: next is **v1.0-beta.1**, then v1.0-beta.2 and so on, one roadmap milestone each, then v1.0-rc.1 and the launch v1.0. A fix to a beta already in use is v1.0-beta.N.1.
+- Before launch, every release is a numbered beta of the launch version: the first is **v1.0-beta.1** (Plan 3, the reader), then v1.0-beta.2 and so on, one roadmap milestone each, then v1.0-rc.1 and the launch v1.0. A fix to a beta already in use is v1.0-beta.N.1.
 - Versions released before the first beta used the old 0.x numbering. They stay exactly as they are: released versions are never renumbered.
 
-Versions 0.1.0 to 0.3.0 were first written 0.y.z-beta; on 2026-11-05 the -beta ending was dropped and the numbers kept. On 2026-11-07 the owner moved every project to numbered betas, so Manila's next release is v1.0-beta.1 (package.json: 1.0.0-beta.1). The app's version label (displayVersion) still expects the old 0.x style and needs a small update in that release so it shows "Beta".
+Versions 0.1.0 to 0.3.0 were first written 0.y.z-beta; on 2026-11-05 the -beta ending was dropped and the numbers kept. On 2026-11-07 the owner moved every project to numbered betas, so Manila's next release is v1.0-beta.1 (package.json: 1.0.0-beta.1). The app's version label (displayVersion) now also reads the numbered betas: 1.0.0-beta.1 shows as "1.0 Beta 1".
 
 ## Version history
 
 | Version | Date | Title | Commit |
 |---|---|---|---|
+| v1.0-beta.1 | 2026-12-07 | Plan 3: the reader and the confirm screen | `` |
 | v0.3.0 | 2026-10-11 | Plan 2: phone layout, iPhone app and scanner | `7176419` |
 | v0.2.0 | 2026-10-10 | Plan 1b: the owner's changes | `861086a` |
 | v0.1.0 | 2026-10-07 | Plan 1: the core cabinet | `1f1e446` |

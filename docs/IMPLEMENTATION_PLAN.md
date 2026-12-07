@@ -9,7 +9,7 @@ The build is seven plans, plus Plan 1b for the owner's changes after trying Plan
 | 1. Core cabinet | 3, 4.1 to 4.4, 4.6, 5 (except reading), 9, 12 | 1, 2, 3 | Built, `v0.1.0` |
 | 1b. Owner changes | Spec amendments of October 8, 2026 (3, 4.1 to 4.3, 4.6, 5.1 to 5.7, 9, 11.4) | 1, 2, 3 | Built, `v0.2.0` (Task 13, the clickable demo, comes after the final review) |
 | 2. Phone layout, iPhone app and built-in scanner | 5.1 sources, 10 phones, 11.2 installable web app | 4 | Built and merged, `v0.3.0`; 11 tasks, amended with the owner's decisions of October 10, including long scans (option A: over 50 pages only for an Other document, saved as Part 1 and Part 2 in one Save) (`docs/superpowers/plans/2026-10-10-plan-2-phone-and-camera.md`) |
-| 3. Reader and the confirm screen | 7, 5.4 suggestions by amount and number, amendments of October 12, 2026 | 5 | Written, 9 tasks, ends at `v1.0-beta.1`; with the owner's decisions of October 12 (a PDF holding several documents can be split, keeping the original; the total, not the balance due) (`docs/superpowers/plans/2026-10-12-plan-3-the-reader.md`) |
+| 3. Reader and the confirm screen | 7, 5.4 suggestions by amount and number, amendments of October 12, 2026 | 5 | Built, `v1.0-beta.1` (awaiting the final whole-branch review and the merge); 9 tasks; with the owner's decisions of October 12 (a PDF holding several documents can be split, keeping the original; the total, not the balance due) (`docs/superpowers/plans/2026-10-12-plan-3-the-reader.md`) |
 | 4. Inbox tray | 6 | 6 | To write |
 | 5. Search, Close the year, archives, settings | 4.4 close, 4.5, 8 | 7 | To write |
 | 6. Card wallet (first customer only) | 6a | none (own module) | To write |

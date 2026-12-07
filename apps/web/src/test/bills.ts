@@ -149,6 +149,7 @@ export function billsModel(opts: BillsOptions) {
     originalName: 'document.pdf',
     mime: 'application/pdf',
     splitFrom: null,
+    hold: null,
     ...over,
   });
 

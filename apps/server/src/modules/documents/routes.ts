@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import multipart from '@fastify/multipart';
 import { z } from 'zod';
-import { fileDirectlyInput, patchDocumentInput, setPermanentInput, uploadMeta, type UploadResult } from '@manila/shared';
+import { clearHoldInput, fileDirectlyInput, patchDocumentInput, setHoldInput, setPermanentInput, uploadMeta, type UploadResult } from '@manila/shared';
 import type { Db } from '../../db/client.ts';
 import { AppError } from '../../lib/errors.ts';
 import { MAX_UPLOAD_BYTES, openFile, putFile } from '../files/store.ts';
@@ -9,6 +9,7 @@ import { storeOriginal, storeOriginals } from '../files/store-original.ts';
 import { moveToTrash } from '../trash/service.ts';
 import { fileDirectly } from './file-directly.ts';
 import { updateDocument } from './edit.ts';
+import { clearHold, setHold } from './hold.ts';
 import { setPermanent } from './permanent.ts';
 import { checkScan, checkScanPart, originOf } from './scan.ts';
 import { cleanFileName, createDocument, getDocumentFile } from './service.ts';
@@ -95,6 +96,21 @@ export async function registerDocuments(app: FastifyInstance, db: Db, dataDir: s
     const { id } = idParams.parse(req.params);
     const input = setPermanentInput.parse(req.body);
     return db.transaction((tx) => setPermanent(tx, ctx, id, input));
+  });
+
+  // The DO NOT PAY hold on an open bill, and clearing it with how it was settled.
+  app.post('/api/documents/:id/hold', async (req) => {
+    const ctx = app.requireRole(req, 'admin', 'filer');
+    const { id } = idParams.parse(req.params);
+    const input = setHoldInput.parse(req.body);
+    return db.transaction((tx) => setHold(tx, ctx, id, input));
+  });
+
+  app.post('/api/documents/:id/clear-hold', async (req) => {
+    const ctx = app.requireRole(req, 'admin', 'filer');
+    const { id } = idParams.parse(req.params);
+    const input = clearHoldInput.parse(req.body);
+    return db.transaction((tx) => clearHold(tx, ctx, id, input));
   });
 
   // One-click File directly from Open Bills. The body carries only the answers to the questions, so it may be empty.

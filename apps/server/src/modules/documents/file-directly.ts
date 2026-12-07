@@ -6,12 +6,14 @@ import type { Ctx } from '../../lib/context.ts';
 import { AppError } from '../../lib/errors.ts';
 import { recordAudit } from '../audit/service.ts';
 import { requireYearOpen, resolveVendorFolder } from '../folders/service.ts';
+import { NO_HOLD } from './hold.ts';
 import { reasonColumns, reasonInWords, requireNoPaymentAnswers } from './no-payment.ts';
 import { auditView, describe, loadDto, requireFiler } from './service.ts';
 
 /**
  * One-click File directly of a bill or credit memo waiting in Open Bills (spec 4.1, 5.5): into the vendor's folder for the
  * year of its date, marked No payment. Asks, in order, about filing away a dollar amount, then about the folder.
+ * A DO NOT PAY hold ends here: it belongs to Open Bills only; the audit entry's `before` shows it.
  * Lock order: the document row, then the vendor-folder lock and folder rows (inside resolveVendorFolder).
  */
 export async function fileDirectly(tx: Tx, ctx: Ctx, id: string, input: FileDirectlyInput): Promise<{ document: DocumentDto; folder: { id: string; title: string; year: number } }> {
@@ -41,7 +43,7 @@ export async function fileDirectly(tx: Tx, ctx: Ctx, id: string, input: FileDire
 
   await tx
     .update(documents)
-    .set({ location: 'folder', folderId: folder.id, noPayment: true, ...reasonColumns(reason) })
+    .set({ location: 'folder', folderId: folder.id, noPayment: true, ...reasonColumns(reason), ...NO_HOLD })
     .where(and(eq(documents.id, id), eq(documents.organizationId, ctx.orgId)));
   const after = await loadDto(tx, ctx, id);
   await recordAudit(tx, ctx, {

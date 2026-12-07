@@ -210,6 +210,17 @@ export const documents = pgTable(
     splitFromSha256: text('split_from_sha256'),
     splitFirstPage: integer('split_first_page'),
     splitLastPage: integer('split_last_page'),
+    /**
+     * The DO NOT PAY hold on an open bill (amendment of November 17, 2026): who asked for it, notes, and who marked it
+     * and when (their name as it was then). All empty when the bill is not on hold; only a bill in Open Bills can be held.
+     */
+    holdAskedBy: text('hold_asked_by'),
+    holdNotes: text('hold_notes'),
+    holdBy: uuid('hold_by').references(() => users.id),
+    holdByName: text('hold_by_name'),
+    holdAt: timestamp('hold_at', { withTimezone: true }),
+    /** How the last hold was settled, typed when it was cleared. Kept after the hold ends; also in the audit trail. */
+    holdSettled: text('hold_settled'),
   },
   (t) => [
     index('documents_org_location_idx').on(t.organizationId, t.location),
@@ -246,6 +257,11 @@ export const documents = pgTable(
     check(
       'documents_split_shape',
       sql`(${t.splitFromSha256} is null and ${t.splitFirstPage} is null and ${t.splitLastPage} is null) or (${t.splitFromSha256} is not null and ${t.splitFirstPage} is not null and ${t.splitLastPage} is not null and ${t.splitFirstPage} >= 1 and ${t.splitLastPage} >= ${t.splitFirstPage})`,
+    ),
+    // A hold is whole or absent, and only on a bill waiting in Open Bills: any way out of Open Bills must end it.
+    check(
+      'documents_hold_shape',
+      sql`(${t.holdAskedBy} is null and ${t.holdNotes} is null and ${t.holdBy} is null and ${t.holdByName} is null and ${t.holdAt} is null) or (${t.holdAskedBy} is not null and ${t.holdBy} is not null and ${t.holdByName} is not null and ${t.holdAt} is not null and ${t.location} = 'open_bills' and ${t.type} in ('invoice', 'credit_memo'))`,
     ),
   ],
 );

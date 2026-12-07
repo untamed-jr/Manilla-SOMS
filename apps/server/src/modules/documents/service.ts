@@ -89,7 +89,14 @@ export function toDto(d: DocRow, vendorName: string | null): DocumentDto {
     originalName: d.originalName,
     mime: d.mime,
     splitFrom: splitOf(d),
+    hold: holdOf(d),
   };
+}
+
+/** The DO NOT PAY hold, or null. The database keeps its columns all set or all empty. */
+function holdOf(d: DocRow): DocumentDto['hold'] {
+  if (d.holdAskedBy === null || d.holdBy === null || d.holdByName === null || d.holdAt === null) return null;
+  return { askedBy: d.holdAskedBy, notes: d.holdNotes, byUserId: d.holdBy, byName: d.holdByName, at: d.holdAt.toISOString() };
 }
 
 /** A part's pages in its original, and the original's name; null for a document that was not split from a PDF. */

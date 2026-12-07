@@ -57,6 +57,7 @@ export const makeDocument = (over: Partial<DocumentDto> = {}): DocumentDto => ({
   originalName: 'document.pdf',
   mime: 'application/pdf',
   splitFrom: null,
+  hold: null,
   ...over,
 });
 

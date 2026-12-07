@@ -1,7 +1,7 @@
 import { eq, sql } from 'drizzle-orm';
-import type { DocumentDto } from '@manila/shared';
+import { normalizeVendorName, type DocumentDto } from '@manila/shared';
 import type { Db, Tx } from '../../db/client.ts';
-import { vendorReadingHints } from '../../db/schema.ts';
+import { organizations, vendorReadingHints } from '../../db/schema.ts';
 import type { Ctx } from '../../lib/context.ts';
 import { cachedReading, type CachedReading } from './cache.ts';
 import { buildDoc, FILLER, widest, type Doc } from './cells.ts';
@@ -94,7 +94,7 @@ function findLabel(doc: Doc, matches: (text: string) => boolean): { anchor: stri
  * `learned` the ones that taught Manila something (`vendor` when web or email addresses were remembered). Names only,
  * never the words read.
  */
-export function learnHints(reading: CachedReading, saved: SavedDetails): Learning {
+export function learnHints(reading: CachedReading, saved: SavedDetails, orgName = ''): Learning {
   const out: Learning = { hints: [], markers: [], filled: [], corrected: [], learned: [] };
   const doc = buildDoc(reading.pages.flatMap((p) => p.words));
   const read: Record<DetailName, string | number | null> = {
@@ -119,10 +119,15 @@ export function learnHints(reading: CachedReading, saved: SavedDetails): Learnin
     out.hints.push({ docType: saved.type, field, ...label });
     out.learned.push(field);
   }
-  // A vendor Manila could not tell, typed by the person: its web and email addresses are remembered.
-  if (reading.fields.vendorName === null) {
+  // A vendor Manila could not tell, typed by the person, or one the person changed from the vendor Manila filled: the
+  // document's web and email addresses are remembered. In the second case an address Manila had tied to the wrong vendor
+  // is now seen for two vendors, and the rule that such an address fills neither takes it out of use. The organization's
+  // own address (on every bill it receives) is never remembered.
+  if (reading.fields.vendorName === null || reading.vendorId !== saved.vendorId) {
     const text = doc.lines.map((l) => l.cells.map((c) => c.text).join(' ')).join(' ');
-    out.markers = domainsIn(text).filter((d) => d.length <= MAX_ANCHOR).slice(0, MAX_MARKERS);
+    const own = normalizeVendorName(orgName).replace(/\s+/g, '');
+    const isOwn = (d: string) => own.length >= 4 && d.replace(/[^a-z0-9]/g, '').includes(own);
+    out.markers = domainsIn(text).filter((d) => d.length <= MAX_ANCHOR && !isOwn(d)).slice(0, MAX_MARKERS);
     if (out.markers.length > 0) out.learned.push('vendor');
   }
   return out;
@@ -192,14 +197,12 @@ export async function learnFromReading(
 ): Promise<{ filled: string[]; corrected: string[]; learned: string[] } | null> {
   const reading = cachedReading(ctx.orgId, sha256, pages);
   if (!reading || saved.vendorId === null || saved.type === 'misc') return null;
-  const learning = learnHints(reading, {
-    type: saved.type,
-    vendorId: saved.vendorId,
-    number: saved.invoiceNumber,
-    date: saved.docDate,
-    poNumber: saved.poNumber,
-    totalCents: saved.totalCents,
-  });
+  const [org] = await tx.select({ name: organizations.name }).from(organizations).where(eq(organizations.id, ctx.orgId));
+  const learning = learnHints(
+    reading,
+    { type: saved.type, vendorId: saved.vendorId, number: saved.invoiceNumber, date: saved.docDate, poNumber: saved.poNumber, totalCents: saved.totalCents },
+    org?.name ?? '',
+  );
   await saveHints(tx, ctx, saved.vendorId, learning);
   return { filled: learning.filled, corrected: learning.corrected, learned: learning.learned };
 }

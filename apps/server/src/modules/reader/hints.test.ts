@@ -91,3 +91,21 @@ describe('learnHints', () => {
     expect(learnHints(reading(pages), SAVED).markers).toEqual([]);
   });
 });
+
+describe('web addresses learned for a vendor', () => {
+  const printed = pagesOf(['Pay at www.alder.example', 20, 40], ['Bill to Maple Clinic billing@maple-clinic.example', 20, 80]);
+
+  it('never remembers the organization\'s own address, so a logo-only invoice is not tied to a vendor by it', () => {
+    const unread = learnHints(reading(printed, { vendorName: null }), SAVED, 'Maple Clinic Inc.');
+    expect(unread.markers).toEqual(['alder.example']);
+  });
+
+  it('when the person changes the vendor Manila filled, the document\'s addresses are learned for the corrected vendor too, so an address now seen for two vendors fills neither', () => {
+    // Manila read vendor v1 (by an address); the person saved the document for vendor v2.
+    const out = learnHints(reading(printed), { ...SAVED, vendorId: 'v2' }, 'Other Company');
+    expect(out.markers).toEqual(['alder.example', 'maple-clinic.example']);
+    expect(out.learned).toContain('vendor');
+    // Kept as read, nothing is learned about addresses.
+    expect(learnHints(reading(printed), SAVED, 'Other Company').markers).toEqual([]);
+  });
+});

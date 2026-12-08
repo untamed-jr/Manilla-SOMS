@@ -337,9 +337,9 @@ If the receipt is the email itself with no attachment, Manila saves the email as
 
 - After an invoice is filed, Manila can ask: **"Forward to rehab@example.com?"**
 - The box is pre-ticked when the PO is five digits followed by two letters, with or without a dash (`12345-PM` or `12345PM`). It is only a suggestion; the Filer can tick or untick it.
-- Subject line, all capitals: `VENDOR INVOICE # <invoice number> PO # <PO number>`
-  - Example: `PALMWOOD INVOICE # 123456 PO # 12345-PM`
-  - The PO is always written with the dash, even if the invoice shows none.
+- Subject line, all capitals: `VENDOR INVOICE # <invoice number>`
+  - Example: `PALMWOOD INVOICE # 123456`
+  - The PO is never part of the subject line (owner's decision, December 8, 2026; it replaces the earlier `PO # <PO number>` ending). The PO still decides whether the box is pre-ticked.
 - The invoice PDF is attached.
 - The forwarding address is an Admin setting.
 - A forward is shown as sent only after the mail server confirms it. A failed send offers a retry.

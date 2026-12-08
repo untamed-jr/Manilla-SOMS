@@ -35,6 +35,21 @@ None blocks the build. Each has a default the plan builds; each default sits in 
 11. **Admin settings before the Settings screen (Plan 5).** The spec makes auto-move and the rehab address Admin settings, but the Settings screen comes in Plan 5. *Default: a small Admin-only **Inbox settings** panel on the tray: move filed emails automatically (on), the folder they move to (RECEIVED, chosen from the mailbox's folders), and the rehab forwarding address (empty until the Admin types it). Plan 5 moves the panel into the Settings screen. While the rehab address is empty, the forward is not offered.* The real address is typed on the screen, never written into the repository.
 12. **Forwarding an email (spec 6.5).** *Default: forwarded like the portal does: "Fwd:" subject, the original text below a short header, the original attachments attached, and a copy saved in the mailbox's Sent folder so the portal shows it.*
 
+## Owner's answers of December 8, 2026 (they replace the defaults above where they differ)
+
+1. **Mailbox provider and sign-in.** The owner's mail provider is a hosted IMAP/SMTP service; sign in with the full address and a password over an encrypted connection (IMAP port 993, SMTP port 465). Whether it needs an "app password" is still to be confirmed with the provider (the owner will ask). Keep every provider and host name out of the repository: configuration only, and only invented names (`mail.example.com`) in docs and tests. Switching to a cheaper provider is a later job and must need no code change.
+2. **Password:** in the server's own settings (default).
+3. **Several attachments: the email does NOT move until every attachment has been dealt with.** The tray shows how many of the attachments are filed. If the person tries to move the email (or the auto-move would run) while some are not dealt with, Manila warns and asks before going on. A **"Done with this email"** button marks the remaining attachments as dealt with (not needed) and lets the email move. This changes Tasks 4, 6 and 7 and needs its own audit entry.
+4. **Cancelled receipt attach:** the default (the receipt waits in Receipts waiting; the email stays tagged until attached, then moves).
+5. **Delete:** the default (to the mailbox's deleted items; "Delete forever?" from there).
+6. **Read marker: Manila marks an email as read in the mailbox only when it is filed (when it moves).** Opening or looking changes nothing. The connector therefore needs a `markSeen` action (a person-triggered mail action, in the audit trail with the move). This changes Tasks 1 and 4.
+7. **Labels:** stay inside Manila (default).
+8. **Emails are shown with their real formatting** (layout, colours, tables), as the mail provider's own portal does, with **pictures from the internet hidden until the person presses "Show pictures" on that email.** The server cleans the HTML (no scripts, no forms, no embedded frames, no links that run code, no automatic fetching) and the screen shows it in a sandboxed frame with a strict content policy; images inside the email itself (attached) may show; remote images load only after "Show pictures", for that email only. Links open in a new tab with no referrer. This replaces the plain-text-only default and changes Tasks 2 and 6.
+9. **Forward to rehab:** the subject never includes the PO: `VENDOR INVOICE # <invoice number>` (spec 6.4 amended). The box is still pre-ticked automatically when the PO matches the rehab pattern of spec 6.4 (five digits and two letters, with or without a dash); the person still presses to send (Manila does not send mail by itself). If the owner meant automatic sending with no press, that needs a separate decision.
+10. **Nothing is cut for time:** build all of it, including the tray search, the per-sender label learning, and saving a text-only receipt email as a PDF.
+11. **Inbox settings:** the small Admin-only panel on the tray (the technical choice was left to the coordinator).
+12. **Forwarding other emails:** the default (the way ordinary mail does it: "Fwd:", original text and attachments, a copy in Sent).
+
 ## Where this plan sits
 
 | Plan | Covers (spec sections) | Status |

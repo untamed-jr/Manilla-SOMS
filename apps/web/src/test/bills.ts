@@ -270,6 +270,10 @@ export function billsModel(opts: BillsOptions) {
         { invoiceIds: notOpen.map((d) => d.id) },
       );
     }
+    const held = [...invoices, ...credits].filter((d) => d.hold !== null);
+    if (held.length > 0) {
+      throw new Refusal('BILL_ON_HOLD', 'This bill is on hold (DO NOT PAY). Clear the hold first.', 409, { invoiceIds: held.map((d) => d.id) });
+    }
     const used = receipts.find((d) => d.location !== 'unattached');
     if (used) {
       const message = used.bundleId
@@ -500,13 +504,41 @@ export function billsModel(opts: BillsOptions) {
     if (!bill || (bill.type !== 'invoice' && bill.type !== 'credit_memo') || bill.location !== 'open_bills') {
       throw new Refusal('INVOICE_NOT_OPEN', 'This bill is no longer in Open Bills. Someone may have just filed it. Refresh and try again.', 409);
     }
+    // A held bill needs how the hold was settled first; the hold ends when it is filed. Ignored for a bill that is not held.
+    const settled = typeof body.howSettled === 'string' ? body.howSettled.trim() : '';
+    if (bill.hold && (settled === '' || settled.length > 500)) {
+      throw new Refusal('VALIDATION', 'This bill is on hold (DO NOT PAY). Say how the hold was settled before filing it.', 400);
+    }
     const reason = askFileWithAmount(bill.type, bill.totalCents ?? 0, body);
     const vendor = vendorById(bill.vendorId!);
     const folder = resolveFolder(vendor, Number(bill.docDate!.slice(0, 4)), body as FolderChoice);
     removeFrom(openBills, [bill]);
-    Object.assign(bill, { location: 'folder', folderId: folder.id, noPayment: true, noPaymentReason: reason });
+    Object.assign(bill, { location: 'folder', folderId: folder.id, noPayment: true, noPaymentReason: reason, hold: null });
     folder.items!.unshift({ kind: 'document', sortDate: bill.docDate!, document: bill });
     return { document: bill, folder: { id: folder.id, title: folder.title, year: folder.year } };
+  }
+
+  /** The DO NOT PAY hold: set on, or cleared from, a bill waiting in Open Bills (apps/server/src/modules/documents/hold.ts). */
+  function holdBill(id: string, body: Record<string, unknown>, on: boolean): { document: DocumentDto } {
+    requireFiler();
+    const bill = openBills.find((d) => d.id === id);
+    if (!bill) throw new Refusal('NOT_FOUND', 'That document could not be found.', 404);
+    if (on) {
+      const who = typeof body.askedBy === 'string' ? body.askedBy.trim() : '';
+      const notes = typeof body.notes === 'string' ? body.notes.trim() : '';
+      if (who === '') throw new Refusal('VALIDATION', 'Say who asked for the hold.', 400);
+      if (who.length > 80) throw new Refusal('VALIDATION', 'Keep it to 80 characters or fewer.', 400);
+      if (notes.length > 500) throw new Refusal('VALIDATION', 'Keep the notes to 500 characters or fewer.', 400);
+      if (bill.hold) throw new Refusal('BILL_ON_HOLD', 'This bill is already on hold (DO NOT PAY).', 409);
+      const user = opts.getUser()!;
+      bill.hold = { askedBy: who, notes: notes === '' ? null : notes, byUserId: user.id, byName: user.displayName, at: new Date().toISOString() };
+    } else {
+      const how = typeof body.howSettled === 'string' ? body.howSettled.trim() : '';
+      if (how === '') throw new Refusal('VALIDATION', 'Say how it was settled.', 400);
+      if (!bill.hold) throw new Refusal('VALIDATION', 'This bill is not on hold.', 400);
+      bill.hold = null;
+    }
+    return { document: bill };
   }
 
   /** Each type has its own fields (spec 5.6); a field the type does not have is refused in plain words, as edit.ts does. */
@@ -626,6 +658,16 @@ export function billsModel(opts: BillsOptions) {
         return { vendors: [...vendors.values()].sort((a, b) => compareVendorNames(a.name, b.name)).map(({ id, name }) => ({ id, name })) };
       }),
     ),
+    http.post('/api/documents/:id/hold', async ({ request, params }) => {
+      const body = await request.json().catch(() => ({}));
+      recordBundle('POST', `/api/documents/${String(params.id)}/hold`, body);
+      return guard(() => holdBill(String(params.id), body as Record<string, unknown>, true));
+    }),
+    http.post('/api/documents/:id/clear-hold', async ({ request, params }) => {
+      const body = await request.json().catch(() => ({}));
+      recordBundle('POST', `/api/documents/${String(params.id)}/clear-hold`, body);
+      return guard(() => holdBill(String(params.id), body as Record<string, unknown>, false));
+    }),
     http.post('/api/documents/:id/file-directly', async ({ request, params }) => {
       const body = await request.json().catch(() => ({}));
       recordBundle('POST', `/api/documents/${String(params.id)}/file-directly`, body);

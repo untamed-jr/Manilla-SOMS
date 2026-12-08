@@ -6,6 +6,8 @@ const ACTION_LABELS: Record<string, string> = {
   'document.create': 'Added a document',
   'document.update': 'Changed a document',
   'document.file_directly': 'Filed a document directly, with no payment',
+  'document.hold_on': 'Marked a bill DO NOT PAY',
+  'document.hold_off': 'Cleared a DO NOT PAY hold',
   'document.permanent_on': 'Marked a document Permanent',
   'document.permanent_off': 'Removed the Permanent tag',
   'bundle.create': 'Bundled invoices with a receipt',

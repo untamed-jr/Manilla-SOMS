@@ -1,0 +1,69 @@
+import type { MailRef } from '@manila/shared';
+
+export type { MailRef };
+
+export type MailFolder = {
+  path: string;
+  name: string;
+  special: 'inbox' | 'sent' | 'trash' | 'junk' | 'drafts' | null;
+  total: number;
+  unseen: number;
+};
+export type MailAttachment = { part: string; filename: string; mime: string; size: number };
+export type MailSummary = {
+  ref: MailRef;
+  key: string;
+  from: { name: string | null; address: string };
+  to: string[];
+  subject: string;
+  receivedAt: string;
+  seen: boolean;
+  bulk: boolean;
+  preview: string;
+  attachments: MailAttachment[];
+};
+export type MailMessage = MailSummary & { text: string; textCut: boolean };
+export type OutgoingMail = {
+  to: string;
+  subject: string;
+  text: string;
+  attachments: { filename: string; mime: string; bytes: Buffer }[];
+  saveToSent: boolean;
+};
+
+/**
+ * The only way the rest of Manila talks to the mailbox. `null` and `false` mean "the email or part is not there"
+ * (a stale `uidValidity` included); nothing is ever done to a different email than the one named.
+ * Reading (`list`, `open`, `attachment`, `find`) never changes the mailbox, the read marker included.
+ */
+export interface MailConnector {
+  folders(): Promise<MailFolder[]>;
+  list(folder: string, o: { offset: number; limit: number; search?: string }): Promise<{ total: number; messages: MailSummary[] }>;
+  open(ref: MailRef): Promise<MailMessage | null>;
+  attachment(ref: MailRef, part: string): Promise<{ filename: string; mime: string; bytes: Buffer } | 'too_large' | null>;
+  find(folder: string, key: string): Promise<MailRef | null>;
+  /** Person-triggered: marks the email read (Manila does this only when it files the email). */
+  markSeen(ref: MailRef): Promise<boolean>;
+  move(ref: MailRef, toFolder: string): Promise<boolean>;
+  remove(ref: MailRef, o: { permanently: boolean }): Promise<boolean>;
+  send(mail: OutgoingMail): Promise<void>;
+  close(): Promise<void>;
+}
+
+export type MailUnavailableKind = 'connect' | 'sign_in' | 'certificate' | 'timeout' | 'refused';
+
+const MESSAGES: Record<MailUnavailableKind, string> = {
+  connect: 'The mailbox could not be reached.',
+  sign_in: 'The mailbox did not accept the login.',
+  certificate: 'The mailbox server could not be verified.',
+  timeout: 'The mailbox did not answer in time.',
+  refused: 'The mailbox refused the request.',
+};
+
+/** Fixed text per kind: never the library's message, the server's reply, the user name or the password. */
+export class MailUnavailable extends Error {
+  constructor(readonly kind: MailUnavailableKind) {
+    super(MESSAGES[kind]);
+    this.name = 'MailUnavailable';
+  }
+}

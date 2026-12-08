@@ -112,6 +112,24 @@ Set in the server's environment, never in the repository.
 | `MANILA_WEB_DIR` | Folder holding the built screens. Default `apps/web/dist`. |
 | `LOG_LEVEL` | How much the server writes to its log: `error`, `warn`, `info` (default) or `debug`. Cookies and request bodies are never logged. |
 | `ORGANIZATION_NAME` | Company name used by `create-admin` the first time it runs. Default "My Company". |
+| `MANILA_MAIL_ADDRESS`, `MANILA_MAIL_USER`, `MANILA_MAIL_PASSWORD` | The shared mailbox's address, its sign-in name and its password (or the "app password" the mail provider issues for programs). All three, or none. |
+| `MANILA_MAIL_IMAP_HOST`, `MANILA_MAIL_IMAP_PORT` | Where Manila reads the mailbox. Encrypted from the start; port default `993`. Ports 143 and 25 are refused. |
+| `MANILA_MAIL_SMTP_HOST`, `MANILA_MAIL_SMTP_PORT` | Where Manila sends a forward. Port `465` (encrypted from the start, default) or `587` (encryption required). |
+
+The server also reads `apps/server/.env` when that file exists (`apps/server/.env.example` lists the names). The file is never committed. The mail settings are optional: without them the tray says the mailbox is not set up and everything else works. Certificates are always checked; no setting turns that off.
+
+To check the mailbox settings, run `pnpm mail-check` on the server. It prints whether sign-in worked and a few counts (folders, emails in the Inbox, whether RECEIVED, Sent and deleted items exist), never a name, address or subject.
+
+### Checking the mail connector (for developers)
+
+The mail connector's tests always run against an in-memory mailbox. To run them against a real test mail server as well, start GreenMail (Apache-2.0) with encrypted IMAP and SMTP only and one login, then set `MANILA_TEST_MAIL_URL`:
+
+```
+docker run --rm -p 3993:3993 -p 3465:3465 -e GREENMAIL_OPTS="-Dgreenmail.setup.test.imaps=0.0.0.0:3993 -Dgreenmail.setup.test.smtps=0.0.0.0:3465 -Dgreenmail.hostname=0.0.0.0 -Dgreenmail.users=boxuser:boxpass@example.com" greenmail/standalone:2.1.3
+MANILA_TEST_MAIL_URL='imaps://boxuser:boxpass@localhost:3993?smtp=3465' pnpm --filter @manila/server test
+```
+
+GreenMail uses a self-signed certificate, so the tests build the connector with its test-only option that skips the check; the real connector never does. The `Server tests on PostgreSQL 16` job on GitHub does this automatically.
 
 ### Sign-in slowdown
 

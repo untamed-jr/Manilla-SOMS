@@ -1,0 +1,187 @@
+import { MAX_UPLOAD_BYTES } from '@manila/shared';
+import {
+  MailUnavailable,
+  type MailConnector,
+  type MailFolder,
+  type MailMessage,
+  type MailRef,
+  type MailSummary,
+  type OutgoingMail,
+} from '../connector.ts';
+import { messageKey } from '../message-key.ts';
+import { cutText, htmlToPlain, PREVIEW_CHARS } from '../text.ts';
+
+/** An email to put in a test mailbox (invented content only). */
+export type SeedEmail = {
+  from: string;
+  fromName?: string;
+  to?: string;
+  subject: string;
+  text?: string;
+  html?: string;
+  date?: string;
+  messageId?: string;
+  bulk?: boolean;
+  seen?: boolean;
+  attachments?: { filename: string; mime: string; bytes: Buffer }[];
+};
+
+type Stored = SeedEmail & { uid: number; key: string };
+type FolderState = { path: string; special: MailFolder['special']; uidValidity: string; next: number; emails: Stored[] };
+
+/** The mailbox in memory, for server tests and the test-only server. Behaves like ImapConnector (see contract.test.ts). */
+export class FakeMailbox implements MailConnector {
+  unreachable = false;
+  failNextMove = false;
+  failNextSend = false;
+  sent: OutgoingMail[] = [];
+  private folderState = new Map<string, FolderState>();
+
+  constructor(o: { folders: { path: string; special?: MailFolder['special'] }[]; emails?: { folder: string; email: SeedEmail }[] }) {
+    o.folders.forEach((f, i) => this.folderState.set(f.path, { path: f.path, special: f.special ?? null, uidValidity: String(1000 + i), next: 1, emails: [] }));
+    o.emails?.forEach((e) => this.addEmail(e.folder, e.email));
+  }
+
+  addEmail(folder: string, email: SeedEmail): MailRef {
+    const f = this.folder(folder);
+    const size = (email.text ?? email.html ?? '').length + (email.attachments ?? []).reduce((n, a) => n + a.bytes.length, 0);
+    const date = new Date(email.date ?? Date.now()).toISOString();
+    const stored: Stored = { ...email, uid: f.next++, key: messageKey({ messageId: email.messageId ?? null, from: email.from.toLowerCase(), date, subject: email.subject, size }) };
+    f.emails.push(stored);
+    return { folder, uidValidity: f.uidValidity, uid: stored.uid };
+  }
+
+  /** Makes every reference to this folder's emails stale. */
+  changeUidValidity(folder: string, value: string): void {
+    this.folder(folder).uidValidity = value;
+  }
+
+  private folder(path: string): FolderState {
+    const f = this.folderState.get(path);
+    if (!f) throw new Error(`The test mailbox has no folder ${path}`);
+    return f;
+  }
+
+  private up(): void {
+    if (this.unreachable) throw new MailUnavailable('connect');
+  }
+
+  private locate(ref: MailRef): { f: FolderState; e: Stored } | null {
+    const f = this.folderState.get(ref.folder);
+    const e = f && f.uidValidity === ref.uidValidity ? f.emails.find((x) => x.uid === ref.uid) : undefined;
+    return f && e ? { f, e } : null;
+  }
+
+  private plain(e: Stored): string {
+    return e.text ?? (e.html ? htmlToPlain(e.html) : '');
+  }
+
+  private summary(f: FolderState, e: Stored): MailSummary {
+    return {
+      ref: { folder: f.path, uidValidity: f.uidValidity, uid: e.uid },
+      key: e.key,
+      from: { name: e.fromName ?? null, address: e.from.toLowerCase() },
+      to: e.to ? [e.to.toLowerCase()] : [],
+      subject: e.subject,
+      receivedAt: new Date(e.date ?? 0).toISOString(),
+      seen: e.seen ?? false,
+      bulk: e.bulk ?? false,
+      preview: this.plain(e).slice(0, PREVIEW_CHARS),
+      attachments: (e.attachments ?? []).map((a, i) => ({ part: String(i + 2), filename: a.filename, mime: a.mime, size: a.bytes.length })),
+    };
+  }
+
+  async folders(): Promise<MailFolder[]> {
+    this.up();
+    return [...this.folderState.values()].map((f) => ({
+      path: f.path,
+      name: f.path.split('/').pop()!,
+      special: f.special,
+      total: f.emails.length,
+      unseen: f.emails.filter((e) => !e.seen).length,
+    }));
+  }
+
+  async list(folder: string, o: { offset: number; limit: number; search?: string }) {
+    this.up();
+    const f = this.folderState.get(folder);
+    if (!f) return { total: 0, messages: [] };
+    const term = o.search?.trim().toLowerCase();
+    const all = f.emails
+      .filter((e) => !term || e.from.toLowerCase().includes(term) || e.subject.toLowerCase().includes(term))
+      .sort((a, b) => b.uid - a.uid);
+    return { total: all.length, messages: all.slice(o.offset, o.offset + o.limit).map((e) => this.summary(f, e)) };
+  }
+
+  async open(ref: MailRef): Promise<MailMessage | null> {
+    this.up();
+    const hit = this.locate(ref);
+    if (!hit) return null;
+    const { text, cut } = cutText(this.plain(hit.e));
+    return { ...this.summary(hit.f, hit.e), text, textCut: cut };
+  }
+
+  async attachment(ref: MailRef, part: string) {
+    this.up();
+    const hit = this.locate(ref);
+    const a = hit?.e.attachments?.[Number(part) - 2];
+    if (!a) return null;
+    return a.bytes.length > MAX_UPLOAD_BYTES ? ('too_large' as const) : { filename: a.filename, mime: a.mime, bytes: Buffer.from(a.bytes) };
+  }
+
+  async find(folder: string, key: string): Promise<MailRef | null> {
+    this.up();
+    const f = this.folderState.get(folder);
+    const e = f?.emails.find((x) => x.key === key);
+    return f && e ? { folder, uidValidity: f.uidValidity, uid: e.uid } : null;
+  }
+
+  async markSeen(ref: MailRef): Promise<boolean> {
+    this.up();
+    const hit = this.locate(ref);
+    if (hit) hit.e.seen = true;
+    return !!hit;
+  }
+
+  async move(ref: MailRef, toFolder: string): Promise<boolean> {
+    this.up();
+    if (this.failNextMove) {
+      this.failNextMove = false;
+      throw new MailUnavailable('refused');
+    }
+    const hit = this.locate(ref);
+    if (!hit) return false;
+    const to = this.folderState.get(toFolder);
+    if (!to) throw new MailUnavailable('refused');
+    hit.f.emails = hit.f.emails.filter((x) => x !== hit.e);
+    to.emails.push({ ...hit.e, uid: to.next++ });
+    return true;
+  }
+
+  async remove(ref: MailRef, o: { permanently: boolean }): Promise<boolean> {
+    this.up();
+    const trash = [...this.folderState.values()].find((f) => f.special === 'trash');
+    return o.permanently || !trash ? this.removeFor(ref) : this.move(ref, trash.path);
+  }
+
+  private removeFor(ref: MailRef): boolean {
+    const hit = this.locate(ref);
+    if (hit) hit.f.emails = hit.f.emails.filter((x) => x !== hit.e);
+    return !!hit;
+  }
+
+  async send(mail: OutgoingMail): Promise<void> {
+    this.up();
+    if (this.failNextSend) {
+      this.failNextSend = false;
+      throw new MailUnavailable('refused');
+    }
+    this.sent.push(mail);
+    const sentFolder = [...this.folderState.values()].find((f) => f.special === 'sent');
+    if (mail.saveToSent && sentFolder) {
+      this.addEmail(sentFolder.path, { from: 'accounting@example.com', to: mail.to, subject: mail.subject, text: mail.text, date: new Date().toISOString(), seen: true, attachments: mail.attachments });
+    }
+  }
+
+  async close(): Promise<void> {}
+}

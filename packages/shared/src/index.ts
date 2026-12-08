@@ -50,3 +50,4 @@ export { MAX_PHOTO_PIXELS, MAX_SCAN_PAGES, MAX_SCAN_PARTS, MAX_UPLOAD_BYTES } fr
 export { MAX_PART_LABEL_LENGTH, partLabel } from './scan-parts.ts';
 export { DOCUMENT_TYPES, OTHER_DOCUMENT_SUGGESTIONS, type DocumentType } from './document-types.ts';
 export { readRequest, type ReadFields, type ReadPart, type ReadRequest, type Reading, type ReadType } from './reading.ts';
+export type { MailRef } from './inbox.ts';

@@ -2,18 +2,18 @@ schema_version: 1
 project_id: "manilla"
 repository: "untamed-jr/manilla"
 name: "Manila"
-status: "working"
+status: "active"
 waiting_on: ""
 phase: "coding"
-version: "0.4.0"
+version: "0.4.1"
 deployment: "none"
 summary: "Manila (working name) is a private digital filing cabinet for vendor invoices, built for Example Medical Supplies. It files invoices, receipts and credit memos by vendor and year, bundles receipts with invoices, keeps an audit trail, works on phones with a camera scan, and runs only on the company's own server. Plans 1, 1b and 2 are built and merged; Plan 3 (automatic reading of invoices) is built and about to be merged."
-current_focus: "Plan 3 (the reader) is built and reviewed on the working branch, with the new logo added. Waiting only for the GitHub checks to go green before merging into main as v0.4.0."
-next_action: "Open the pull request into main once both GitHub checks are green, then build the DO NOT PAY hold on open bills."
+current_focus: "The DO NOT PAY hold on open bills is built (server and screens) and waiting for the GitHub checks before merging as v0.4.1."
+next_action: "Merge the DO NOT PAY pull request once both GitHub checks are green, then write Plan 4."
 plan_files:
   - "docs/IMPLEMENTATION_PLAN.md"
   - "docs/superpowers/plans/2026-10-12-plan-3-the-reader.md"
   - "docs/superpowers/plans/2026-10-10-plan-2-phone-and-camera.md"
   - "docs/superpowers/plans/2026-10-08-plan-1b-owner-changes.md"
   - "docs/superpowers/plans/2026-10-06-plan-1-core-cabinet.md"
-updated_at: '2026-12-07'
+updated_at: '2026-12-08'

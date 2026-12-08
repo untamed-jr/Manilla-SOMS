@@ -4,7 +4,7 @@
 
 <p align="center">
   <a href="https://github.com/untamed-jr/Manilla-SOMS/actions/workflows/ci.yml"><img src="https://github.com/untamed-jr/Manilla-SOMS/actions/workflows/ci.yml/badge.svg" alt="Everyday checks"></a>
-  <img src="https://img.shields.io/badge/version-0.4.0%20beta-ebd59c" alt="Version 0.4.0 beta">
+  <img src="https://img.shields.io/badge/version-0.4.1%20beta-ebd59c" alt="Version 0.4.1 beta">
   <img src="https://img.shields.io/badge/node-%E2%89%A5%2022.18-2f363c" alt="Node.js 22.18 or later">
   <img src="https://img.shields.io/badge/PostgreSQL-16-2f363c" alt="PostgreSQL 16">
 </p>
@@ -71,7 +71,7 @@
 | Plan 3: the reader and the confirm screen | Built |
 | Plans 4 to 7: inbox tray, search and archives, the Windows server install and backups | Not built yet |
 
-Current version: **v0.4.0** (shown in the app as "Beta 0.4.0").
+Current version: **v0.4.1** (shown in the app as "Beta 0.4.1").
 
 ## Built with
 

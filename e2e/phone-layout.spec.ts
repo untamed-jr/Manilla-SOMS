@@ -702,3 +702,29 @@ test.describe('lists on a phone', () => {
     await expectPhoneFriendly(page, 'Home with drawers');
   });
 });
+
+test.describe('a bill on hold on a phone', () => {
+  test('the DO NOT PAY details and the Clear hold question fit the screen', async ({ page }) => {
+    await signInOnPhone(page, 'filer');
+    const vendor = `Garnet Valley Respiratory Equipment Suppliers Hold ${project()}`;
+    const res = await page.request.post('/api/documents', {
+      multipart: { file: await pdf('Held'), meta: JSON.stringify({ kind: 'invoice', vendorName: vendor, invoiceNumber: `${tag()}-HOLD`, invoiceDate: '2026-12-20', totalCents: 31400, destination: 'open_bills', confirmNewVendor: true }) },
+    });
+    expect(res.ok(), await res.text()).toBe(true);
+    const id = (await res.json()).document.id as string;
+    const held = await page.request.post(`/api/documents/${id}/hold`, {
+      data: { askedBy: 'Maria in purchasing at the regional supply office', notes: 'A credit of about three hundred dollars is expected from the vendor before this is paid, and a refund is possible too.' },
+    });
+    expect(held.ok(), await held.text()).toBe(true);
+
+    await goTo(page, 'Open Bills', 'Open Bills');
+    const row = page.getByText(`${tag()}-HOLD`).first();
+    await expect(row).toBeVisible();
+    await expect(page.getByText('Asked for by Maria in purchasing').first()).toBeVisible();
+    await expectPhoneFriendly(page, 'Open Bills with a bill on hold');
+
+    await page.getByRole('button', { name: /^Clear hold/ }).first().tap();
+    await expect(page.getByRole('dialog', { name: 'Clear hold' })).toBeVisible();
+    await expectPhoneFriendly(page, 'Clear hold question');
+  });
+});

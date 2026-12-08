@@ -6,6 +6,18 @@ What changed in each version, in plain English. Versions follow the owner's rule
 
 Nothing yet.
 
+## v0.4.1 (December 8, 2026): the DO NOT PAY hold
+
+An addition to Plan 3. Not yet installed on the office server.
+
+- **Mark an open bill DO NOT PAY.** An Admin or Filer presses **DO NOT PAY** on a bill in Open Bills. Manila asks **who asked for it** (typed in words, required) and offers an optional **Notes** box (the reason, a credit or refund expected). The bill then shows a clear **DO NOT PAY** tag with who asked, the notes, and who marked it and when.
+- **A held bill cannot be paid with a receipt by mistake.** It cannot be ticked for a bundle or attached to a receipt, it is never suggested, and the server refuses it even if the screen is bypassed.
+- **Clear hold** asks **how it was settled** (required) and keeps the answer; the bill is then a normal open bill again. Setting and clearing a hold are both in the audit trail.
+- **A hold stays through the Trash.** If a held bill is moved to the Trash and restored, it comes back still marked DO NOT PAY.
+- **File directly** on a held bill also asks how the hold was settled, then ends the hold.
+- Edit details still works on a held bill. Viewers see the tag and the details but cannot set or clear a hold.
+- This release shows as **Beta 0.4.1**.
+
 ## v0.4.0 (December 7, 2026): Plan 3, the reader and the confirm screen
 
 Manila now reads your documents for you. Not yet installed on the office server.

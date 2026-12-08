@@ -20,8 +20,6 @@
 
 ## Questions for the owner
 
-**Decided December 8, 2026: the owner accepted all 12 suggested answers below.**
-
 None blocks the build. Each has a default the plan builds; each default sits in one place so it can change cheaply.
 
 1. **How does Manila sign in to the mailbox?** *Default: with the mailbox's user name and a password (or a special "app password" the mail provider can issue for programs).* Some mail providers no longer allow that for shared mailboxes and insist on their own sign-in page; if so, one extra task adds that, and nothing else in the plan changes. Please ask whoever manages the mailbox which one applies.

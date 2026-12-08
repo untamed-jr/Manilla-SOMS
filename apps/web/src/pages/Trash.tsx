@@ -5,6 +5,7 @@ import { api } from '../api.ts';
 import { useSession } from '../auth.tsx';
 import { ConfirmDialog } from '../components/ConfirmDialog.tsx';
 import { useConfirmFlow, type ConfirmFlags } from '../components/ConfirmFlow.tsx';
+import { HoldNotice } from '../components/HoldNotice.tsx';
 import { displayName, TYPE_NAMES } from '../documentNames.ts';
 import { useRefreshCabinet } from '../folders.ts';
 import { formatCentsOrNote, formatDate, formatMoment } from '../format.ts';
@@ -84,6 +85,7 @@ export function Trash() {
                 {item.docDate && <div className="facts__item"><dt>Date</dt><dd>{formatDate(item.docDate)}</dd></div>}
                 {item.totalCents !== null && <div className="facts__item"><dt>Amount</dt><dd className="mono">{formatCentsOrNote(item.totalCents)}</dd></div>}
               </dl>
+              {item.hold && <HoldNotice hold={item.hold} />}
               <p className="muted">{movedText(item)}</p>
               <div className="doc__actions">
                 <button

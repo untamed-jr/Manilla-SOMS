@@ -4,7 +4,7 @@ This project follows the owner's versioning rules, copied in full at the end of 
 
 ## Where this project stands
 
-- Current version: **v0.4.0**
+- Current version: **v0.4.1**
 - Public launch version: **v1.0**
 - **Owner's exception for Manila (decided 2026-12-07):** while Manila is being built and only the owner is testing it, releases keep the 0.x numbering, one per plan (v0.4.0 is Plan 3, v0.5.0 is Plan 4, and so on). The numbered betas start as soon as building is complete and Manila goes to employees to test: the first is **v1.0-beta.1**, then v1.0-beta.2 and so on, one roadmap milestone each, then v1.0-rc.1 and the launch v1.0. A fix to a beta already in use is v1.0-beta.N.1. The general rules below apply from the first numbered beta.
 - Versions released before the first beta used the old 0.x numbering. They stay exactly as they are: released versions are never renumbered.
@@ -15,6 +15,7 @@ Versions 0.1.0 to 0.3.0 were first written 0.y.z-beta; on 2026-11-05 the -beta e
 
 | Version | Date | Title | Commit |
 |---|---|---|---|
+| v0.4.1 | 2026-12-08 | Plan 3 addition: the DO NOT PAY hold on open bills | `` |
 | v0.4.0 | 2026-12-07 | Plan 3: the reader and the confirm screen | `` |
 | v0.3.0 | 2026-10-11 | Plan 2: phone layout, iPhone app and scanner | `7176419` |
 | v0.2.0 | 2026-10-10 | Plan 1b: the owner's changes | `861086a` |

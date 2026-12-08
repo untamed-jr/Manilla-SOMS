@@ -64,7 +64,8 @@ export function OpenBills() {
     setTicked((now) => (Array.from(now).every((id) => visible.has(id)) ? now : new Set(Array.from(now).filter((id) => visible.has(id)))));
   }, [bills, data, refreshing]);
 
-  const picked = bills.filter((b) => ticked.has(b.id));
+  // A bill on hold (DO NOT PAY) is never picked, even if it was ticked a moment before the hold was made.
+  const picked = bills.filter((b) => ticked.has(b.id) && !b.hold);
   const pickedVendors = new Set(picked.map((b) => b.vendorId));
   // Credit memos are attached together with invoices: a bundle needs at least one invoice (spec 5.2).
   const pickedInvoices = picked.filter((b) => b.type === 'invoice');

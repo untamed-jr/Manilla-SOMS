@@ -218,3 +218,55 @@ test('the vendor, archived-folder and dollar-amount questions', async ({ page })
   await page.getByRole('link', { name: /^Marlowe/ }).click();
   await expect(page.getByText('ML-1', { exact: true })).toBeVisible();
 });
+
+test('DO NOT PAY: hold a bill, it cannot be ticked, clear the hold, it can; a hold survives the Trash', async ({ page }) => {
+  await signIn(page, 'filer');
+  await page.getByRole('link', { name: 'Open Bills' }).first().click();
+  await addInvoice(page, 'Hold Test Co', 'HT-1', '2027-05-03', { newVendor: true });
+  const tickBox = page.getByRole('checkbox', { name: /Select invoice HT-1/ });
+
+  await page.getByRole('button', { name: /^DO NOT PAY invoice HT-1/ }).click();
+  const ask = page.getByRole('dialog', { name: 'DO NOT PAY' });
+  await ask.getByRole('button', { name: 'Mark DO NOT PAY' }).click();
+  await expect(ask.getByRole('alert')).toContainText('Say who asked for the hold.');
+  await ask.getByLabel('Who asked for this?').fill('Maria in purchasing');
+  await ask.getByLabel('Notes (optional)').fill('Credit expected');
+  await ask.getByRole('button', { name: 'Mark DO NOT PAY' }).click();
+  await expect(page.getByRole('dialog')).toBeHidden();
+  await expect(page.getByText('Asked for by Maria in purchasing')).toBeVisible();
+  await expect(page.getByText('Notes: Credit expected')).toBeVisible();
+  await expect(tickBox).toBeDisabled();
+  await expect(page.getByText(/On hold: DO NOT PAY/)).toBeVisible();
+
+  await page.getByRole('button', { name: /^Clear hold on invoice HT-1/ }).click();
+  const clear = page.getByRole('dialog', { name: 'Clear hold' });
+  await clear.getByLabel('How was it settled?').fill('Credit memo received');
+  await clear.getByRole('button', { name: 'Clear hold' }).click();
+  await expect(page.getByRole('dialog')).toBeHidden();
+  await expect(page.getByText('Asked for by Maria in purchasing')).toHaveCount(0);
+  await expect(tickBox).toBeEnabled();
+  await tickBox.check();
+  await expect(page.getByText('1 bill ticked')).toBeVisible();
+  await tickBox.uncheck();
+
+  // Hold it again, move it to the Trash: the Trash shows the tag, so Restore is no surprise.
+  await page.getByRole('button', { name: /^DO NOT PAY invoice HT-1/ }).click();
+  await page.getByRole('dialog').getByLabel('Who asked for this?').fill('The vendor');
+  await page.getByRole('dialog').getByRole('button', { name: 'Mark DO NOT PAY' }).click();
+  await expect(page.getByText('Asked for by The vendor')).toBeVisible();
+  await page.getByRole('button', { name: /Move to Trash invoice HT-1/ }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Move to Trash' }).click();
+  await expect(page.getByText('There are no open bills.')).toBeVisible();
+  await page.getByRole('link', { name: 'Trash' }).click();
+  const item = page.getByRole('list', { name: 'Items in the Trash' }).getByRole('listitem');
+  await expect(item).toContainText('DO NOT PAY');
+  await expect(item).toContainText('Asked for by The vendor');
+
+  // The admin deletes it for good, leaving nothing behind.
+  await page.getByRole('button', { name: 'Sign out' }).click();
+  await signIn(page, 'admin');
+  await page.getByRole('link', { name: 'Trash' }).click();
+  await page.getByRole('button', { name: /Delete permanently/ }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Delete permanently' }).click();
+  await expect(page.getByText('The Trash is empty.')).toBeVisible();
+});

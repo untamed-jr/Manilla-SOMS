@@ -29,7 +29,8 @@ export function AttachWaitingReceiptDialog({ receipt, waiting, onClose, onFiled 
   const refresh = useRefreshCabinet();
   const vendorName = receipt.vendorName ?? 'this vendor';
   const open = useOpenBills({ q: '', vendorId: receipt.vendorId });
-  const bills = open.data?.groups.flatMap((g) => g.bills) ?? [];
+  // A bill on hold (DO NOT PAY) is never offered.
+  const bills = open.data?.groups.flatMap((g) => g.bills).filter((b) => !b.hold) ?? [];
   const credits = bills.filter((b) => b.type === 'credit_memo');
   const invoices = bills.filter((b) => b.type === 'invoice');
   const suggested = useSuggestions(receipt.id);

@@ -142,8 +142,8 @@ a { color: inherit; }
 .button--light:hover:not(:disabled) { background: #ffffff; }
 
 .field { display: block; margin-bottom: 1rem; }
-.field > span { display: block; font-weight: 600; margin-bottom: 0.25rem; }
-.field input {
+.field > span, .field > label > span { display: block; font-weight: 600; margin-bottom: 0.25rem; }
+.field input, .field textarea {
   width: 100%;
   min-height: var(--target);
   padding: 0 0.75rem;
@@ -587,6 +587,13 @@ input[type='search'] { appearance: none; }
   .bill--plain { grid-template-columns: minmax(0, 1fr) auto; }
   .bill__actions { grid-column: auto; justify-content: flex-end; }
 }
+
+/* DO NOT PAY: a word and a heavy border, never colour alone */
+.hold { margin: 0.5rem 0; padding: 0.5rem 0.75rem; border: 3px solid var(--error); border-radius: 8px; overflow-wrap: anywhere; }
+.hold__tag { display: inline-block; padding: 0 0.625rem; border-radius: 999px; background: var(--error); color: #ffffff; font-size: 0.9375rem; font-weight: 700; white-space: nowrap; }
+.hold__line { margin: 0.25rem 0 0; }
+.field textarea { min-height: calc(var(--target) * 2); padding: 0.5rem 0.75rem; resize: vertical; }
+.field small { display: block; margin-top: 0.25rem; }
 
 /* Dialogs for receipts and invoices */
 .dialog .field > span { overflow-wrap: anywhere; }

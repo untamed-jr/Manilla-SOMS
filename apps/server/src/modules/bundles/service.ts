@@ -17,6 +17,7 @@ import { bundles, documents, folders, vendors } from '../../db/schema.ts';
 import type { Ctx } from '../../lib/context.ts';
 import { AppError } from '../../lib/errors.ts';
 import { recordAudit } from '../audit/service.ts';
+import { ON_HOLD_MESSAGE } from '../documents/hold.ts';
 import { requireFiler } from '../documents/service.ts';
 import { bringBackIfArchived, lockFolderRow, requireYearOpen, resolveVendorFolder, type Folder } from '../folders/service.ts';
 import { loadBundle } from './dto.ts';
@@ -91,7 +92,7 @@ async function nameBundle(tx: Tx, ctx: Ctx, bundleId: string): Promise<string> {
 /** What a bundle lists, or will list once a change is made. */
 type Members = { receipts: DocRow[]; credits: DocRow[]; invoices: DocRow[] };
 
-/** The checks every new member passes: right type, invoice or credit memo still open, receipt still free. */
+/** The checks every new member passes: right type, invoice or credit memo still open and not on hold, receipt still free. */
 async function checkNewMembers(tx: Tx, ctx: Ctx, m: Members): Promise<void> {
   if (m.invoices.some((d) => d.type !== 'invoice')) {
     throw new AppError('VALIDATION', 'Only invoices can be chosen as the bills a receipt paid.');
@@ -110,6 +111,9 @@ async function checkNewMembers(tx: Tx, ctx: Ctx, m: Members): Promise<void> {
       { invoiceIds: notOpen.map((d) => d.id) },
     );
   }
+  // Read from the locked rows, so a hold made a moment ago is seen.
+  const held = [...m.invoices, ...m.credits].filter((d) => d.holdAskedBy !== null);
+  if (held.length > 0) throw new AppError('BILL_ON_HOLD', ON_HOLD_MESSAGE, { invoiceIds: held.map((d) => d.id) });
   const used = m.receipts.find((d) => d.location !== 'unattached');
   if (used) {
     const message = used.bundleId

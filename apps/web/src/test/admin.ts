@@ -41,6 +41,7 @@ export function trashItem(o: Partial<FakeTrashItem> & { id: string }): FakeTrash
     originalName: 'inv-100.pdf',
     mime: 'application/pdf',
     splitFrom: null,
+    hold: null,
     trashedAt: '2027-01-05T12:00:00.000Z',
     trashedBy: 'id-filer',
     trashedByName: 'Fran Filer',

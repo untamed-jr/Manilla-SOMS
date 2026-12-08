@@ -1,5 +1,5 @@
 import { readFile } from 'node:fs/promises';
-import { and, asc, eq, ne } from 'drizzle-orm';
+import { and, asc, eq, isNull, ne } from 'drizzle-orm';
 import { normalizeInvoiceNumber } from '@manila/shared';
 import type { Db } from '../../db/client.ts';
 import { documents } from '../../db/schema.ts';
@@ -86,6 +86,8 @@ export async function suggestFor(db: Db, ctx: Ctx, dataDir: string, receiptId: s
         eq(documents.vendorId, receipt.vendorId),
         eq(documents.location, 'open_bills'),
         eq(documents.noPayment, false),
+        // A bill on hold (DO NOT PAY) cannot be attached, so it is never suggested.
+        isNull(documents.holdAskedBy),
       ),
     )
     .orderBy(asc(documents.docDate), asc(documents.invoiceNumberKey), asc(documents.id));

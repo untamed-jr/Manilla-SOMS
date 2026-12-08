@@ -199,8 +199,35 @@ export type PatchDocumentResult = {
   bundleAmountsChanged: boolean;
 };
 
-/** One-click File directly of a bill or credit memo waiting in Open Bills. Every answer is optional. */
-export const fileDirectlyInput = z.strictObject({ ...fileWithAmountAnswers, ...folderChoice.shape });
+/**
+ * The DO NOT PAY hold on an open bill (amendment of November 17, 2026). Who asked for it is required; Notes is optional and
+ * a blank box means none. Clearing asks how it was settled, which is required and kept in the audit trail.
+ */
+export const setHoldInput = z.strictObject({
+  askedBy: z.string({ error: 'Say who asked for the hold.' }).trim().min(1, 'Say who asked for the hold.').max(80, 'Keep it to 80 characters or fewer.'),
+  notes: z
+    .string()
+    .trim()
+    .max(500, 'Keep the notes to 500 characters or fewer.')
+    .transform((s) => (s === '' ? null : s))
+    .optional(),
+});
+export type SetHoldInput = z.infer<typeof setHoldInput>;
+
+/** How a hold was settled: asked by Clear hold, and by File directly on a held bill. Kept in the audit trail. */
+const howSettled = z.string({ error: 'Say how it was settled.' }).trim().min(1, 'Say how it was settled.').max(500, 'Keep it to 500 characters or fewer.');
+
+export const clearHoldInput = z.strictObject({ howSettled });
+export type ClearHoldInput = z.infer<typeof clearHoldInput>;
+
+/** A DO NOT PAY hold as the screens get it: who asked, the notes, and who marked it (their name then) and when (an instant). */
+export type BillHold = { askedBy: string; notes: string | null; byUserId: string; byName: string; at: string };
+
+/**
+ * One-click File directly of a bill or credit memo waiting in Open Bills. Every answer is optional here; the server
+ * requires `howSettled` when the bill is on hold (DO NOT PAY) and ignores it when it is not.
+ */
+export const fileDirectlyInput = z.strictObject({ ...fileWithAmountAnswers, ...folderChoice.shape, howSettled: howSettled.optional() });
 export type FileDirectlyInput = z.infer<typeof fileDirectlyInput>;
 
 export type DocumentDto = {
@@ -226,6 +253,8 @@ export type DocumentDto = {
   mime: string;
   /** For a document split from a PDF: its pages in the original, and the original's file name. */
   splitFrom: { first: number; last: number; originalName: string } | null;
+  /** The DO NOT PAY hold on a bill in Open Bills, or null. */
+  hold: BillHold | null;
 };
 
 // Bundles. Repeated ids are allowed here and ignored by the server.

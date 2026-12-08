@@ -191,6 +191,10 @@ describe('the answers to the ask-first questions', () => {
       ...choice,
     });
     expect(fileDirectlyInput.safeParse({ confirmNewVendor: true }).success).toBe(false);
+    // How a DO NOT PAY hold was settled, asked when the bill is held: trimmed, 1 to 500 characters.
+    expect(fileDirectlyInput.parse({ howSettled: ' Vendor sent a credit ' })).toEqual({ howSettled: 'Vendor sent a credit' });
+    expect(fileDirectlyInput.parse({ howSettled: 's'.repeat(500) }).howSettled).toHaveLength(500);
+    for (const howSettled of ['   ', 's'.repeat(501), 5]) expect(fileDirectlyInput.safeParse({ howSettled }).success).toBe(false);
     expect(noPaymentReason.safeParse({ code: 'other', text: 'x'.repeat(121) }).success).toBe(false);
   });
 });

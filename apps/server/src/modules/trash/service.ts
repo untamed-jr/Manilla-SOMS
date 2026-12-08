@@ -70,7 +70,8 @@ async function lockDocument(tx: Tx, ctx: Ctx, id: string, inTrash: boolean) {
 
 /**
  * Moves a document to the Trash. Allowed from Open Bills, unattached receipts and folders. A document in a bundle
- * must be unfiled first, and one in a closed year cannot be touched (spec 11.4).
+ * must be unfiled first, and one in a closed year cannot be touched (spec 11.4). A DO NOT PAY hold stays on the bill
+ * through the Trash and Restore (owner's decision of December 7, 2026).
  */
 export async function moveToTrash(tx: Tx, ctx: Ctx, documentId: string): Promise<DocumentDto> {
   requireFiler(ctx);

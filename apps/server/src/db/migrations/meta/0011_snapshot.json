@@ -1,5 +1,5 @@
 {
-  "id": "bc93423b-bcd4-439a-8af5-e32508757e7e",
+  "id": "8f37fa74-e2de-4393-bd1e-c32d39a9bdb5",
   "prevId": "f8138429-847d-4be7-a6ab-90ad34a68909",
   "version": "7",
   "dialect": "postgresql",
@@ -524,12 +524,6 @@
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
-        },
-        "hold_settled": {
-          "name": "hold_settled",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
         }
       },
       "indexes": {
@@ -779,7 +773,7 @@
         },
         "documents_hold_shape": {
           "name": "documents_hold_shape",
-          "value": "(\"documents\".\"hold_asked_by\" is null and \"documents\".\"hold_notes\" is null and \"documents\".\"hold_by\" is null and \"documents\".\"hold_by_name\" is null and \"documents\".\"hold_at\" is null) or (\"documents\".\"hold_asked_by\" is not null and \"documents\".\"hold_by\" is not null and \"documents\".\"hold_by_name\" is not null and \"documents\".\"hold_at\" is not null and \"documents\".\"location\" = 'open_bills' and \"documents\".\"type\" in ('invoice', 'credit_memo'))"
+          "value": "(\"documents\".\"hold_asked_by\" is null and \"documents\".\"hold_notes\" is null and \"documents\".\"hold_by\" is null and \"documents\".\"hold_by_name\" is null and \"documents\".\"hold_at\" is null) or (\"documents\".\"hold_asked_by\" is not null and \"documents\".\"hold_by\" is not null and \"documents\".\"hold_by_name\" is not null and \"documents\".\"hold_at\" is not null and \"documents\".\"location\" in ('open_bills', 'trash') and \"documents\".\"type\" in ('invoice', 'credit_memo'))"
         }
       },
       "isRLSEnabled": false

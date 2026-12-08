@@ -201,7 +201,7 @@ export type PatchDocumentResult = {
 
 /**
  * The DO NOT PAY hold on an open bill (amendment of November 17, 2026). Who asked for it is required; Notes is optional and
- * a blank box means none. Clearing asks how it was settled, which is required and kept.
+ * a blank box means none. Clearing asks how it was settled, which is required and kept in the audit trail.
  */
 export const setHoldInput = z.strictObject({
   askedBy: z.string({ error: 'Say who asked for the hold.' }).trim().min(1, 'Say who asked for the hold.').max(80, 'Keep it to 80 characters or fewer.'),
@@ -214,16 +214,20 @@ export const setHoldInput = z.strictObject({
 });
 export type SetHoldInput = z.infer<typeof setHoldInput>;
 
-export const clearHoldInput = z.strictObject({
-  howSettled: z.string({ error: 'Say how it was settled.' }).trim().min(1, 'Say how it was settled.').max(500, 'Keep it to 500 characters or fewer.'),
-});
+/** How a hold was settled: asked by Clear hold, and by File directly on a held bill. Kept in the audit trail. */
+const howSettled = z.string({ error: 'Say how it was settled.' }).trim().min(1, 'Say how it was settled.').max(500, 'Keep it to 500 characters or fewer.');
+
+export const clearHoldInput = z.strictObject({ howSettled });
 export type ClearHoldInput = z.infer<typeof clearHoldInput>;
 
 /** A DO NOT PAY hold as the screens get it: who asked, the notes, and who marked it (their name then) and when (an instant). */
 export type BillHold = { askedBy: string; notes: string | null; byUserId: string; byName: string; at: string };
 
-/** One-click File directly of a bill or credit memo waiting in Open Bills. Every answer is optional. */
-export const fileDirectlyInput = z.strictObject({ ...fileWithAmountAnswers, ...folderChoice.shape });
+/**
+ * One-click File directly of a bill or credit memo waiting in Open Bills. Every answer is optional here; the server
+ * requires `howSettled` when the bill is on hold (DO NOT PAY) and ignores it when it is not.
+ */
+export const fileDirectlyInput = z.strictObject({ ...fileWithAmountAnswers, ...folderChoice.shape, howSettled: howSettled.optional() });
 export type FileDirectlyInput = z.infer<typeof fileDirectlyInput>;
 
 export type DocumentDto = {

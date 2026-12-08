@@ -6,7 +6,6 @@ import { documents, folders, users, vendors } from '../../db/schema.ts';
 import type { Ctx } from '../../lib/context.ts';
 import { AppError } from '../../lib/errors.ts';
 import { recordAudit } from '../audit/service.ts';
-import { NO_HOLD } from '../documents/hold.ts';
 import { auditView, describe, loadDto, requireFiler, toDto } from '../documents/service.ts';
 import { lockContent } from '../files/lock.ts';
 import { deleteFile } from '../files/store.ts';
@@ -71,8 +70,8 @@ async function lockDocument(tx: Tx, ctx: Ctx, id: string, inTrash: boolean) {
 
 /**
  * Moves a document to the Trash. Allowed from Open Bills, unattached receipts and folders. A document in a bundle
- * must be unfiled first, and one in a closed year cannot be touched (spec 11.4). A DO NOT PAY hold ends here and is not
- * brought back by Restore; the audit entry's `before` shows it.
+ * must be unfiled first, and one in a closed year cannot be touched (spec 11.4). A DO NOT PAY hold stays on the bill
+ * through the Trash and Restore (owner's decision of December 7, 2026).
  */
 export async function moveToTrash(tx: Tx, ctx: Ctx, documentId: string): Promise<DocumentDto> {
   requireFiler(ctx);
@@ -102,7 +101,7 @@ export async function moveToTrash(tx: Tx, ctx: Ctx, documentId: string): Promise
   };
   await tx
     .update(documents)
-    .set({ location: 'trash', folderId: null, trashedFrom: from, ...NO_HOLD })
+    .set({ location: 'trash', folderId: null, trashedFrom: from })
     .where(and(eq(documents.id, documentId), eq(documents.organizationId, ctx.orgId)));
   const after = await loadDto(tx, ctx, documentId);
   await recordAudit(tx, ctx, {

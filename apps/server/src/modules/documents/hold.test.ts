@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { normalizeVendorName } from '@manila/shared';
 import { auditEntries, bundles, documents, organizations, vendors } from '../../db/schema.ts';
 import { createTestApp, TEST_ORG_ID } from '../../test/helpers.ts';
+import { testHooks as holdHooks } from './hold.ts';
 
 // The DO NOT PAY hold on an open bill (spec amendment of November 17, 2026; sections 4.1 and 5.2).
 
@@ -94,7 +95,7 @@ describe('putting a bill on hold', () => {
     const d = await makeDoc();
     expect((await hold(filer, d.id, { askedBy: 'a'.repeat(80), notes: 'n'.repeat(500) })).statusCode).toBe(200);
     expect((await clear(filer, d.id, { howSettled: 's'.repeat(500) })).statusCode).toBe(200);
-    expect((await row(d.id)).holdSettled).toBe('s'.repeat(500));
+    expect((await holdAudits())[1]!.after).toMatchObject({ howSettled: 's'.repeat(500) });
   });
 
   it('refuses a viewer', async () => {
@@ -146,7 +147,7 @@ describe('putting a bill on hold', () => {
 });
 
 describe('clearing a hold', () => {
-  it('needs how it was settled, keeps it, records it, and the bill is a normal open bill again', async () => {
+  it('needs how it was settled, records it in the audit trail, and the bill is a normal open bill again', async () => {
     const d = await makeDoc();
     await hold(filer, d.id);
     for (const bad of [{}, { howSettled: '  ' }, { howSettled: 'x'.repeat(501) }]) {
@@ -155,7 +156,7 @@ describe('clearing a hold', () => {
     const res = await clear(admin, d.id);
     expect(res.statusCode).toBe(200);
     expect(res.json().document).toMatchObject({ location: 'open_bills', hold: null });
-    expect(await row(d.id)).toMatchObject({ holdAskedBy: null, holdNotes: null, holdBy: null, holdAt: null, holdSettled: 'Vendor sent a credit memo' });
+    expect(await row(d.id)).toMatchObject({ holdAskedBy: null, holdNotes: null, holdBy: null, holdByName: null, holdAt: null });
     const entries = await holdAudits();
     expect(entries.map((e) => e.action)).toEqual(['document.hold_on', 'document.hold_off']);
     expect(entries[1]!.summary).toBe(`${admin.ctx.user.name} cleared the DO NOT PAY hold on invoice 100 from Palmwood: Vendor sent a credit memo`);
@@ -266,40 +267,106 @@ describe('what still works on a held bill', () => {
     expect(res.json().document).toMatchObject({ poNumber: 'PO-9', hold: { askedBy: 'Maria in purchasing' } });
   });
 
-  it('File directly files it with its own questions and ends the hold, which its audit entry shows', async () => {
+  const fileDirectly = (payload: Record<string, unknown>) => (id: string) =>
+    filer.inject({ method: 'POST', url: `/api/documents/${id}/file-directly`, payload });
+  const ANSWERS = { confirmFileWithAmount: true, noPaymentReason: { code: 'card_refund' }, confirmCreateFolder: true };
+
+  it('File directly asks how the hold was settled, then its own questions, and ends the hold', async () => {
     const d = await makeDoc();
     await hold(filer, d.id);
-    const asked = await filer.inject({ method: 'POST', url: `/api/documents/${d.id}/file-directly`, payload: {} });
-    expect(code(asked)).toBe('FILE_WITH_AMOUNT');
-    const res = await filer.inject({
-      method: 'POST',
-      url: `/api/documents/${d.id}/file-directly`,
-      payload: { confirmFileWithAmount: true, noPaymentReason: { code: 'card_refund' }, confirmCreateFolder: true },
-    });
+    for (const payload of [{}, ANSWERS]) {
+      const res = await fileDirectly(payload)(d.id);
+      expect(res.statusCode).toBe(400);
+      expect(res.json().error).toMatchObject({ code: 'VALIDATION', message: 'This bill is on hold (DO NOT PAY). Say how the hold was settled before filing it.' });
+    }
+    for (const howSettled of ['  ', 's'.repeat(501)]) expect((await fileDirectly({ ...ANSWERS, howSettled })(d.id)).statusCode).toBe(400);
+    expect(await row(d.id)).toMatchObject({ location: 'open_bills', holdAskedBy: 'Maria in purchasing' });
+    // Its own questions still come, in their usual order.
+    expect(code(await fileDirectly({ howSettled: 'Paid by card' })(d.id))).toBe('FILE_WITH_AMOUNT');
+    const res = await fileDirectly({ ...ANSWERS, howSettled: ' Vendor refunded the card ' })(d.id);
     expect(res.statusCode).toBe(200);
     expect(res.json().document).toMatchObject({ location: 'folder', hold: null });
-    expect(await row(d.id)).toMatchObject({ holdAskedBy: null, holdBy: null, holdAt: null });
+    expect(await row(d.id)).toMatchObject({ holdAskedBy: null, holdNotes: null, holdBy: null, holdByName: null, holdAt: null });
     const [entry] = (await t.db.select().from(auditEntries)).filter((a) => a.action === 'document.file_directly');
+    expect(entry!.summary).toBe(
+      `${filer.ctx.user.name} filed invoice 100 from Palmwood directly, no payment: refunded to our credit card. The DO NOT PAY hold asked for by Maria in purchasing ended: Vendor refunded the card`,
+    );
     expect(entry!.before).toMatchObject({ hold: { askedBy: 'Maria in purchasing' } });
-    expect(entry!.after).toMatchObject({ hold: null });
+    expect(entry!.after).toMatchObject({ hold: null, howSettled: 'Vendor refunded the card' });
   });
 
-  it('Move to Trash works and ends the hold; a restored bill comes back without one', async () => {
+  it('File directly on a bill that is not held needs no answer about a hold, and ignores one given', async () => {
+    const d = await makeDoc();
+    const res = await fileDirectly({ ...ANSWERS, howSettled: 'stale screen' })(d.id);
+    expect(res.statusCode).toBe(200);
+    const [entry] = (await t.db.select().from(auditEntries)).filter((a) => a.action === 'document.file_directly');
+    expect(entry!.summary).not.toContain('DO NOT PAY');
+    expect(entry!.after).not.toHaveProperty('howSettled');
+  });
+
+  it('Move to Trash keeps the hold, which cannot be changed there, and Restore brings the bill back still on hold', async () => {
     const d = await makeDoc();
     await hold(filer, d.id);
+    const held = await row(d.id);
     expect((await filer.inject({ method: 'DELETE', url: `/api/documents/${d.id}` })).statusCode).toBe(204);
-    expect(await row(d.id)).toMatchObject({ location: 'trash', holdAskedBy: null });
+    expect(await row(d.id)).toMatchObject({ location: 'trash', holdAskedBy: 'Maria in purchasing', holdNotes: 'Credit expected', holdBy: filer.ctx.user.id, holdAt: held.holdAt });
     const [entry] = (await t.db.select().from(auditEntries)).filter((a) => a.action === 'trash.move');
-    expect(entry!.before).toMatchObject({ hold: { askedBy: 'Maria in purchasing' } });
+    expect(entry!.after).toMatchObject({ location: 'trash', hold: { askedBy: 'Maria in purchasing' } });
+    // In the Trash the hold can be neither set nor cleared.
+    expect(code(await hold(admin, d.id, { askedBy: 'Sam' }))).toBe('INVOICE_NOT_OPEN');
+    expect(code(await clear(admin, d.id))).toBe('INVOICE_NOT_OPEN');
+    const trash = (await filer.inject({ method: 'GET', url: '/api/trash' })).json();
+    expect(trash.items[0]).toMatchObject({ id: d.id, hold: { askedBy: 'Maria in purchasing' } });
+
     const restored = await filer.inject({ method: 'POST', url: `/api/trash/${d.id}/restore`, payload: {} });
     expect(restored.statusCode).toBe(200);
-    expect(await row(d.id)).toMatchObject({ location: 'open_bills', holdAskedBy: null });
+    expect(restored.json().document).toMatchObject({ location: 'open_bills', hold: { askedBy: 'Maria in purchasing', notes: 'Credit expected', byUserId: filer.ctx.user.id, byName: filer.ctx.user.name, at: held.holdAt!.toISOString() } });
+    expect(await row(d.id)).toMatchObject({ location: 'open_bills', holdAskedBy: 'Maria in purchasing', holdNotes: 'Credit expected', holdBy: filer.ctx.user.id, holdAt: held.holdAt });
+    expect(await holdAudits()).toHaveLength(1);
+
+    // Still on hold: it cannot be bundled until the hold is cleared.
+    const r = await receipt();
+    const res = await filer.inject({ method: 'POST', url: '/api/bundles', payload: { invoiceIds: [d.id], receiptIds: [r.id], confirmCreateFolder: true } });
+    expect(code(res)).toBe('BILL_ON_HOLD');
+    expect(await t.db.select().from(bundles)).toEqual([]);
+    await clear(filer, d.id);
+    expect((await filer.inject({ method: 'POST', url: '/api/bundles', payload: { invoiceIds: [d.id], receiptIds: [r.id], confirmCreateFolder: true } })).statusCode).toBe(200);
   });
 
-  it('the database refuses a hold on a document outside Open Bills', async () => {
-    const d = await makeDoc({ location: 'folder' });
-    await expect(
-      t.db.update(documents).set({ holdAskedBy: 'x', holdBy: filer.ctx.user.id, holdByName: 'x', holdAt: new Date() }).where(eq(documents.id, d.id)),
-    ).rejects.toThrow();
+  it('a held bill in the Trash can still be deleted for good', async () => {
+    const d = await makeDoc();
+    await hold(filer, d.id);
+    await filer.inject({ method: 'DELETE', url: `/api/documents/${d.id}` });
+    expect((await admin.inject({ method: 'DELETE', url: `/api/trash/${d.id}` })).statusCode).toBe(204);
+    expect(await t.db.select().from(documents).where(eq(documents.id, d.id))).toEqual([]);
+  });
+
+  it('the database allows a hold only on a bill in Open Bills or the Trash', async () => {
+    const HELD = { holdAskedBy: 'x', holdBy: filer.ctx.user.id, holdByName: 'x', holdAt: new Date() };
+    const set = (id: string) => t.db.update(documents).set(HELD).where(eq(documents.id, id));
+    await expect(set((await makeDoc({ location: 'folder' })).id)).rejects.toThrow();
+    await expect(set((await receipt()).id)).rejects.toThrow();
+    await expect(set((await makeDoc({ location: 'trash', invoiceNumber: 't', invoiceNumberKey: 't' })).id)).resolves.toBeDefined();
+    const held = await makeDoc({ invoiceNumber: 'h', invoiceNumberKey: 'h', ...HELD });
+    await expect(t.db.update(documents).set({ location: 'folder' }).where(eq(documents.id, held.id))).rejects.toThrow();
+  });
+});
+
+describe('the hold takes the bill row lock', () => {
+  afterEach(() => {
+    holdHooks.afterLock = undefined;
+  });
+
+  // A row locked FOR UPDATE carries the locking transaction's id in xmax; a plain read leaves it alone. Without the lock a
+  // hold and a bundle of the same bill could both pass their checks.
+  it('locks the bill before it checks it', async () => {
+    const d = await makeDoc();
+    let locked: boolean | undefined;
+    holdHooks.afterLock = async (tx) => {
+      const res = await tx.execute(sql`select (xmax::text = (pg_current_xact_id()::xid)::text) as locked from documents where id = ${d.id}`);
+      locked = (res as unknown as { rows: { locked: boolean }[] }).rows[0]!.locked;
+    };
+    expect((await hold(filer, d.id)).statusCode).toBe(200);
+    expect(locked).toBe(true);
   });
 });

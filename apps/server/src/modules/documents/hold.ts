@@ -9,16 +9,23 @@ import { auditView, describe, loadDto, requireFiler } from './service.ts';
 
 export const ON_HOLD_MESSAGE = 'This bill is on hold (DO NOT PAY). Clear the hold first.';
 
-/** Every hold column empty: a bill with no hold, or one that has left Open Bills. */
+/** Every hold column empty: a bill with no hold, or one whose hold has ended (cleared, or filed directly). */
 export const NO_HOLD = { holdAskedBy: null, holdNotes: null, holdBy: null, holdByName: null, holdAt: null } as const;
 
-/** Locks the bill row; it must be an invoice or credit memo waiting in Open Bills, like File directly asks. */
+/** For tests only: runs right after the bill row is locked. */
+export const testHooks: { afterLock?: ((tx: Tx) => Promise<void>) | undefined } = {};
+
+/**
+ * Locks the bill row; it must be an invoice or credit memo waiting in Open Bills, like File directly asks. A held bill in
+ * the Trash keeps its hold but it can be neither set nor cleared there.
+ */
 async function lockOpenBill(tx: Tx, ctx: Ctx, id: string) {
   const [row] = await tx
     .select()
     .from(documents)
     .where(and(eq(documents.id, id), eq(documents.organizationId, ctx.orgId)))
     .for('update');
+  await testHooks.afterLock?.(tx);
   if (!row) throw new AppError('NOT_FOUND', 'That document could not be found.');
   if ((row.type !== 'invoice' && row.type !== 'credit_memo') || row.location !== 'open_bills') {
     throw new AppError('INVOICE_NOT_OPEN', 'This is no longer an invoice or credit memo waiting in Open Bills. Refresh and try again.', {
@@ -54,7 +61,7 @@ export async function setHold(tx: Tx, ctx: Ctx, id: string, input: SetHoldInput)
   return { document: after };
 }
 
-/** Clears the hold with how it was settled, which is kept on the row and in the audit entry. The bill is a normal open bill again. */
+/** Clears the hold with how it was settled, which is kept in the audit entry. The bill is a normal open bill again. */
 export async function clearHold(tx: Tx, ctx: Ctx, id: string, input: ClearHoldInput): Promise<{ document: DocumentDto }> {
   requireFiler(ctx);
   const row = await lockOpenBill(tx, ctx, id);
@@ -62,7 +69,7 @@ export async function clearHold(tx: Tx, ctx: Ctx, id: string, input: ClearHoldIn
   const before = await loadDto(tx, ctx, id);
   await tx
     .update(documents)
-    .set({ ...NO_HOLD, holdSettled: input.howSettled })
+    .set(NO_HOLD)
     .where(and(eq(documents.id, id), eq(documents.organizationId, ctx.orgId)));
   const after = await loadDto(tx, ctx, id);
   await recordAudit(tx, ctx, {

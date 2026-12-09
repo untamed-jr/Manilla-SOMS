@@ -4,7 +4,10 @@
 
 <p align="center">
   <a href="https://github.com/untamed-jr/Manilla-SOMS/actions/workflows/ci.yml"><img src="https://github.com/untamed-jr/Manilla-SOMS/actions/workflows/ci.yml/badge.svg" alt="Everyday checks"></a>
-  <img src="https://img.shields.io/badge/version-0.4.1%20beta-ebd59c" alt="Version 0.4.1 beta">
+  <a href="https://github.com/untamed-jr/Manilla-SOMS/actions/workflows/codeql.yml"><img src="https://github.com/untamed-jr/Manilla-SOMS/actions/workflows/codeql.yml/badge.svg" alt="Code scanning (CodeQL)"></a>
+  <a href="https://github.com/untamed-jr/Manilla-SOMS/releases"><img src="https://img.shields.io/github/v/release/untamed-jr/Manilla-SOMS?color=ebd59c&label=release" alt="Latest release"></a>
+  <a href="https://github.com/untamed-jr/Manilla-SOMS/commits/main"><img src="https://img.shields.io/github/last-commit/untamed-jr/Manilla-SOMS/main?color=2f363c" alt="Last commit"></a>
+  <img src="https://img.shields.io/badge/TypeScript-strict-3178c6" alt="TypeScript, strict mode">
   <img src="https://img.shields.io/badge/node-%E2%89%A5%2022.18-2f363c" alt="Node.js 22.18 or later">
   <img src="https://img.shields.io/badge/PostgreSQL-16-2f363c" alt="PostgreSQL 16">
   <a href="https://github.com/prettier/prettier"><img src="https://img.shields.io/badge/code_style-prettier-ff69b4.svg" alt="Code style: Prettier"></a>

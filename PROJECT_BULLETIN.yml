@@ -8,12 +8,12 @@ phase: 'coding'
 version: '0.4.1'
 deployment: 'none'
 summary: "Manila (working name) is a private digital filing cabinet for vendor invoices, built for Example Medical Supplies. It files invoices, receipts and credit memos by vendor and year, bundles receipts with invoices, keeps an audit trail, works on phones with a camera scan, and runs only on the company's own server. Plans 1, 1b and 2 are built and merged; Plan 3 (automatic reading of invoices) is built and about to be merged."
-current_focus: "Plan 3 and the DO NOT PAY hold are merged (v0.4.0, v0.4.1). Plan 4 (the inbox tray) is written and waits for the owner's answers."
-next_action: 'Build Plan 4 task 1 (the mail connector), then task 2.'
+current_focus: "Plan 4 (the inbox tray): the mail connector is done and approved; reading the tray (task 2) is built and in review; tasks 3 to 8 to do. Can be continued from the owner's second Claude account: see the takeover section in docs/HANDOFF.md."
+next_action: "Finish the review of Plan 4 task 2, then build task 3 (labels)."
 plan_files:
   - 'docs/IMPLEMENTATION_PLAN.md'
   - 'docs/superpowers/plans/2026-10-12-plan-3-the-reader.md'
   - 'docs/superpowers/plans/2026-10-10-plan-2-phone-and-camera.md'
   - 'docs/superpowers/plans/2026-10-08-plan-1b-owner-changes.md'
   - 'docs/superpowers/plans/2026-10-06-plan-1-core-cabinet.md'
-updated_at: '2026-12-08'
+updated_at: '2026-12-09'

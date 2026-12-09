@@ -2,6 +2,20 @@
 
 Read this after `CLAUDE.md` and `AGENTS.md`. It is the single place to pick up the work in any coding tool (Claude Code, Codex, or another). It is kept current: whoever stops last updates the "Where things stand" section and commits it.
 
+## Taking over mid-plan (the owner's second account, December 9, 2026)
+
+The owner sometimes continues on a second Claude account when the first one hits its usage limit. Only one session may work on the branch at a time.
+
+**Where Plan 4 (the Inbox tray) stands** (plan: `docs/superpowers/plans/2026-12-08-plan-4-inbox-tray.md`; the owner has answered every question, see "Owner's answers of December 8, 2026" in the plan; the plan ends at `v0.5.0`):
+- Task 1, the mail connector: built, reviewed by Opus, approved (commits `595ebf1`, `7c1a991`, `eb58a60`).
+- Task 2, mail records and reading the tray (cleaned HTML, attachments): built (commit `4ca990c`); the Opus review (security: try to break the HTML cleaning, attachments, roles) was running when this note was written and may not have been recorded. If no approval is written below, run the Task 2 review first (Opus reviewer, the brief is the Review Focus in Task 2 of the plan plus the owner's answer 8), fix what it finds, then continue. Also check the two GitHub checks on the newest commit are green, including the real test mail server (it had never run the new HTML and picture tests).
+- Tasks 3 to 8 are not started. Task 3 labels and classifier (Sonnet, one Sonnet reviewer); Task 4 filing from an email (Opus builds, two Opus reviewers; needs a small extra migration for "Done with this email", see answer 3); Task 5 move, delete, forward, rehab forward (the rehab subject has no PO, spec 6.4 amended); Task 6 and 7 the screens; Task 8 journeys, demo, owner checklist, release `v0.5.0`; then a final Opus review.
+- Not decided yet: nothing is waiting on the owner except what the plan lists for the end (a test mailbox, and asking the mail provider whether a program needs an "app password").
+
+**Working rules a new session must keep** (all in `CLAUDE.md` and `AGENTS.md`): subagent-driven development (an implementer and a reviewer per task, models as the plan says); test first; one task per commit; run `pnpm format` before committing (GitHub fails untidy code); push with `git push -u origin claude/beautiful-brown-jy4kuz` (never to `main`); keep `PROJECT_BULLETIN.yml` current; tell the owner in plain English which model runs and when a different one is used. Merge into `main` only with a pull request and a merge commit once both GitHub checks are green; releases are made from `VERSIONING.md` (this plan ends at `v0.5.0`).
+
+**Start of the second session:** read `CLAUDE.md`, `AGENTS.md`, this file and the plan; check `git log` and the branch against GitHub; set `PROJECT_BULLETIN.yml` to `working`; say which model and effort the session is on. When the first account is back, the one that stops last must update this section so the other starts from the right place.
+
 ## The owner, in short
 
 The owner has basic AI knowledge and almost no coding knowledge. Report in plain English: what now works, what you checked, what you need from them. Never ask them to read code or run a terminal command without exact step-by-step instructions. Ask before any decision that changes what the product does. The owner wants to keep usage low: follow "Usage budget rules" in `docs/IMPLEMENTATION_PLAN.md`.

@@ -387,3 +387,12 @@ describe.runIf(MAIL_URL)('ImapConnector sign-in and certificates', () => {
     ).rejects.toMatchObject({ kind: 'connect' });
   });
 });
+
+describe('FakeMailbox', () => {
+  it('saves the Sent copy from its own configured address', async () => {
+    const fake = new FakeMailbox({ folders: FOLDERS, address: 'other@example.com' });
+    await fake.send({ to: 'someone@example.com', subject: 'Hello', text: 'Hi', attachments: [], saveToSent: true });
+    const { messages } = await fake.list('Sent', { offset: 0, limit: 10 });
+    expect(messages[0]!.from.address).toBe('other@example.com');
+  });
+});

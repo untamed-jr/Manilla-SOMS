@@ -206,7 +206,7 @@ export class FakeMailbox implements MailConnector {
     const sentFolder = [...this.folderState.values()].find((f) => f.special === 'sent');
     if (mail.saveToSent && sentFolder) {
       this.addEmail(sentFolder.path, {
-        from: 'accounting@example.com',
+        from: this.address,
         to: mail.to,
         subject: mail.subject,
         text: mail.text,

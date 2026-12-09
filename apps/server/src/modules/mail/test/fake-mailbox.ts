@@ -9,6 +9,7 @@ import {
   type MailSummary,
   type OutgoingMail,
 } from '../connector.ts';
+import { INLINE_DESIGN_PICTURE_MAX } from '../imap.ts';
 import { messageKey } from '../message-key.ts';
 import { receivedAt } from '../received-at.ts';
 import { cutText, htmlToPlain, PREVIEW_CHARS } from '../text.ts';
@@ -112,7 +113,18 @@ export class FakeMailbox implements MailConnector {
       seen: e.seen ?? false,
       bulk: e.bulk ?? false,
       preview: this.plain(e).slice(0, PREVIEW_CHARS),
-      attachments: (e.attachments ?? []).map((a, i) => ({ part: String(i + 2), filename: a.filename, mime: a.mime, size: a.bytes.length })),
+      attachments: [
+        ...(e.attachments ?? []).map((a, i) => ({ part: String(i + 2), filename: a.filename, mime: a.mime, size: a.bytes.length })),
+        // A picture sent inside the email is listed only when it is big enough not to be part of the design (see INLINE_DESIGN_PICTURE_MAX).
+        ...(e.inlineImages ?? [])
+          .map((i, n) => ({
+            part: String((e.attachments ?? []).length + 2 + n),
+            filename: `${i.cid}.png`,
+            mime: i.mime,
+            size: i.bytes.length,
+          }))
+          .filter((i) => i.size >= INLINE_DESIGN_PICTURE_MAX),
+      ],
     };
   }
 

@@ -90,19 +90,41 @@ function filenameOf(n: MessageStructureObject): string | null {
   return n.dispositionParameters?.filename ?? n.parameters?.name ?? null;
 }
 
+/**
+ * A picture sent inside the email (it has a Content-ID) smaller than this is taken to be part of the email's design (a logo,
+ * a signature image) and is not listed as an attachment. A bigger one, such as a phone photo of a receipt that Apple Mail or
+ * Gmail sends inline, is listed so it can be filed. Either way `inlineOf` still lets the HTML show it.
+ */
+export const INLINE_DESIGN_PICTURE_MAX = 50 * 1024;
+
+/** The size of the file in a part: the structure holds the encoded size; base64 is about a third bigger than the file. */
+function decodedSize(n: MessageStructureObject): number {
+  return n.encoding?.toLowerCase() === 'base64' ? Math.floor(((n.size ?? 0) * 3) / 4) : (n.size ?? 0);
+}
+
+const PICTURE_EXT: Record<string, string> = {
+  'image/jpeg': 'jpg',
+  'image/png': 'png',
+  'image/gif': 'gif',
+  'image/webp': 'webp',
+  'image/heic': 'heic',
+};
+
+/** The name shown for a part: its own, else `picture.jpg` (by type) for a picture, else `attachment`. */
+function displayName(n: MessageStructureObject): string {
+  const ext = PICTURE_EXT[n.type.toLowerCase()];
+  return filenameOf(n) ?? (ext ? `picture.${ext}` : 'attachment');
+}
+
 function attachmentsOf(structure: MessageStructureObject | undefined): MailAttachment[] {
-  return (
-    leaves(structure)
-      // A picture the HTML names by Content-ID is part of the email's look (inlineOf), not something to file.
-      .filter((n) => n.disposition === 'attachment' || (filenameOf(n) && !(n.id && n.type.startsWith('image/'))))
-      .map((n) => ({
-        part: n.part ?? '1',
-        filename: filenameOf(n) ?? 'attachment',
-        mime: n.type,
-        // The structure holds the encoded size; base64 is about a third bigger than the file.
-        size: n.encoding?.toLowerCase() === 'base64' ? Math.floor(((n.size ?? 0) * 3) / 4) : (n.size ?? 0),
-      }))
-  );
+  return leaves(structure)
+    .filter((n) => {
+      if (n.disposition === 'attachment') return true;
+      const picture = n.id && n.type.startsWith('image/');
+      if (picture) return decodedSize(n) >= INLINE_DESIGN_PICTURE_MAX; // a small one is part of the email's look (inlineOf)
+      return !!filenameOf(n);
+    })
+    .map((n) => ({ part: n.part ?? '1', filename: displayName(n), mime: n.type, size: decodedSize(n) }));
 }
 
 /** Pictures the HTML can name as cid:..., found by their Content-ID. */
@@ -113,8 +135,8 @@ function inlineOf(structure: MessageStructureObject | undefined): (MailInlineIma
       cid: n.id!.replace(/^<|>$/g, ''),
       part: n.part ?? '1',
       mime: n.type,
-      filename: filenameOf(n) ?? 'image',
-      size: n.encoding?.toLowerCase() === 'base64' ? Math.floor(((n.size ?? 0) * 3) / 4) : (n.size ?? 0),
+      filename: displayName(n),
+      size: decodedSize(n),
     }));
 }
 

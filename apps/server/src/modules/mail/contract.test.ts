@@ -247,6 +247,33 @@ describe.each(backends)('mail connector contract: %s', (_name, make) => {
     expect((await b.connector.open(m.ref))!.seen).toBe(false);
   });
 
+  it('does not list a small logo sent inside the email, but lists a big photo sent inside it, and it can be read byte for byte', async () => {
+    const b = await box();
+    const logo = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4]);
+    const photo = Buffer.concat([
+      Buffer.from([0xff, 0xd8, 0xff, 0xe0]),
+      Buffer.from(Array.from({ length: 80_000 }, (_, i) => (i * 17) % 256)),
+    ]);
+    await b.seed('INBOX', {
+      from: 'a@cedar.example',
+      subject: 'Receipt photo',
+      text: 'see photo',
+      html: '<p>Receipt</p><img src="cid:logo@cedar.example"><img src="cid:photo@cedar.example">',
+      inlineImages: [
+        { cid: 'logo@cedar.example', mime: 'image/png', bytes: logo },
+        { cid: 'photo@cedar.example', mime: 'image/jpeg', bytes: photo },
+      ],
+    });
+    const m = await b.connector.open((await first(b)).ref);
+    expect(m!.attachments).toHaveLength(1);
+    expect(m!.attachments[0]!.mime).toBe('image/jpeg');
+    expect(m!.attachments[0]!.size).toBeGreaterThan(50 * 1024);
+    expect(m!.inline).toHaveLength(2); // both can still be shown in the HTML
+    const got = await b.connector.attachment(m!.ref, m!.attachments[0]!.part);
+    expect(Buffer.compare((got as { bytes: Buffer }).bytes, photo)).toBe(0);
+    expect((await first(b)).attachments).toHaveLength(1); // the tray list agrees
+  });
+
   it('gives no html for a plain-text email', async () => {
     const b = await box();
     await b.seed('INBOX', { from: 'a@cedar.example', subject: 'Plain', text: 'Just words' });

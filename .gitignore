@@ -5,6 +5,7 @@ coverage/
 *.tsbuildinfo
 .env
 .env.*
+!.env.example
 data/
 playwright-report/
 test-results/

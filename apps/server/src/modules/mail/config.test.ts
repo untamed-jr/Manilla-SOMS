@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { parseEnv } from 'node:util';
 import { describe, expect, it } from 'vitest';
 import { mailConfigFromEnv } from './config.ts';
 
@@ -55,5 +57,10 @@ describe('mailConfigFromEnv', () => {
       NODE_TLS_REJECT_UNAUTHORIZED: '0',
     });
     expect(JSON.stringify(config)).not.toMatch(/insecure|reject/i);
+  });
+
+  it('treats the .env.example template, copied as it is, as "not set up" and not as incomplete', () => {
+    const template = readFileSync(new URL('../../../.env.example', import.meta.url), 'utf8');
+    expect(mailConfigFromEnv(parseEnv(template))).toBeNull();
   });
 });

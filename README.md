@@ -129,7 +129,7 @@ To check the mailbox settings, run `pnpm mail-check` on the server. It prints wh
 The mail connector's tests always run against an in-memory mailbox. To run them against a real test mail server as well, start GreenMail (Apache-2.0) with encrypted IMAP and SMTP only and one login, then set `MANILA_TEST_MAIL_URL`:
 
 ```
-docker run --rm -p 3993:3993 -p 3465:3465 -e GREENMAIL_OPTS="-Dgreenmail.setup.test.imaps=0.0.0.0:3993 -Dgreenmail.setup.test.smtps=0.0.0.0:3465 -Dgreenmail.hostname=0.0.0.0 -Dgreenmail.users=boxuser:boxpass@example.com" greenmail/standalone:2.1.3
+docker run --rm -p 3993:3993 -p 3465:3465 -e GREENMAIL_OPTS="-Dgreenmail.setup.test.imaps -Dgreenmail.setup.test.smtps -Dgreenmail.hostname=0.0.0.0 -Dgreenmail.users=boxuser:boxpass@example.com" greenmail/standalone:2.1.3
 MANILA_TEST_MAIL_URL='imaps://boxuser:boxpass@localhost:3993?smtp=3465' pnpm --filter @manila/server test
 ```
 

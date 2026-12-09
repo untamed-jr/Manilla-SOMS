@@ -1,4 +1,4 @@
-import { ImapFlow, type FetchMessageObject, type MessageStructureObject } from 'imapflow';
+import { ImapFlow, type FetchMessageObject, type ImapFlowOptions, type MessageStructureObject } from 'imapflow';
 import nodemailer from 'nodemailer';
 import { MAX_UPLOAD_BYTES } from '@manila/shared';
 import type { MailConfig } from './config.ts';
@@ -14,6 +14,7 @@ import {
   type OutgoingMail,
 } from './connector.ts';
 import { messageKey } from './message-key.ts';
+import { receivedAt } from './received-at.ts';
 import { cutText, htmlToPlain, MAX_TEXT_CHARS, PREVIEW_CHARS } from './text.ts';
 
 const CONNECT_MS = 10_000;
@@ -25,6 +26,7 @@ const SPECIAL: Record<string, MailFolder['special']> = {
   '\\Junk': 'junk',
   '\\Drafts': 'drafts',
 };
+// shortcut: finding an email without a Message-ID (an h: key) scans only the newest 500 in the folder; move to a server-side search or a stored hash if a folder can grow past that.
 const KEY_SCAN_LIMIT = 500;
 
 /** Maps any library failure to a fixed MailUnavailable kind. Nothing from the library or the server is copied. */
@@ -39,6 +41,19 @@ function kindOf(e: unknown): MailUnavailableKind {
   if (/TIMEOUT|ETIMEDOUT/i.test(code)) return 'timeout';
   if (x?.responseStatus === 'NO' || x?.responseStatus === 'BAD' || code === 'EENVELOPE' || code === 'EMESSAGE') return 'refused';
   return 'connect';
+}
+
+/** The promise's answer, or MailUnavailable('timeout') after `ms`. */
+async function within<T>(ms: number, p: Promise<T>): Promise<T> {
+  let timer: NodeJS.Timeout | undefined;
+  const limit = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new MailUnavailable('timeout')), ms);
+  });
+  try {
+    return await Promise.race([p, limit]);
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 async function readAll(stream: AsyncIterable<Buffer>, max: number): Promise<{ bytes: Buffer; cut: boolean }> {
@@ -93,6 +108,7 @@ export class ImapConnector implements MailConnector {
   constructor(
     private readonly config: MailConfig,
     private readonly testOnly?: { insecureTls: true },
+    private readonly deps: { makeClient: (o: ImapFlowOptions) => ImapFlow } = { makeClient: (o) => new ImapFlow(o) },
   ) {}
 
   private get rejectUnauthorized(): boolean {
@@ -102,18 +118,12 @@ export class ImapConnector implements MailConnector {
   /** One command at a time, each with a time limit; any failure drops the connection and the next call opens a fresh one. */
   private run<T>(job: (c: ImapFlow) => Promise<T>): Promise<T> {
     const next = this.queue.then(async () => {
-      let timer: NodeJS.Timeout | undefined;
       try {
-        const c = await this.connect();
-        const limit = new Promise<never>((_, reject) => {
-          timer = setTimeout(() => reject(new MailUnavailable('timeout')), COMMAND_MS);
-        });
-        return await Promise.race([job(c), limit]);
+        const c = await within(CONNECT_MS, this.connect()); // signing in has its own limit; a half-open client is dropped below
+        return await within(COMMAND_MS, job(c));
       } catch (e) {
         this.drop();
         throw new MailUnavailable(kindOf(e));
-      } finally {
-        clearTimeout(timer);
       }
     });
     this.queue = next.catch(() => undefined);
@@ -123,7 +133,7 @@ export class ImapConnector implements MailConnector {
   private async connect(): Promise<ImapFlow> {
     if (this.client?.usable) return this.client;
     this.drop();
-    const c = new ImapFlow({
+    const c = this.deps.makeClient({
       host: this.config.imap.host,
       port: this.config.imap.port,
       secure: true,
@@ -133,7 +143,9 @@ export class ImapConnector implements MailConnector {
       connectionTimeout: CONNECT_MS,
       greetingTimeout: CONNECT_MS,
     });
-    c.on('error', () => this.drop());
+    c.on('error', () => {
+      if (this.client === c) this.drop(); // a late error from an older connection must not close the current one
+    });
     this.client = c;
     await c.connect();
     return c;
@@ -198,15 +210,15 @@ export class ImapConnector implements MailConnector {
     const env = m.envelope!;
     const from = env.from?.[0];
     const address = (from?.address ?? '').toLowerCase();
-    const receivedAt = (env.date ? new Date(env.date) : new Date(0)).toISOString();
+    const arrived = receivedAt(env.date, m.internalDate);
     const headers = m.headers?.toString('utf8') ?? '';
     return {
       ref: { folder, uidValidity, uid: m.uid },
-      key: messageKey({ messageId: env.messageId ?? null, from: address, date: receivedAt, subject: env.subject ?? '', size: m.size ?? 0 }),
+      key: messageKey({ messageId: env.messageId ?? null, from: address, date: arrived, subject: env.subject ?? '', size: m.size ?? 0 }),
       from: { name: from?.name || null, address },
       to: (env.to ?? []).map((a) => (a.address ?? '').toLowerCase()).filter(Boolean),
       subject: env.subject ?? '',
-      receivedAt,
+      receivedAt: arrived,
       seen: m.flags?.has('\\Seen') ?? false,
       bulk: /^list-unsubscribe:/im.test(headers) || /^precedence:\s*(bulk|list)/im.test(headers),
       preview: '',
@@ -246,7 +258,15 @@ export class ImapConnector implements MailConnector {
       const fetched: FetchMessageObject[] = [];
       for await (const m of c.fetch(
         page.join(','),
-        { uid: true, envelope: true, flags: true, size: true, bodyStructure: true, headers: ['list-unsubscribe', 'precedence'] },
+        {
+          uid: true,
+          envelope: true,
+          internalDate: true,
+          flags: true,
+          size: true,
+          bodyStructure: true,
+          headers: ['list-unsubscribe', 'precedence'],
+        },
         { uid: true },
       )) {
         fetched.push(m);
@@ -270,7 +290,15 @@ export class ImapConnector implements MailConnector {
     return this.inFolder<MailMessage | null>(ref.folder, { write: false, uidValidity: ref.uidValidity, missing: null }, async (c) => {
       const m = await c.fetchOne(
         String(ref.uid),
-        { uid: true, envelope: true, flags: true, size: true, bodyStructure: true, headers: ['list-unsubscribe', 'precedence'] },
+        {
+          uid: true,
+          envelope: true,
+          internalDate: true,
+          flags: true,
+          size: true,
+          bodyStructure: true,
+          headers: ['list-unsubscribe', 'precedence'],
+        },
         { uid: true },
       );
       if (!m || !m.envelope) return null;
@@ -309,7 +337,7 @@ export class ImapConnector implements MailConnector {
         : (await c.search({ all: true }, { uid: true })) || [];
       uids = uids.sort((a, b) => b - a).slice(0, KEY_SCAN_LIMIT);
       if (!uids.length) return null;
-      for await (const m of c.fetch(uids.join(','), { uid: true, envelope: true, size: true }, { uid: true })) {
+      for await (const m of c.fetch(uids.join(','), { uid: true, envelope: true, internalDate: true, size: true }, { uid: true })) {
         if (m.envelope && this.summary(folder, uidValidity, m).key === key) return { folder, uidValidity, uid: m.uid };
       }
       return null;

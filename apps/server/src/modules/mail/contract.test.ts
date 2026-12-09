@@ -52,7 +52,8 @@ async function raw(e: SeedEmail): Promise<Buffer> {
     headers: e.bulk ? { 'List-Unsubscribe': '<mailto:unsubscribe@example.com>' } : undefined,
     attachments: e.attachments?.map((a) => ({ filename: a.filename, contentType: a.mime, content: a.bytes })),
   });
-  return r.message as Buffer;
+  // nodemailer always adds a Message-ID; an email without one is made by taking that header out again.
+  return e.noMessageId ? Buffer.from(r.message.toString().replace(/^Message-ID:.*\r?\n(?:[ \t].*\r?\n)*/im, '')) : (r.message as Buffer);
 }
 
 async function makeImap(): Promise<Backend> {
@@ -265,6 +266,20 @@ describe.each(backends)('mail connector contract: %s', (_name, make) => {
     expect(await b.connector.find('INBOX', m.key)).toEqual(m.ref);
   });
 
+  it('keeps finding an email that has no Message-ID, in the folder it was moved to', async () => {
+    const b = await box();
+    await b.seed('INBOX', { from: 'a@cedar.example', subject: 'No id', text: 'x', noMessageId: true, date: '2026-12-01T10:00:00Z' });
+    const m = await first(b);
+    expect(m.key).toMatch(/^h:[0-9a-f]{64}$/);
+    expect(await b.connector.find('INBOX', m.key)).toEqual(m.ref);
+    expect(await b.connector.find('RECEIVED', m.key)).toBeNull();
+    expect(await b.connector.move(m.ref, 'RECEIVED')).toBe(true);
+    expect(await b.connector.find('INBOX', m.key)).toBeNull();
+    const moved = await b.connector.find('RECEIVED', m.key);
+    expect(moved?.folder).toBe('RECEIVED');
+    expect((await b.connector.open(moved!))!.subject).toBe('No id');
+  });
+
   it('moves an email, and deletes to the deleted-items folder or permanently', async () => {
     const b = await box();
     for (const s of ['One', 'Two', 'Three']) await b.seed('INBOX', { from: 'a@cedar.example', subject: s, text: 'x' });
@@ -305,6 +320,15 @@ describe.each(backends)('mail connector contract: %s', (_name, make) => {
       const got = await b.connector.attachment(arrived.messages[0]!.ref, arrived.messages[0]!.attachments[0]!.part);
       expect(Buffer.compare((got as { bytes: Buffer }).bytes, bytes)).toBe(0);
     }
+  });
+
+  it('a failed move does not stop an ordinary delete (fake only)', async () => {
+    const b = await box();
+    if (!(b.connector instanceof FakeMailbox)) return;
+    await b.seed('INBOX', { from: 'a@cedar.example', subject: 'Bin me', text: 'x' });
+    b.connector.failNextMove = true;
+    expect(await b.connector.remove((await first(b)).ref, { permanently: false })).toBe(true);
+    await expect(b.connector.move((await first(b, 'Trash')).ref, 'RECEIVED')).rejects.toMatchObject({ kind: 'refused' });
   });
 
   it('can say it was unreachable', async () => {

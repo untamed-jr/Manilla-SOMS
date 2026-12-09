@@ -9,6 +9,7 @@ import {
   type OutgoingMail,
 } from '../connector.ts';
 import { messageKey } from '../message-key.ts';
+import { receivedAt } from '../received-at.ts';
 import { cutText, htmlToPlain, PREVIEW_CHARS } from '../text.ts';
 
 /** An email to put in a test mailbox (invented content only). */
@@ -21,6 +22,8 @@ export type SeedEmail = {
   html?: string;
   date?: string;
   messageId?: string;
+  /** An email with no Message-ID header at all (the connector then gives it an h: key). */
+  noMessageId?: boolean;
   bulk?: boolean;
   seen?: boolean;
   attachments?: { filename: string; mime: string; bytes: Buffer }[];
@@ -36,8 +39,14 @@ export class FakeMailbox implements MailConnector {
   failNextSend = false;
   sent: OutgoingMail[] = [];
   private folderState = new Map<string, FolderState>();
+  private readonly address: string;
 
-  constructor(o: { folders: { path: string; special?: MailFolder['special'] }[]; emails?: { folder: string; email: SeedEmail }[] }) {
+  constructor(o: {
+    address?: string;
+    folders: { path: string; special?: MailFolder['special'] }[];
+    emails?: { folder: string; email: SeedEmail }[];
+  }) {
+    this.address = o.address ?? 'accounting@example.com';
     o.folders.forEach((f, i) =>
       this.folderState.set(f.path, { path: f.path, special: f.special ?? null, uidValidity: String(1000 + i), next: 1, emails: [] }),
     );
@@ -47,11 +56,18 @@ export class FakeMailbox implements MailConnector {
   addEmail(folder: string, email: SeedEmail): MailRef {
     const f = this.folder(folder);
     const size = (email.text ?? email.html ?? '').length + (email.attachments ?? []).reduce((n, a) => n + a.bytes.length, 0);
-    const date = new Date(email.date ?? Date.now()).toISOString();
+    const date = receivedAt(email.date, undefined); // the same date for the key and for receivedAt, as ImapConnector does
     const stored: Stored = {
       ...email,
+      date,
       uid: f.next++,
-      key: messageKey({ messageId: email.messageId ?? null, from: email.from.toLowerCase(), date, subject: email.subject, size }),
+      key: messageKey({
+        messageId: email.noMessageId ? null : (email.messageId ?? null),
+        from: email.from.toLowerCase(),
+        date,
+        subject: email.subject,
+        size,
+      }),
     };
     f.emails.push(stored);
     return { folder, uidValidity: f.uidValidity, uid: stored.uid };
@@ -89,7 +105,7 @@ export class FakeMailbox implements MailConnector {
       from: { name: e.fromName ?? null, address: e.from.toLowerCase() },
       to: e.to ? [e.to.toLowerCase()] : [],
       subject: e.subject,
-      receivedAt: new Date(e.date ?? 0).toISOString(),
+      receivedAt: receivedAt(e.date, undefined),
       seen: e.seen ?? false,
       bulk: e.bulk ?? false,
       preview: this.plain(e).slice(0, PREVIEW_CHARS),
@@ -155,6 +171,10 @@ export class FakeMailbox implements MailConnector {
       this.failNextMove = false;
       throw new MailUnavailable('refused');
     }
+    return this.moveTo(ref, toFolder);
+  }
+
+  private moveTo(ref: MailRef, toFolder: string): boolean {
     const hit = this.locate(ref);
     if (!hit) return false;
     const to = this.folderState.get(toFolder);
@@ -167,7 +187,7 @@ export class FakeMailbox implements MailConnector {
   async remove(ref: MailRef, o: { permanently: boolean }): Promise<boolean> {
     this.up();
     const trash = [...this.folderState.values()].find((f) => f.special === 'trash');
-    return o.permanently || !trash ? this.removeFor(ref) : this.move(ref, trash.path);
+    return o.permanently || !trash ? this.removeFor(ref) : this.moveTo(ref, trash.path);
   }
 
   private removeFor(ref: MailRef): boolean {

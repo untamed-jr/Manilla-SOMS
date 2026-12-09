@@ -48,7 +48,12 @@ describe('mailConfigFromEnv', () => {
   });
 
   it('has no way to switch certificate checking off', () => {
-    const config = mailConfigFromEnv({ ...full, MANILA_MAIL_INSECURE_TLS: '1', MANILA_MAIL_TLS_INSECURE: 'true', NODE_TLS_REJECT_UNAUTHORIZED: '0' });
+    const config = mailConfigFromEnv({
+      ...full,
+      MANILA_MAIL_INSECURE_TLS: '1',
+      MANILA_MAIL_TLS_INSECURE: 'true',
+      NODE_TLS_REJECT_UNAUTHORIZED: '0',
+    });
     expect(JSON.stringify(config)).not.toMatch(/insecure|reject/i);
   });
 });

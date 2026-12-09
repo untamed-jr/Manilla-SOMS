@@ -12,7 +12,12 @@ describe('useRefreshCabinet', () => {
     const { result } = renderHook(() => useRefreshCabinet(), { wrapper });
     await act(() => result.current());
     const stale = (key: string[]) => client.getQueryState(key)?.isInvalidated;
-    expect([stale(['folders', 'items', 'x']), stale(['years']), stale(['open-bills', 'count']), stale(['trash'])]).toEqual([true, true, true, true]);
+    expect([stale(['folders', 'items', 'x']), stale(['years']), stale(['open-bills', 'count']), stale(['trash'])]).toEqual([
+      true,
+      true,
+      true,
+      true,
+    ]);
     expect(stale(['health'])).toBe(false);
   });
 });

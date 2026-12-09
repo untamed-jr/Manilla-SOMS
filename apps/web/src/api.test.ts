@@ -22,11 +22,7 @@ describe('api client', () => {
     await api.post('/api/things', { a: 1 });
     await api.patch('/api/things', { a: 2 });
     await api.put('/api/things', { a: 3 });
-    expect(seen).toEqual([
-      'POST application/json {"a":1}',
-      'PATCH application/json {"a":2}',
-      'PUT application/json {"a":3}',
-    ]);
+    expect(seen).toEqual(['POST application/json {"a":1}', 'PATCH application/json {"a":2}', 'PUT application/json {"a":3}']);
   });
 
   it('sends an upload as a form, with no JSON header, so the file and its details arrive', async () => {
@@ -91,8 +87,12 @@ describe('api client', () => {
     const handler = vi.fn();
     onUnauthorized(handler);
     server.use(
-      http.get('/api/things', () => HttpResponse.json({ error: { code: 'UNAUTHENTICATED', message: 'Please sign in.', details: null } }, { status: 401 })),
-      http.post('/api/auth/login', () => HttpResponse.json({ error: { code: 'UNAUTHENTICATED', message: 'Wrong.', details: null } }, { status: 401 })),
+      http.get('/api/things', () =>
+        HttpResponse.json({ error: { code: 'UNAUTHENTICATED', message: 'Please sign in.', details: null } }, { status: 401 }),
+      ),
+      http.post('/api/auth/login', () =>
+        HttpResponse.json({ error: { code: 'UNAUTHENTICATED', message: 'Wrong.', details: null } }, { status: 401 }),
+      ),
     );
     await expect(api.get('/api/things')).rejects.toBeInstanceOf(ApiError);
     expect(handler).toHaveBeenCalledTimes(1);

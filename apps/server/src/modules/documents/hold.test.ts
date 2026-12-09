@@ -20,7 +20,12 @@ beforeEach(async () => {
   admin = await t.as('admin');
   filer = await t.as('filer');
   viewer = await t.as('viewer');
-  vendorId = (await t.db.insert(vendors).values({ organizationId: TEST_ORG_ID, name: 'Palmwood', nameKey: normalizeVendorName('Palmwood') }).returning())[0]!.id;
+  vendorId = (
+    await t.db
+      .insert(vendors)
+      .values({ organizationId: TEST_ORG_ID, name: 'Palmwood', nameKey: normalizeVendorName('Palmwood') })
+      .returning()
+  )[0]!.id;
 });
 afterEach(async () => {
   await t.close();
@@ -67,9 +72,19 @@ describe('putting a bill on hold', () => {
     const res = await hold(filer, d.id);
     expect(res.statusCode).toBe(200);
     const h = res.json().document.hold;
-    expect(h).toMatchObject({ askedBy: 'Maria in purchasing', notes: 'Credit expected', byUserId: filer.ctx.user.id, byName: filer.ctx.user.name });
+    expect(h).toMatchObject({
+      askedBy: 'Maria in purchasing',
+      notes: 'Credit expected',
+      byUserId: filer.ctx.user.id,
+      byName: filer.ctx.user.name,
+    });
     expect(Number.isNaN(Date.parse(h.at))).toBe(false);
-    expect(await row(d.id)).toMatchObject({ location: 'open_bills', holdAskedBy: 'Maria in purchasing', holdNotes: 'Credit expected', holdBy: filer.ctx.user.id });
+    expect(await row(d.id)).toMatchObject({
+      location: 'open_bills',
+      holdAskedBy: 'Maria in purchasing',
+      holdNotes: 'Credit expected',
+      holdBy: filer.ctx.user.id,
+    });
   });
 
   it('works for a credit memo and for an admin; notes are optional and a blank box means none', async () => {
@@ -83,7 +98,13 @@ describe('putting a bill on hold', () => {
 
   it('needs who asked for it, and keeps the texts within their limits', async () => {
     const d = await makeDoc();
-    for (const bad of [{}, { askedBy: '   ' }, { askedBy: 'x'.repeat(81) }, { askedBy: 'Sam', notes: 'x'.repeat(501) }, { askedBy: 'Sam', extra: 1 }]) {
+    for (const bad of [
+      {},
+      { askedBy: '   ' },
+      { askedBy: 'x'.repeat(81) },
+      { askedBy: 'Sam', notes: 'x'.repeat(501) },
+      { askedBy: 'Sam', extra: 1 },
+    ]) {
       const res = await hold(filer, d.id, bad);
       expect(res.statusCode).toBe(400);
     }
@@ -126,7 +147,7 @@ describe('putting a bill on hold', () => {
     expect(await holdAudits()).toHaveLength(1);
   });
 
-  it('cannot reach another organization\'s bill', async () => {
+  it("cannot reach another organization's bill", async () => {
     const [other] = await t.db.insert(organizations).values({ name: 'Other Co' }).returning();
     const [ov] = await t.db.insert(vendors).values({ organizationId: other!.id, name: 'Palmwood', nameKey: 'palmwood' }).returning();
     const d = await makeDoc({ organizationId: other!.id, vendorId: ov!.id });
@@ -139,7 +160,13 @@ describe('putting a bill on hold', () => {
     const d = await makeDoc();
     await hold(filer, d.id);
     const [entry] = await holdAudits();
-    expect(entry).toMatchObject({ action: 'document.hold_on', entityType: 'document', entityId: d.id, vendorId, userName: filer.ctx.user.name });
+    expect(entry).toMatchObject({
+      action: 'document.hold_on',
+      entityType: 'document',
+      entityId: d.id,
+      vendorId,
+      userName: filer.ctx.user.name,
+    });
     expect(entry!.summary).toBe(`${filer.ctx.user.name} marked invoice 100 from Palmwood DO NOT PAY, asked for by Maria in purchasing`);
     expect(entry!.before).toMatchObject({ hold: null });
     expect(entry!.after).toMatchObject({ hold: { askedBy: 'Maria in purchasing', notes: 'Credit expected' } });
@@ -159,7 +186,9 @@ describe('clearing a hold', () => {
     expect(await row(d.id)).toMatchObject({ holdAskedBy: null, holdNotes: null, holdBy: null, holdByName: null, holdAt: null });
     const entries = await holdAudits();
     expect(entries.map((e) => e.action)).toEqual(['document.hold_on', 'document.hold_off']);
-    expect(entries[1]!.summary).toBe(`${admin.ctx.user.name} cleared the DO NOT PAY hold on invoice 100 from Palmwood: Vendor sent a credit memo`);
+    expect(entries[1]!.summary).toBe(
+      `${admin.ctx.user.name} cleared the DO NOT PAY hold on invoice 100 from Palmwood: Vendor sent a credit memo`,
+    );
     expect(entries[1]!.before).toMatchObject({ hold: { askedBy: 'Maria in purchasing' } });
     expect(entries[1]!.after).toMatchObject({ hold: null, howSettled: 'Vendor sent a credit memo' });
     // Can be held again afterwards.
@@ -179,7 +208,8 @@ describe('clearing a hold', () => {
 });
 
 describe('what a hold stops', () => {
-  const bundle = (payload: Record<string, unknown>) => filer.inject({ method: 'POST', url: '/api/bundles', payload: { confirmCreateFolder: true, ...payload } });
+  const bundle = (payload: Record<string, unknown>) =>
+    filer.inject({ method: 'POST', url: '/api/bundles', payload: { confirmCreateFolder: true, ...payload } });
 
   it('refuses to bundle a held invoice or credit memo, changing nothing', async () => {
     const d = await makeDoc();
@@ -188,7 +218,10 @@ describe('what a hold stops', () => {
     const r = await receipt();
     await hold(filer, d.id);
     await hold(filer, c.id);
-    for (const payload of [{ invoiceIds: [d.id], receiptIds: [r.id] }, { invoiceIds: [free.id], creditMemoIds: [c.id], receiptIds: [r.id], confirmAmountMismatch: true }]) {
+    for (const payload of [
+      { invoiceIds: [d.id], receiptIds: [r.id] },
+      { invoiceIds: [free.id], creditMemoIds: [c.id], receiptIds: [r.id], confirmAmountMismatch: true },
+    ]) {
       const res = await bundle(payload);
       expect(res.statusCode).toBe(409);
       expect(code(res)).toBe('BILL_ON_HOLD');
@@ -227,7 +260,10 @@ describe('what a hold stops', () => {
     const res = await filer.inject({ method: 'GET', url: `/api/receipts/${r.id}/suggestions` });
     expect(res.json()).toEqual({ invoiceIds: [], creditMemoIds: [] });
     await clear(filer, held.id);
-    expect((await filer.inject({ method: 'GET', url: `/api/receipts/${r.id}/suggestions` })).json()).toEqual({ invoiceIds: [held.id], creditMemoIds: [] });
+    expect((await filer.inject({ method: 'GET', url: `/api/receipts/${r.id}/suggestions` })).json()).toEqual({
+      invoiceIds: [held.id],
+      creditMemoIds: [],
+    });
   });
 
   it('lets only one of a hold and a bundle win when both arrive together', async () => {
@@ -277,7 +313,10 @@ describe('what still works on a held bill', () => {
     for (const payload of [{}, ANSWERS]) {
       const res = await fileDirectly(payload)(d.id);
       expect(res.statusCode).toBe(400);
-      expect(res.json().error).toMatchObject({ code: 'VALIDATION', message: 'This bill is on hold (DO NOT PAY). Say how the hold was settled before filing it.' });
+      expect(res.json().error).toMatchObject({
+        code: 'VALIDATION',
+        message: 'This bill is on hold (DO NOT PAY). Say how the hold was settled before filing it.',
+      });
     }
     for (const howSettled of ['  ', 's'.repeat(501)]) expect((await fileDirectly({ ...ANSWERS, howSettled })(d.id)).statusCode).toBe(400);
     expect(await row(d.id)).toMatchObject({ location: 'open_bills', holdAskedBy: 'Maria in purchasing' });
@@ -309,7 +348,13 @@ describe('what still works on a held bill', () => {
     await hold(filer, d.id);
     const held = await row(d.id);
     expect((await filer.inject({ method: 'DELETE', url: `/api/documents/${d.id}` })).statusCode).toBe(204);
-    expect(await row(d.id)).toMatchObject({ location: 'trash', holdAskedBy: 'Maria in purchasing', holdNotes: 'Credit expected', holdBy: filer.ctx.user.id, holdAt: held.holdAt });
+    expect(await row(d.id)).toMatchObject({
+      location: 'trash',
+      holdAskedBy: 'Maria in purchasing',
+      holdNotes: 'Credit expected',
+      holdBy: filer.ctx.user.id,
+      holdAt: held.holdAt,
+    });
     const [entry] = (await t.db.select().from(auditEntries)).filter((a) => a.action === 'trash.move');
     expect(entry!.after).toMatchObject({ location: 'trash', hold: { askedBy: 'Maria in purchasing' } });
     // In the Trash the hold can be neither set nor cleared.
@@ -320,17 +365,44 @@ describe('what still works on a held bill', () => {
 
     const restored = await filer.inject({ method: 'POST', url: `/api/trash/${d.id}/restore`, payload: {} });
     expect(restored.statusCode).toBe(200);
-    expect(restored.json().document).toMatchObject({ location: 'open_bills', hold: { askedBy: 'Maria in purchasing', notes: 'Credit expected', byUserId: filer.ctx.user.id, byName: filer.ctx.user.name, at: held.holdAt!.toISOString() } });
-    expect(await row(d.id)).toMatchObject({ location: 'open_bills', holdAskedBy: 'Maria in purchasing', holdNotes: 'Credit expected', holdBy: filer.ctx.user.id, holdAt: held.holdAt });
+    expect(restored.json().document).toMatchObject({
+      location: 'open_bills',
+      hold: {
+        askedBy: 'Maria in purchasing',
+        notes: 'Credit expected',
+        byUserId: filer.ctx.user.id,
+        byName: filer.ctx.user.name,
+        at: held.holdAt!.toISOString(),
+      },
+    });
+    expect(await row(d.id)).toMatchObject({
+      location: 'open_bills',
+      holdAskedBy: 'Maria in purchasing',
+      holdNotes: 'Credit expected',
+      holdBy: filer.ctx.user.id,
+      holdAt: held.holdAt,
+    });
     expect(await holdAudits()).toHaveLength(1);
 
     // Still on hold: it cannot be bundled until the hold is cleared.
     const r = await receipt();
-    const res = await filer.inject({ method: 'POST', url: '/api/bundles', payload: { invoiceIds: [d.id], receiptIds: [r.id], confirmCreateFolder: true } });
+    const res = await filer.inject({
+      method: 'POST',
+      url: '/api/bundles',
+      payload: { invoiceIds: [d.id], receiptIds: [r.id], confirmCreateFolder: true },
+    });
     expect(code(res)).toBe('BILL_ON_HOLD');
     expect(await t.db.select().from(bundles)).toEqual([]);
     await clear(filer, d.id);
-    expect((await filer.inject({ method: 'POST', url: '/api/bundles', payload: { invoiceIds: [d.id], receiptIds: [r.id], confirmCreateFolder: true } })).statusCode).toBe(200);
+    expect(
+      (
+        await filer.inject({
+          method: 'POST',
+          url: '/api/bundles',
+          payload: { invoiceIds: [d.id], receiptIds: [r.id], confirmCreateFolder: true },
+        })
+      ).statusCode,
+    ).toBe(200);
   });
 
   it('a held bill in the Trash can still be deleted for good', async () => {
@@ -363,7 +435,9 @@ describe('the hold takes the bill row lock', () => {
     const d = await makeDoc();
     let locked: boolean | undefined;
     holdHooks.afterLock = async (tx) => {
-      const res = await tx.execute(sql`select (xmax::text = (pg_current_xact_id()::xid)::text) as locked from documents where id = ${d.id}`);
+      const res = await tx.execute(
+        sql`select (xmax::text = (pg_current_xact_id()::xid)::text) as locked from documents where id = ${d.id}`,
+      );
       locked = (res as unknown as { rows: { locked: boolean }[] }).rows[0]!.locked;
     };
     expect((await hold(filer, d.id)).statusCode).toBe(200);

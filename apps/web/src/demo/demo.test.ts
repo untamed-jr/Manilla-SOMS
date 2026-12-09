@@ -18,9 +18,26 @@ import { DEMO_PASSWORD, demoOptions, demoReading } from './sample-data.ts';
 
 // Names of real companies in the trade. None may appear in the demo.
 const REAL_VENDORS = [
-  'sunrise medical', 'quickie', 'drive medical', 'mckesson', 'cardinal health',
-  'owens', 'graham-field', 'pride mobility', 'ottobock', 'hoveround', 'stryker', 'hill-rom', 'medical depot',
-  'compass health', 'ki mobility', 'tilite', 'motion composites', 'golden technologies', 'handicare', 'hoyer',
+  'sunrise medical',
+  'quickie',
+  'drive medical',
+  'mckesson',
+  'cardinal health',
+  'owens',
+  'graham-field',
+  'pride mobility',
+  'ottobock',
+  'hoveround',
+  'stryker',
+  'hill-rom',
+  'medical depot',
+  'compass health',
+  'ki mobility',
+  'tilite',
+  'motion composites',
+  'golden technologies',
+  'handicare',
+  'hoyer',
   'trash test',
 ];
 
@@ -37,7 +54,11 @@ afterEach(() => {
 function openDemo(route = '/login') {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 0 } } });
   return render(
-    createElement(QueryClientProvider, { client }, createElement(MemoryRouter, { initialEntries: [route], future: ROUTER_FUTURE }, createElement(DemoApp))),
+    createElement(
+      QueryClientProvider,
+      { client },
+      createElement(MemoryRouter, { initialEntries: [route], future: ROUTER_FUTURE }, createElement(DemoApp)),
+    ),
   );
 }
 
@@ -126,8 +147,16 @@ describe('the demo', () => {
 });
 
 const stubPage = (id: string): ScanPage => ({
-  id, source: new File(['x'], 's.jpg'), jpeg: new Uint8Array([1, 2, 3]), width: 10, height: 14, turn: 0,
-  thumbnail: 'data:image/jpeg;base64,AAAA', corners: null, use: 'whole', hint: 'not-found',
+  id,
+  source: new File(['x'], 's.jpg'),
+  jpeg: new Uint8Array([1, 2, 3]),
+  width: 10,
+  height: 14,
+  turn: 0,
+  thumbnail: 'data:image/jpeg;base64,AAAA',
+  corners: null,
+  use: 'whole',
+  hint: 'not-found',
 });
 
 describe('the scan demo', () => {
@@ -177,7 +206,9 @@ describe('the scan demo', () => {
     const out = mkdtempSync(join(tmpdir(), 'manila-demo-'));
     try {
       // A separate process: the build tool cannot start inside the test's simulated browser.
-      const run = spawnSync('pnpm', ['exec', 'vite', 'build', '--mode', 'demo', '--outDir', out, '--emptyOutDir', '--logLevel', 'error'], { encoding: 'utf8' });
+      const run = spawnSync('pnpm', ['exec', 'vite', 'build', '--mode', 'demo', '--outDir', out, '--emptyOutDir', '--logLevel', 'error'], {
+        encoding: 'utf8',
+      });
       expect(run.stderr + run.stdout).not.toMatch(/error/i);
       expect(run.status).toBe(0);
       expect(readdirSync(out)).toEqual(['index.html']);
@@ -201,14 +232,22 @@ describe("the demo's stand-in reader", () => {
 
   it('reads its sample page, as a picture, with the details of the page', async () => {
     expect(await ask('scan')).toMatchObject({
-      status: 'read', type: 'invoice', fromPicture: true, parts: null,
+      status: 'read',
+      type: 'invoice',
+      fromPicture: true,
+      parts: null,
       fields: { vendorName: 'Cedar Ridge Supply', number: 'CR-2044', date: '2027-01-11', poNumber: '30215-PM', totalCents: 31840 },
     });
   });
 
   it('reads any other file as one invoice, and offers two documents for a file named "two"', async () => {
     expect(await ask('upload')).toMatchObject({ status: 'read', fromPicture: false, parts: null });
-    expect(demoReading('two-invoices.pdf', 'upload')).toMatchObject({ parts: [{ first: 1, last: 1 }, { first: 2, last: 2 }] });
+    expect(demoReading('two-invoices.pdf', 'upload')).toMatchObject({
+      parts: [
+        { first: 1, last: 1 },
+        { first: 2, last: 2 },
+      ],
+    });
   });
 
   it('invents no real vendor', () => {

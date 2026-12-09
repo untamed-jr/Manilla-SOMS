@@ -14,7 +14,10 @@ const TOP_HALF_PT = 396;
 
 /** Text as whole words: lower case letters and digits, one space apart ("AR@Cedar-Ridge.example" is "ar cedar ridge example"). */
 function wordsOf(s: string): string {
-  return s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  return s
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
 }
 
 /** A vendor's names as whole words, company endings left out; "X d/b/a Y" gives both X and Y. */
@@ -67,7 +70,9 @@ export function findVendor(lines: Line[], ctx: { vendors: KnownVendor[]; markers
     } else if (score > 0 && score === bestScore) bestIds.add(vendor.id);
   }
   if (bestScore > 0) return bestIds.size === 1 ? [...bestIds][0]! : null;
-  const marked = new Set(domainsIn(lines.map((l) => l.cells.map((c) => c.text).join(' ')).join(' ')).flatMap((d) => ctx.markers.get(d) ?? []));
+  const marked = new Set(
+    domainsIn(lines.map((l) => l.cells.map((c) => c.text).join(' ')).join(' ')).flatMap((d) => ctx.markers.get(d) ?? []),
+  );
   return marked.size === 1 ? [...marked][0]! : null;
 }
 

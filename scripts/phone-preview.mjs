@@ -36,7 +36,9 @@ try {
 const context = await browser.newContext({ ...device });
 const page = await context.newPage();
 await page.goto(target);
-console.log(`Phone window open (${process.env.PHONE_DEVICE ?? 'iPhone 14'}). Sign in as filer, password demo-password. Close the window to stop.`);
+console.log(
+  `Phone window open (${process.env.PHONE_DEVICE ?? 'iPhone 14'}). Sign in as filer, password demo-password. Close the window to stop.`,
+);
 if (process.env.PHONE_HEADLESS === '1') {
   console.log(`Title: ${await page.title()}`);
   await browser.close();

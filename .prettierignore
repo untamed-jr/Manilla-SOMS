@@ -1,0 +1,15 @@
+node_modules
+dist
+dist-demo
+build
+coverage
+reports
+.stryker-tmp*
+pnpm-lock.yaml
+*.md
+apps/server/src/db/migrations
+docs
+data
+playwright-report
+test-results
+graphify-out

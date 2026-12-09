@@ -10,7 +10,8 @@ import { makeScanPdf, scanFileName, scanTakenAt, type ScanPage } from './makePdf
 type Page = Pick<ScanPage, 'jpeg' | 'width' | 'height' | 'turn'>;
 
 const fixture = (name: string) => new Uint8Array(readFileSync(new URL(`./fixtures/${name}`, import.meta.url)));
-const has = (pdf: Uint8Array, needle: string | Uint8Array) => Buffer.from(pdf).includes(typeof needle === 'string' ? Buffer.from(needle, 'latin1') : Buffer.from(needle));
+const has = (pdf: Uint8Array, needle: string | Uint8Array) =>
+  Buffer.from(pdf).includes(typeof needle === 'string' ? Buffer.from(needle, 'latin1') : Buffer.from(needle));
 
 let shade = 0;
 /** A JPEG as the browser's canvas makes it: no EXIF, upright. Each call gives different bytes. */
@@ -24,7 +25,12 @@ async function canvasJpeg(width: number, height: number): Promise<Uint8Array> {
       .toBuffer(),
   );
 }
-const page = async (width: number, height: number, turn: Page['turn'] = 0): Promise<Page> => ({ jpeg: await canvasJpeg(width, height), width, height, turn });
+const page = async (width: number, height: number, turn: Page['turn'] = 0): Promise<Page> => ({
+  jpeg: await canvasJpeg(width, height),
+  width,
+  height,
+  turn,
+});
 
 /** The one picture a page draws: its stream dictionary and its bytes exactly as stored. */
 function pagePicture(doc: PDFDocument, i: number) {
@@ -43,7 +49,8 @@ function pageContent(doc: PDFDocument, i: number): string {
 }
 
 /** Every `a b c d e f cm` in a page's drawing instructions. */
-const matrices = (content: string) => [...content.matchAll(/(-?[\d.]+) (-?[\d.]+) (-?[\d.]+) (-?[\d.]+) (-?[\d.]+) (-?[\d.]+) cm/g)].map((m) => m.slice(1, 7).map(Number));
+const matrices = (content: string) =>
+  [...content.matchAll(/(-?[\d.]+) (-?[\d.]+) (-?[\d.]+) (-?[\d.]+) (-?[\d.]+) (-?[\d.]+) cm/g)].map((m) => m.slice(1, 7).map(Number));
 
 const TAKEN = '2027-01-14 10.32';
 
@@ -56,10 +63,16 @@ describe('makeScanPdf', () => {
       expect(doc.getPage(i).getSize(), `page ${i + 1}`).toEqual(pageBox(p.width, p.height));
       expect(Buffer.from(pagePicture(doc, i).bytes).equals(Buffer.from(p.jpeg)), `page ${i + 1} is photo ${i + 1}`).toBe(true);
       const dict = pagePicture(doc, i).dict;
-      expect([dict.lookup(PDFName.of('Width'), PDFNumber).asNumber(), dict.lookup(PDFName.of('Height'), PDFNumber).asNumber()]).toEqual([p.width, p.height]);
+      expect([dict.lookup(PDFName.of('Width'), PDFNumber).asNumber(), dict.lookup(PDFName.of('Height'), PDFNumber).asNumber()]).toEqual([
+        p.width,
+        p.height,
+      ]);
       // The picture fills its page, upright, with nothing else drawn.
       const box = pageBox(p.width, p.height);
-      const drawn = matrices(pageContent(doc, i)).reduce((m, [a, b, c, d, e, f]) => [m[0]! * a!, 0, 0, m[3]! * d!, m[4]! + e!, m[5]! + f!], [1, 0, 0, 1, 0, 0]);
+      const drawn = matrices(pageContent(doc, i)).reduce(
+        (m, [a, b, c, d, e, f]) => [m[0]! * a!, 0, 0, m[3]! * d!, m[4]! + e!, m[5]! + f!],
+        [1, 0, 0, 1, 0, 0],
+      );
       expect(drawn).toEqual([box.width, 0, 0, box.height, 0, 0]);
       expect(pageContent(doc, i)).toContain(`${pagePicture(doc, i).name} Do`);
     });
@@ -83,7 +96,12 @@ describe('makeScanPdf', () => {
   it('turns a page by its rotation, not by redrawing it', async () => {
     const jpeg = await canvasJpeg(1500, 2000);
     const turns = [0, 90, 180, 270] as const;
-    const doc = await PDFDocument.load(await makeScanPdf(turns.map((turn) => ({ jpeg, width: 1500, height: 2000, turn })), TAKEN));
+    const doc = await PDFDocument.load(
+      await makeScanPdf(
+        turns.map((turn) => ({ jpeg, width: 1500, height: 2000, turn })),
+        TAKEN,
+      ),
+    );
     const unturned = pageContent(doc, 0).replace(pagePicture(doc, 0).name, 'P');
     turns.forEach((turn, i) => {
       expect(doc.getPage(i).getRotation().angle, `page ${i + 1}`).toBe(turn);
@@ -95,7 +113,7 @@ describe('makeScanPdf', () => {
     });
   });
 
-  it('drops the camera\'s EXIF, GPS position and other hidden details, keeping the picture data as it was', async () => {
+  it("drops the camera's EXIF, GPS position and other hidden details, keeping the picture data as it was", async () => {
     const camera = fixture('camera-gps.jpg');
     const pdf = await makeScanPdf([{ jpeg: camera, width: 120, height: 90, turn: 0 }], TAKEN);
     for (const s of ['Exif', 'ManilaTestCam', 'Testphone', 'Testtown', 'MPF', 'ns.adobe.com']) expect(has(pdf, s), s).toBe(false);
@@ -114,7 +132,12 @@ describe('makeScanPdf', () => {
   });
 
   it('keeps a colour profile the browser wrote, so the colours read the same', async () => {
-    const withProfile = new Uint8Array(await sharp({ create: { width: 40, height: 30, channels: 3, background: '#c04020' } }).jpeg().withIccProfile('srgb').toBuffer());
+    const withProfile = new Uint8Array(
+      await sharp({ create: { width: 40, height: 30, channels: 3, background: '#c04020' } })
+        .jpeg()
+        .withIccProfile('srgb')
+        .toBuffer(),
+    );
     const pdf = await makeScanPdf([{ jpeg: withProfile, width: 40, height: 30, turn: 0 }], TAKEN);
     expect(has(pdf, withProfile)).toBe(true);
   });
@@ -132,9 +155,12 @@ describe('makeScanPdf', () => {
     expect(pageContent(doc, 0)).not.toMatch(/\bBT\b|\bTj\b|\bTJ\b/);
   });
 
-  it('saves without object streams, in three objects per page plus three, well inside the server\'s limit', async () => {
+  it("saves without object streams, in three objects per page plus three, well inside the server's limit", async () => {
     const jpeg = await canvasJpeg(60, 80);
-    const pdf = await makeScanPdf(Array.from({ length: 50 }, () => ({ jpeg, width: 60, height: 80, turn: 90 as const })), TAKEN);
+    const pdf = await makeScanPdf(
+      Array.from({ length: 50 }, () => ({ jpeg, width: 60, height: 80, turn: 90 as const })),
+      TAKEN,
+    );
     const text = Buffer.from(pdf).toString('latin1');
     // The server refuses a scan with object streams or cross-reference streams (apps/server/src/modules/documents/scan.ts).
     expect(text).not.toMatch(/\/ObjStm|\/XRef\b/);
@@ -149,8 +175,22 @@ describe('makeScanPdf', () => {
   it('refuses no pages and more than 50 pages', async () => {
     const one = await page(60, 80);
     await expect(makeScanPdf([], TAKEN)).rejects.toThrow(/1 to 50 pages/);
-    await expect(makeScanPdf(Array.from({ length: 51 }, () => one), TAKEN)).rejects.toThrow(/1 to 50 pages/);
-    expect((await PDFDocument.load(await makeScanPdf(Array.from({ length: 50 }, () => one), TAKEN))).getPageCount()).toBe(50);
+    await expect(
+      makeScanPdf(
+        Array.from({ length: 51 }, () => one),
+        TAKEN,
+      ),
+    ).rejects.toThrow(/1 to 50 pages/);
+    expect(
+      (
+        await PDFDocument.load(
+          await makeScanPdf(
+            Array.from({ length: 50 }, () => one),
+            TAKEN,
+          ),
+        )
+      ).getPageCount(),
+    ).toBe(50);
   });
 
   it('refuses a picture that is not upright, too large, of another size, not a JPEG, or turned by an odd amount', async () => {
@@ -166,9 +206,18 @@ describe('makeScanPdf', () => {
     await expect(makeScanPdf([{ ...p, height: 401 }], TAKEN)).rejects.toThrow(/size/);
     await expect(makeScanPdf([{ ...p, width: 301 }], TAKEN)).rejects.toThrow(/size/);
     await expect(makeScanPdf([p, { ...p, height: 401 }], TAKEN)).rejects.toThrow(/^Page 2 is 300 by 400, not the size given/);
-    const png = new Uint8Array(await sharp({ create: { width: 4, height: 4, channels: 3, background: '#fff' } }).png().toBuffer());
+    const png = new Uint8Array(
+      await sharp({ create: { width: 4, height: 4, channels: 3, background: '#fff' } })
+        .png()
+        .toBuffer(),
+    );
     await expect(makeScanPdf([{ jpeg: png, width: 4, height: 4, turn: 0 }], TAKEN)).rejects.toThrow(/JPEG/);
-    const cmyk = new Uint8Array(await sharp({ create: { width: 4, height: 4, channels: 3, background: '#fff' } }).toColourspace('cmyk').jpeg().toBuffer());
+    const cmyk = new Uint8Array(
+      await sharp({ create: { width: 4, height: 4, channels: 3, background: '#fff' } })
+        .toColourspace('cmyk')
+        .jpeg()
+        .toBuffer(),
+    );
     await expect(makeScanPdf([{ jpeg: cmyk, width: 4, height: 4, turn: 0 }], TAKEN)).rejects.toThrow(/JPEG/);
     await expect(makeScanPdf([{ ...p, turn: 45 as unknown as 90 }], TAKEN)).rejects.toThrow(/turn/);
   });

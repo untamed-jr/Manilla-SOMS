@@ -11,7 +11,12 @@ import { FakeMailbox, type SeedEmail } from './test/fake-mailbox.ts';
 
 type Backend = { connector: MailConnector; seed(folder: string, e: SeedEmail): Promise<void>; end(): Promise<void> };
 
-const FOLDERS = [{ path: 'INBOX', special: 'inbox' as const }, { path: 'Sent', special: 'sent' as const }, { path: 'Trash', special: 'trash' as const }, { path: 'RECEIVED' }];
+const FOLDERS = [
+  { path: 'INBOX', special: 'inbox' as const },
+  { path: 'Sent', special: 'sent' as const },
+  { path: 'Trash', special: 'trash' as const },
+  { path: 'RECEIVED' },
+];
 const MAIL_URL = process.env.MANILA_TEST_MAIL_URL;
 const ME = 'boxuser@example.com';
 
@@ -52,7 +57,14 @@ async function raw(e: SeedEmail): Promise<Buffer> {
 
 async function makeImap(): Promise<Backend> {
   const s = imapSettings();
-  const admin = new ImapFlow({ host: s.config.imap.host, port: s.config.imap.port, secure: true, auth: { user: s.user, pass: s.pass }, tls: { rejectUnauthorized: false }, logger: false });
+  const admin = new ImapFlow({
+    host: s.config.imap.host,
+    port: s.config.imap.port,
+    secure: true,
+    auth: { user: s.user, pass: s.pass },
+    tls: { rejectUnauthorized: false },
+    logger: false,
+  });
   admin.on('error', () => {});
   for (let attempt = 0; ; attempt++) {
     try {
@@ -159,7 +171,12 @@ describe.each(backends)('mail connector contract: %s', (_name, make) => {
 
   it('leaves the read marker alone when opening or reading an attachment', async () => {
     const b = await box();
-    await b.seed('INBOX', { from: 'a@cedar.example', subject: 'With file', text: 'see attached', attachments: [{ filename: 'inv.pdf', mime: 'application/pdf', bytes: Buffer.from('%PDF-1.4 fake') }] });
+    await b.seed('INBOX', {
+      from: 'a@cedar.example',
+      subject: 'With file',
+      text: 'see attached',
+      attachments: [{ filename: 'inv.pdf', mime: 'application/pdf', bytes: Buffer.from('%PDF-1.4 fake') }],
+    });
     const m = await first(b);
     expect(m.seen).toBe(false);
     await b.connector.open(m.ref);
@@ -181,7 +198,11 @@ describe.each(backends)('mail connector contract: %s', (_name, make) => {
 
   it('cuts a 10 MB body', async () => {
     const b = await box();
-    await b.seed('INBOX', { from: 'a@cedar.example', subject: 'Huge', text: 'lorem ipsum dolor sit amet consectetur\n'.repeat(Math.ceil((10 * 1024 * 1024) / 39)) });
+    await b.seed('INBOX', {
+      from: 'a@cedar.example',
+      subject: 'Huge',
+      text: 'lorem ipsum dolor sit amet consectetur\n'.repeat(Math.ceil((10 * 1024 * 1024) / 39)),
+    });
     const m = await b.connector.open((await first(b)).ref);
     expect(m!.textCut).toBe(true);
     expect(m!.text.length).toBeLessThanOrEqual(256 * 1024);
@@ -191,7 +212,12 @@ describe.each(backends)('mail connector contract: %s', (_name, make) => {
   it('returns an attachment byte for byte', async () => {
     const b = await box();
     const bytes = Buffer.from(Array.from({ length: 5000 }, (_, i) => (i * 7) % 256));
-    await b.seed('INBOX', { from: 'a@cedar.example', subject: 'Binary', text: 'x', attachments: [{ filename: 'scan.png', mime: 'image/png', bytes }] });
+    await b.seed('INBOX', {
+      from: 'a@cedar.example',
+      subject: 'Binary',
+      text: 'x',
+      attachments: [{ filename: 'scan.png', mime: 'image/png', bytes }],
+    });
     const m = await first(b);
     expect(m.attachments).toHaveLength(1);
     expect(m.attachments[0]).toMatchObject({ filename: 'scan.png', mime: 'image/png' });
@@ -204,7 +230,12 @@ describe.each(backends)('mail connector contract: %s', (_name, make) => {
 
   it('refuses an attachment over the upload limit', async () => {
     const b = await box();
-    await b.seed('INBOX', { from: 'a@cedar.example', subject: 'Big', text: 'x', attachments: [{ filename: 'big.pdf', mime: 'application/pdf', bytes: Buffer.alloc(MAX_UPLOAD_BYTES + 1024 * 1024, 7) }] });
+    await b.seed('INBOX', {
+      from: 'a@cedar.example',
+      subject: 'Big',
+      text: 'x',
+      attachments: [{ filename: 'big.pdf', mime: 'application/pdf', bytes: Buffer.alloc(MAX_UPLOAD_BYTES + 1024 * 1024, 7) }],
+    });
     const m = await first(b);
     expect(await b.connector.attachment(m.ref, m.attachments[0]!.part)).toBe('too_large');
   }, 120_000);
@@ -253,7 +284,13 @@ describe.each(backends)('mail connector contract: %s', (_name, make) => {
   it('sends with attachments and saves a copy in Sent', async () => {
     const b = await box();
     const bytes = Buffer.from('%PDF-1.4 invented invoice');
-    await b.connector.send({ to: ME, subject: 'Fwd: Invoice 9', text: 'Forwarded text', attachments: [{ filename: 'inv9.pdf', mime: 'application/pdf', bytes }], saveToSent: true });
+    await b.connector.send({
+      to: ME,
+      subject: 'Fwd: Invoice 9',
+      text: 'Forwarded text',
+      attachments: [{ filename: 'inv9.pdf', mime: 'application/pdf', bytes }],
+      saveToSent: true,
+    });
     const sent = await first(b, 'Sent');
     expect(sent.subject).toBe('Fwd: Invoice 9');
     expect(sent.attachments[0]!.filename).toBe('inv9.pdf');
@@ -283,7 +320,9 @@ describe.runIf(MAIL_URL)('ImapConnector sign-in and certificates', () => {
     const s = imapSettings();
     const seen: string[] = [];
     const spies = [
-      ...(['log', 'info', 'warn', 'error', 'debug'] as const).map((m) => vi.spyOn(console, m).mockImplementation((...a: unknown[]) => void seen.push(a.map(String).join(' ')))),
+      ...(['log', 'info', 'warn', 'error', 'debug'] as const).map((m) =>
+        vi.spyOn(console, m).mockImplementation((...a: unknown[]) => void seen.push(a.map(String).join(' '))),
+      ),
       vi.spyOn(process.stdout, 'write').mockImplementation((c: unknown) => (seen.push(String(c)), true)),
       vi.spyOn(process.stderr, 'write').mockImplementation((c: unknown) => (seen.push(String(c)), true)),
     ];
@@ -308,7 +347,9 @@ describe.runIf(MAIL_URL)('ImapConnector sign-in and certificates', () => {
     process.env.NODE_TLS_REJECT_UNAUTHORIZED = '0';
     try {
       await expect(new ImapConnector(imapSettings().config).folders()).rejects.toMatchObject({ kind: 'certificate' });
-      await expect(new ImapConnector(imapSettings().config).send({ to: ME, subject: 's', text: 't', attachments: [], saveToSent: false })).rejects.toMatchObject({ kind: 'certificate' });
+      await expect(
+        new ImapConnector(imapSettings().config).send({ to: ME, subject: 's', text: 't', attachments: [], saveToSent: false }),
+      ).rejects.toMatchObject({ kind: 'certificate' });
     } finally {
       if (was === undefined) delete process.env.NODE_TLS_REJECT_UNAUTHORIZED;
       else process.env.NODE_TLS_REJECT_UNAUTHORIZED = was;
@@ -317,6 +358,8 @@ describe.runIf(MAIL_URL)('ImapConnector sign-in and certificates', () => {
 
   it('reports a server that is not there as connect', async () => {
     const s = imapSettings();
-    await expect(new ImapConnector({ ...s.config, imap: { host: 'localhost', port: 1 } }, { insecureTls: true }).folders()).rejects.toMatchObject({ kind: 'connect' });
+    await expect(
+      new ImapConnector({ ...s.config, imap: { host: 'localhost', port: 1 } }, { insecureTls: true }).folders(),
+    ).rejects.toMatchObject({ kind: 'connect' });
   });
 });

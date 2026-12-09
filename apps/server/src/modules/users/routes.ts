@@ -1,7 +1,15 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import type { Db } from '../../db/client.ts';
-import { createUser, createUserInput, listUsers, resetAllSignInWaits, resetSignInAttempts, updateUser, updateUserInput } from './service.ts';
+import {
+  createUser,
+  createUserInput,
+  listUsers,
+  resetAllSignInWaits,
+  resetSignInAttempts,
+  updateUser,
+  updateUserInput,
+} from './service.ts';
 
 const idParams = z.object({ id: z.uuid() });
 

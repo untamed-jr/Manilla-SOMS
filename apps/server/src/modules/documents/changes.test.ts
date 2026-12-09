@@ -73,6 +73,8 @@ describe('changeSummary', () => {
 
   it('writes a blank as "(blank)" and leaves out the move when there is none', () => {
     const after = doc({ poNumber: '12345-PM' });
-    expect(changeSummary('Ana', base, diffDocument(base, after), null)).toBe('Ana changed invoice 100 from Palmwood: PO number (blank) to 12345-PM.');
+    expect(changeSummary('Ana', base, diffDocument(base, after), null)).toBe(
+      'Ana changed invoice 100 from Palmwood: PO number (blank) to 12345-PM.',
+    );
   });
 });

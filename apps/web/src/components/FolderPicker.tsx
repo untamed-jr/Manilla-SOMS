@@ -28,11 +28,16 @@ export function FolderPicker({ year, candidates, pending, error, onChoose, onBac
   });
   const loading = lists.some((l) => l.isPending);
   const failed = lists.find((l) => l.isError)?.error ?? null;
-  const loaded = lists.map((l) => l.data).filter((d): d is FolderListItem[] => d !== undefined).flat();
+  const loaded = lists
+    .map((l) => l.data)
+    .filter((d): d is FolderListItem[] => d !== undefined)
+    .flat();
 
   const first = new Set(candidates.map((c) => c.id));
   const matching = candidates;
-  const others = loaded.filter((f) => f.vendorId === null && !first.has(f.id)).sort((a, b) => naturalCompare(a.title, b.title) || a.id.localeCompare(b.id));
+  const others = loaded
+    .filter((f) => f.vendorId === null && !first.has(f.id))
+    .sort((a, b) => naturalCompare(a.title, b.title) || a.id.localeCompare(b.id));
 
   const label = (title: string, archived: boolean) => (archived ? `${title} (archived)` : title);
   const choice = (id: string, title: string, archived: boolean) => (
@@ -45,7 +50,11 @@ export function FolderPicker({ year, candidates, pending, error, onChoose, onBac
   return (
     <Dialog title="Use an existing folder" onClose={onBack} locked={pending}>
       {loading && <p role="status">Loading the folders…</p>}
-      {failed && <p role="alert" className="message message--error">{failed.message}</p>}
+      {failed && (
+        <p role="alert" className="message message--error">
+          {failed.message}
+        </p>
+      )}
       {!loading && matching.length > 0 && (
         <>
           <h3 className="dialog__subtitle">Matches the vendor's name</h3>
@@ -58,10 +67,18 @@ export function FolderPicker({ year, candidates, pending, error, onChoose, onBac
           <ul className="choice-list">{others.map((f) => choice(f.id, f.title, f.archived))}</ul>
         </>
       )}
-      {!loading && !failed && matching.length === 0 && others.length === 0 && <p className="muted">There are no folders in {year} that can be used.</p>}
-      {error && <p role="alert" className="message message--error">{error.message}</p>}
+      {!loading && !failed && matching.length === 0 && others.length === 0 && (
+        <p className="muted">There are no folders in {year} that can be used.</p>
+      )}
+      {error && (
+        <p role="alert" className="message message--error">
+          {error.message}
+        </p>
+      )}
       <div className="dialog__actions">
-        <button type="button" className="button button--light" aria-disabled={pending || undefined} onClick={() => !pending && onBack()}>Back</button>
+        <button type="button" className="button button--light" aria-disabled={pending || undefined} onClick={() => !pending && onBack()}>
+          Back
+        </button>
       </div>
     </Dialog>
   );

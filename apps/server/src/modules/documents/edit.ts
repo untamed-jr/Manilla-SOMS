@@ -56,10 +56,12 @@ async function filedYear(tx: Tx, ctx: Ctx, row: DocRow): Promise<number | null> 
   const folderId =
     row.folderId ??
     (row.bundleId
-      ? (await tx
-          .select({ folderId: bundles.folderId })
-          .from(bundles)
-          .where(and(eq(bundles.id, row.bundleId), eq(bundles.organizationId, ctx.orgId))))[0]?.folderId
+      ? (
+          await tx
+            .select({ folderId: bundles.folderId })
+            .from(bundles)
+            .where(and(eq(bundles.id, row.bundleId), eq(bundles.organizationId, ctx.orgId)))
+        )[0]?.folderId
       : null);
   if (!folderId) return null;
   const [folder] = await tx
@@ -145,7 +147,8 @@ export async function updateDocument(tx: Tx, ctx: Ctx, id: string, input: PatchD
   await checkEditable(tx, ctx, seen, input);
   // The questions come in a fixed order: vendor, duplicate, filing away a dollar amount, folder. A bundle member that
   // reaches here names its own vendor, so it never asks.
-  const vendor = input.vendorName !== undefined && seen.bundleId === null ? await resolveVendor(tx, ctx, input.vendorName, input) : undefined;
+  const vendor =
+    input.vendorName !== undefined && seen.bundleId === null ? await resolveVendor(tx, ctx, input.vendorName, input) : undefined;
 
   await testHooks.beforeLock?.(tx);
   // A bundle unfiled meanwhile is gone: say so plainly rather than "That bundle could not be found."
@@ -214,12 +217,18 @@ export async function updateDocument(tx: Tx, ctx: Ctx, id: string, input: PatchD
     }
   }
 
-  await tx.update(documents).set(set).where(and(eq(documents.id, id), eq(documents.organizationId, ctx.orgId)));
+  await tx
+    .update(documents)
+    .set(set)
+    .where(and(eq(documents.id, id), eq(documents.organizationId, ctx.orgId)));
   const after = await loadDto(tx, ctx, id);
   const changes = diffDocument(before, after);
   const bundleAmountsChanged = bundle !== null && set.totalCents !== undefined;
   const inBundle = bundle ? await loadBundle(tx, ctx, bundle.id) : null;
-  const note = inBundle && bundleAmountsChanged ? ` (in the ${inBundle.vendorName} bundle paid on ${inBundle.receiptDate}; amounts not checked again)` : '';
+  const note =
+    inBundle && bundleAmountsChanged
+      ? ` (in the ${inBundle.vendorName} bundle paid on ${inBundle.receiptDate}; amounts not checked again)`
+      : '';
   await recordAudit(tx, ctx, {
     action: 'document.update',
     vendorId: after.vendorId,

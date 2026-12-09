@@ -22,7 +22,12 @@ describe('readJpegInfo', () => {
       }
     }
     // The first directory placed further into the block, and the frame header after other segments.
-    const later = headerOnly(segment(0xe0, latin1('JFIF\0\x01\x01')), exif('MM', [orientationEntry(8)], { firstAt: 40 }), segment(0xdb, new Array(65).fill(1)), sof(3024, 4032));
+    const later = headerOnly(
+      segment(0xe0, latin1('JFIF\0\x01\x01')),
+      exif('MM', [orientationEntry(8)], { firstAt: 40 }),
+      segment(0xdb, new Array(65).fill(1)),
+      sof(3024, 4032),
+    );
     expect(readJpegInfo(later)).toEqual({ width: 3024, height: 4032, orientation: 8 });
     // Progressive and extended frames carry their size the same way.
     expect(readJpegInfo(headerOnly(sof(640, 480, { marker: 0xc2 })))).toEqual({ width: 640, height: 480, orientation: 1 });
@@ -31,8 +36,16 @@ describe('readJpegInfo', () => {
 
   it('reads orientation 1 when there is no tag, and null for a PNG', async () => {
     expect(readJpegInfo(headerOnly(sof(100, 50)))).toEqual({ width: 100, height: 50, orientation: 1 });
-    expect(readJpegInfo(headerOnly(exif('II', [{ tag: 0x010f, type: 2, count: 4, value: 0 }]), sof(100, 50)))).toEqual({ width: 100, height: 50, orientation: 1 });
-    const png = new Uint8Array(await sharp({ create: { width: 4, height: 3, channels: 3, background: '#fff' } }).png().toBuffer());
+    expect(readJpegInfo(headerOnly(exif('II', [{ tag: 0x010f, type: 2, count: 4, value: 0 }]), sof(100, 50)))).toEqual({
+      width: 100,
+      height: 50,
+      orientation: 1,
+    });
+    const png = new Uint8Array(
+      await sharp({ create: { width: 4, height: 3, channels: 3, background: '#fff' } })
+        .png()
+        .toBuffer(),
+    );
     expect(readJpegInfo(png)).toBeNull();
   });
 
@@ -59,7 +72,8 @@ describe('readJpegInfo', () => {
   });
 
   it('treats a damaged or unknown orientation tag as no tag', () => {
-    const at = (entries: Parameters<typeof exif>[1], opts?: Parameters<typeof exif>[2]) => readJpegInfo(headerOnly(exif('II', entries, opts), sof(10, 20)))!.orientation;
+    const at = (entries: Parameters<typeof exif>[1], opts?: Parameters<typeof exif>[2]) =>
+      readJpegInfo(headerOnly(exif('II', entries, opts), sof(10, 20)))!.orientation;
     expect(at([orientationEntry(0)])).toBe(1);
     expect(at([orientationEntry(9)])).toBe(1);
     expect(at([{ tag: 0x0112, type: 4, count: 1, value: 6 }])).toBe(1); // not a SHORT

@@ -11,7 +11,14 @@ import { makeUser, useFakeApi } from './test/server.ts';
  * Which keyboard a phone offers for each box (spec: nothing about what is accepted changes; these are hints to the
  * phone only). A box is described by the attributes a phone reads.
  */
-type Hints = { inputmode?: string; autocapitalize?: string; autocorrect?: string; spellcheck?: string; enterkeyhint?: string; type?: string };
+type Hints = {
+  inputmode?: string;
+  autocapitalize?: string;
+  autocorrect?: string;
+  spellcheck?: string;
+  enterkeyhint?: string;
+  type?: string;
+};
 const hintsOf = (box: HTMLElement): Hints => ({
   inputmode: box.getAttribute('inputmode') ?? undefined,
   autocapitalize: box.getAttribute('autocapitalize') ?? undefined,
@@ -22,9 +29,7 @@ const hintsOf = (box: HTMLElement): Hints => ({
 });
 const expectHints = (box: HTMLElement, want: Hints) => expect(hintsOf(box)).toMatchObject(want);
 
-const BILLS = [
-  { vendorName: 'Palmwood', invoiceNumber: 'INV-100', docDate: '2026-12-18', totalCents: 421000, poNumber: 'PO-1' },
-];
+const BILLS = [{ vendorName: 'Palmwood', invoiceNumber: 'INV-100', docDate: '2026-12-18', totalCents: 421000, poNumber: 'PO-1' }];
 const FOLDERS = (): FakeFolder[] => [{ id: 'pm-2026', year: 2026, title: 'Palmwood', vendorId: 'v-pm', items: [] }];
 
 async function openAddDocumentOn(type: string) {
@@ -58,7 +63,7 @@ describe('Add document', () => {
     expectHints(dialog().getByLabelText(label), NUMBER);
   });
 
-  it('keeps dates as the phone\'s own date picker', async () => {
+  it("keeps dates as the phone's own date picker", async () => {
     await openAddDocumentOn('Invoice');
     expect(dialog().getByLabelText('Invoice date')).toHaveAttribute('type', 'date');
   });
@@ -178,7 +183,11 @@ describe('names of people and folders', () => {
     const user = userEvent.setup();
     renderApp('/users');
     await user.click(await screen.findByRole('button', { name: 'Add user' }));
-    expectHints(within(screen.getByRole('dialog')).getByLabelText('Username'), { autocapitalize: 'none', autocorrect: 'off', spellcheck: 'false' });
+    expectHints(within(screen.getByRole('dialog')).getByLabelText('Username'), {
+      autocapitalize: 'none',
+      autocorrect: 'off',
+      spellcheck: 'false',
+    });
   });
 
   it('asks for words in the folder name box of New folder', async () => {

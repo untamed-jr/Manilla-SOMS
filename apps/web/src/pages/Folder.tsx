@@ -20,8 +20,14 @@ export function Folder() {
   const [upload, setUpload] = useState<Upload>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
-  const folder = useQuery({ queryKey: folderKeys.one(id), queryFn: async () => (await api.get<{ folder: FolderDetail }>(`/api/folders/${id}`)).folder });
-  const items = useQuery({ queryKey: folderKeys.items(id), queryFn: async () => (await api.get<{ items: FolderItem[] }>(`/api/folders/${id}/items`)).items });
+  const folder = useQuery({
+    queryKey: folderKeys.one(id),
+    queryFn: async () => (await api.get<{ folder: FolderDetail }>(`/api/folders/${id}`)).folder,
+  });
+  const items = useQuery({
+    queryKey: folderKeys.items(id),
+    queryFn: async () => (await api.get<{ items: FolderItem[] }>(`/api/folders/${id}/items`)).items,
+  });
   const years = useQuery({ queryKey: ['years'], queryFn: () => api.get<YearSummary[]>('/api/years') });
   usePageTitle(folder.data?.title ?? 'Folder');
 
@@ -50,7 +56,9 @@ export function Folder() {
     return items.isError ? (
       <div role="alert" className="message message--error">
         <p>{items.error.message}</p>
-        <button type="button" className="button" onClick={() => void items.refetch()}>Try again</button>
+        <button type="button" className="button" onClick={() => void items.refetch()}>
+          Try again
+        </button>
       </div>
     ) : (
       <p role="status">Loading the folder…</p>
@@ -62,15 +70,23 @@ export function Folder() {
   const canEdit = canFile && years.data?.find((y) => y.year === f.year)?.status === 'open';
   return (
     <div className="folder-page" onDragOver={onDragOver} onDrop={onDrop}>
-      <p className="crumb"><Link to={`/years/${f.year}`}>Back to the {f.year} drawer</Link></p>
+      <p className="crumb">
+        <Link to={`/years/${f.year}`}>Back to the {f.year} drawer</Link>
+      </p>
       <div className="page-head">
         <h1>{f.title}</h1>
         {f.archived && <span className="tag">Archived</span>}
         {canFile && (
-          <button type="button" className="button page-head__action" onClick={() => setUpload({ file: null })}>Add document</button>
+          <button type="button" className="button page-head__action" onClick={() => setUpload({ file: null })}>
+            Add document
+          </button>
         )}
       </div>
-      {notice && <p role="status" className="message message--ok">{notice}</p>}
+      {notice && (
+        <p role="status" className="message message--ok">
+          {notice}
+        </p>
+      )}
       {items.data.length === 0 ? (
         <p className="card">Nothing is filed in this folder yet.</p>
       ) : (

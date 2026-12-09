@@ -20,9 +20,7 @@ import { registerUsers } from './modules/users/routes.ts';
 
 export type { Db };
 
-const rootPackage = JSON.parse(
-  readFileSync(new URL('../../../package.json', import.meta.url), 'utf8'),
-) as { version: string };
+const rootPackage = JSON.parse(readFileSync(new URL('../../../package.json', import.meta.url), 'utf8')) as { version: string };
 
 export async function buildApp(opts: {
   db: Db;

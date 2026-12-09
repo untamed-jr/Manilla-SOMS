@@ -52,7 +52,12 @@ export const amountText = (cents: number): string => formatCents(cents).replace(
  * What a reading puts into the boxes: only a box the person has not touched, and only a detail that was read. A receipt
  * has no number or PO box; an Other document is not read at all. Returns the new boxes and which of them were filled.
  */
-export function fillFrom(fields: Fields, type: ReadType | 'misc' | null, read: ReadFields, touched: ReadonlySet<BoxName>): { fields: Fields; filled: BoxName[] } {
+export function fillFrom(
+  fields: Fields,
+  type: ReadType | 'misc' | null,
+  read: ReadFields,
+  touched: ReadonlySet<BoxName>,
+): { fields: Fields; filled: BoxName[] } {
   if (type === 'misc') return { fields, filled: [] };
   const next: Fields = { ...fields };
   const filled: BoxName[] = [];

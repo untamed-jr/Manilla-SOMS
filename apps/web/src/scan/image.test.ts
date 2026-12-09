@@ -15,7 +15,18 @@ function rgba(width: number, height: number, at: (x: number, y: number) => [numb
 
 describe('toWorkingGray', () => {
   it('turns colour into grey by luminance (0.299 R + 0.587 G + 0.114 B) and keeps a small picture at its size', () => {
-    const pic = rgba(3, 1, (x) => ([[255, 0, 0], [0, 255, 0], [0, 0, 255]] as [number, number, number][])[x]!);
+    const pic = rgba(
+      3,
+      1,
+      (x) =>
+        (
+          [
+            [255, 0, 0],
+            [0, 255, 0],
+            [0, 0, 255],
+          ] as [number, number, number][]
+        )[x]!,
+    );
     const { gray, scale } = toWorkingGray(pic);
     expect(scale).toBe(1);
     expect(gray).toEqual({ width: 3, height: 1, data: Uint8Array.from([76, 150, 29]) });
@@ -46,7 +57,14 @@ describe('toWorkingGray', () => {
   });
 
   it('uses one scale for both directions, so a point maps back exactly, whatever the sides', () => {
-    for (const [w, h] of [[4032, 3024], [3000, 2001], [1999, 1333], [3024, 4032], [1000, 37], [641, 480]] as const) {
+    for (const [w, h] of [
+      [4032, 3024],
+      [3000, 2001],
+      [1999, 1333],
+      [3024, 4032],
+      [1000, 37],
+      [641, 480],
+    ] as const) {
       const pic = { width: w, height: h, data: new Uint8ClampedArray(w * h * 4) };
       const { gray, scale } = toWorkingGray(pic);
       expect(Math.max(gray.width, gray.height), `${w} by ${h}`).toBe(FIND_LONG_EDGE);

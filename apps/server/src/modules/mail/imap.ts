@@ -18,7 +18,13 @@ import { cutText, htmlToPlain, MAX_TEXT_CHARS, PREVIEW_CHARS } from './text.ts';
 
 const CONNECT_MS = 10_000;
 const COMMAND_MS = 20_000;
-const SPECIAL: Record<string, MailFolder['special']> = { '\\Inbox': 'inbox', '\\Sent': 'sent', '\\Trash': 'trash', '\\Junk': 'junk', '\\Drafts': 'drafts' };
+const SPECIAL: Record<string, MailFolder['special']> = {
+  '\\Inbox': 'inbox',
+  '\\Sent': 'sent',
+  '\\Trash': 'trash',
+  '\\Junk': 'junk',
+  '\\Drafts': 'drafts',
+};
 const KEY_SCAN_LIMIT = 500;
 
 /** Maps any library failure to a fixed MailUnavailable kind. Nothing from the library or the server is copied. */
@@ -209,7 +215,12 @@ export class ImapConnector implements MailConnector {
   }
 
   /** The text of a body part as the server decodes it (transfer encoding and charset), at most `max` bytes. */
-  private async text(c: ImapFlow, uid: number, body: { part: string; html: boolean }, max: number): Promise<{ text: string; cut: boolean }> {
+  private async text(
+    c: ImapFlow,
+    uid: number,
+    body: { part: string; html: boolean },
+    max: number,
+  ): Promise<{ text: string; cut: boolean }> {
     const d = await c.download(String(uid), body.part, { uid: true, maxBytes: max });
     if (!d.content) return { text: '', cut: false };
     const { bytes, cut } = await readAll(d.content, max);
@@ -221,14 +232,23 @@ export class ImapConnector implements MailConnector {
     return this.inFolder(folder, { write: false, missing: { total: 0, messages: [] as MailSummary[] } }, async (c) => {
       const term = o.search?.trim();
       const uids = term
-        ? [...new Set([...((await c.search({ from: term }, { uid: true })) || []), ...((await c.search({ subject: term }, { uid: true })) || [])])]
+        ? [
+            ...new Set([
+              ...((await c.search({ from: term }, { uid: true })) || []),
+              ...((await c.search({ subject: term }, { uid: true })) || []),
+            ]),
+          ]
         : (await c.search({ all: true }, { uid: true })) || [];
       uids.sort((a, b) => b - a); // newest first = highest uid first
       const page = uids.slice(o.offset, o.offset + o.limit);
       if (!page.length) return { total: uids.length, messages: [] };
       const uidValidity = String(c.mailbox && c.mailbox.uidValidity);
       const fetched: FetchMessageObject[] = [];
-      for await (const m of c.fetch(page.join(','), { uid: true, envelope: true, flags: true, size: true, bodyStructure: true, headers: ['list-unsubscribe', 'precedence'] }, { uid: true })) {
+      for await (const m of c.fetch(
+        page.join(','),
+        { uid: true, envelope: true, flags: true, size: true, bodyStructure: true, headers: ['list-unsubscribe', 'precedence'] },
+        { uid: true },
+      )) {
         fetched.push(m);
       }
       const byUid = new Map(fetched.map((m) => [m.uid, m]));
@@ -248,7 +268,11 @@ export class ImapConnector implements MailConnector {
 
   async open(ref: MailRef): Promise<MailMessage | null> {
     return this.inFolder<MailMessage | null>(ref.folder, { write: false, uidValidity: ref.uidValidity, missing: null }, async (c) => {
-      const m = await c.fetchOne(String(ref.uid), { uid: true, envelope: true, flags: true, size: true, bodyStructure: true, headers: ['list-unsubscribe', 'precedence'] }, { uid: true });
+      const m = await c.fetchOne(
+        String(ref.uid),
+        { uid: true, envelope: true, flags: true, size: true, bodyStructure: true, headers: ['list-unsubscribe', 'precedence'] },
+        { uid: true },
+      );
       if (!m || !m.envelope) return null;
       const s = this.summary(ref.folder, ref.uidValidity, m);
       const body = bodyPart(m.bodyStructure);
@@ -260,23 +284,29 @@ export class ImapConnector implements MailConnector {
   }
 
   async attachment(ref: MailRef, part: string) {
-    return this.inFolder<{ filename: string; mime: string; bytes: Buffer } | 'too_large' | null>(ref.folder, { write: false, uidValidity: ref.uidValidity, missing: null }, async (c) => {
-      const m = await c.fetchOne(String(ref.uid), { uid: true, bodyStructure: true }, { uid: true });
-      const found = m && attachmentsOf(m.bodyStructure).find((a) => a.part === part);
-      if (!found) return null;
-      if (found.size > MAX_UPLOAD_BYTES) return 'too_large';
-      const d = await c.download(String(ref.uid), part, { uid: true, maxBytes: MAX_UPLOAD_BYTES + 1 });
-      if (!d.content) return null;
-      const { bytes, cut } = await readAll(d.content, MAX_UPLOAD_BYTES);
-      return cut ? 'too_large' : { filename: found.filename, mime: found.mime, bytes };
-    });
+    return this.inFolder<{ filename: string; mime: string; bytes: Buffer } | 'too_large' | null>(
+      ref.folder,
+      { write: false, uidValidity: ref.uidValidity, missing: null },
+      async (c) => {
+        const m = await c.fetchOne(String(ref.uid), { uid: true, bodyStructure: true }, { uid: true });
+        const found = m && attachmentsOf(m.bodyStructure).find((a) => a.part === part);
+        if (!found) return null;
+        if (found.size > MAX_UPLOAD_BYTES) return 'too_large';
+        const d = await c.download(String(ref.uid), part, { uid: true, maxBytes: MAX_UPLOAD_BYTES + 1 });
+        if (!d.content) return null;
+        const { bytes, cut } = await readAll(d.content, MAX_UPLOAD_BYTES);
+        return cut ? 'too_large' : { filename: found.filename, mime: found.mime, bytes };
+      },
+    );
   }
 
   async find(folder: string, key: string): Promise<MailRef | null> {
     return this.inFolder<MailRef | null>(folder, { write: false, missing: null }, async (c) => {
       const uidValidity = String(c.mailbox && c.mailbox.uidValidity);
       const wanted = key.startsWith('h:') ? null : key;
-      let uids = wanted ? (await c.search({ header: { 'message-id': wanted } }, { uid: true })) || [] : (await c.search({ all: true }, { uid: true })) || [];
+      let uids = wanted
+        ? (await c.search({ header: { 'message-id': wanted } }, { uid: true })) || []
+        : (await c.search({ all: true }, { uid: true })) || [];
       uids = uids.sort((a, b) => b - a).slice(0, KEY_SCAN_LIMIT);
       if (!uids.length) return null;
       for await (const m of c.fetch(uids.join(','), { uid: true, envelope: true, size: true }, { uid: true })) {
@@ -321,8 +351,15 @@ export class ImapConnector implements MailConnector {
   }
 
   async send(mail: OutgoingMail): Promise<void> {
-    const message = { from: this.config.address, to: mail.to, subject: mail.subject, text: mail.text, attachments: mail.attachments.map((a) => ({ filename: a.filename, contentType: a.mime, content: a.bytes })) };
-    const raw = (await nodemailer.createTransport({ streamTransport: true, buffer: true, logger: false }).sendMail(message)).message as Buffer;
+    const message = {
+      from: this.config.address,
+      to: mail.to,
+      subject: mail.subject,
+      text: mail.text,
+      attachments: mail.attachments.map((a) => ({ filename: a.filename, contentType: a.mime, content: a.bytes })),
+    };
+    const raw = (await nodemailer.createTransport({ streamTransport: true, buffer: true, logger: false }).sendMail(message))
+      .message as Buffer;
     const port = this.config.smtp.port;
     const transport = nodemailer.createTransport({
       host: this.config.smtp.host,

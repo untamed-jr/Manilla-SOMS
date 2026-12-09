@@ -19,7 +19,13 @@ test('1. a credit memo is applied to an invoice and a receipt', async ({ page })
   await signIn(page, 'filer');
   await page.getByRole('link', { name: 'Open Bills' }).first().click();
 
-  const invoice = await fillBill(page, 'invoice', { vendor: VENDOR, number: 'AS-4401', date: '2026-12-20', amount: '4500.50', width: INVOICE_WIDTH });
+  const invoice = await fillBill(page, 'invoice', {
+    vendor: VENDOR,
+    number: 'AS-4401',
+    date: '2026-12-20',
+    amount: '4500.50',
+    width: INVOICE_WIDTH,
+  });
   await invoice.getByRole('button', { name: 'Save' }).click();
   const which = page.getByRole('dialog', { name: 'Which vendor?' });
   await expect(which).toContainText(`I don't know a vendor called "${VENDOR}".`);
@@ -27,10 +33,19 @@ test('1. a credit memo is applied to an invoice and a receipt', async ({ page })
   await expect(page.getByText('AS-4401', { exact: true })).toBeVisible();
 
   // Typed as 500, stored and shown as -$500.00, and listed above the invoice.
-  const credit = await fillBill(page, 'credit_memo', { vendor: VENDOR, number: 'CM-77', date: '2026-12-22', amount: '500', width: CREDIT_WIDTH });
+  const credit = await fillBill(page, 'credit_memo', {
+    vendor: VENDOR,
+    number: 'CM-77',
+    date: '2026-12-22',
+    amount: '500',
+    width: CREDIT_WIDTH,
+  });
   await credit.getByRole('button', { name: 'Save' }).click();
   await expect(page.getByRole('dialog')).toBeHidden();
-  const rows = page.getByRole('region', { name: VENDOR }).or(page.locator('section', { has: page.getByRole('heading', { name: VENDOR }) })).getByRole('listitem');
+  const rows = page
+    .getByRole('region', { name: VENDOR })
+    .or(page.locator('section', { has: page.getByRole('heading', { name: VENDOR }) }))
+    .getByRole('listitem');
   await expect(rows).toHaveCount(2);
   await expect(rows.first()).toContainText('Credit memo');
   await expect(rows.first()).toContainText('-$500.00');
@@ -46,7 +61,9 @@ test('1. a credit memo is applied to an invoice and a receipt', async ({ page })
   await attach.getByLabel(/Amount paid/).fill('4210.50');
   await attach.getByRole('button', { name: 'Attach and file' }).click();
   const mismatch = page.getByRole('dialog', { name: 'Amounts do not match' });
-  await expect(mismatch).toContainText('The receipt says $4,210.50, but the bills you ticked come to $4,000.50 (invoices $4,500.50 minus credits $500.00). Attach anyway?');
+  await expect(mismatch).toContainText(
+    'The receipt says $4,210.50, but the bills you ticked come to $4,000.50 (invoices $4,500.50 minus credits $500.00). Attach anyway?',
+  );
   await mismatch.getByRole('button', { name: 'Go back' }).click();
   await attach.getByRole('button', { name: 'Cancel' }).click();
 
@@ -71,16 +88,25 @@ test('1. a credit memo is applied to an invoice and a receipt', async ({ page })
 
   // The folder shows the bundle as receipt, credit memo, invoice, and the combined PDF has its pages in that order.
   await openFolder(page, 2027, VENDOR);
-  const bundle = page.getByRole('list', { name: 'Items in this folder' }).getByRole('listitem').filter({ has: page.getByText('Paid', { exact: true }) });
+  const bundle = page
+    .getByRole('list', { name: 'Items in this folder' })
+    .getByRole('listitem')
+    .filter({ has: page.getByText('Paid', { exact: true }) });
   await expect(bundle).toHaveCount(1);
   await expect(bundle.first()).toContainText('1 invoice, 1 credit memo');
-  await bundle.first().getByRole('button', { name: /Aldine Surgical/ }).click();
+  await bundle
+    .first()
+    .getByRole('button', { name: /Aldine Surgical/ })
+    .click();
   const files = bundle.first().getByRole('list', { name: 'Receipts, credit memos and invoices in this bundle' }).getByRole('listitem');
   await expect(files).toHaveCount(3);
   await expect(files.nth(0)).toContainText('Receipt');
   await expect(files.nth(1)).toContainText('Credit memo');
   await expect(files.nth(2)).toContainText('Invoice');
-  const [download] = await Promise.all([page.waitForEvent('download'), bundle.first().getByRole('link', { name: 'Download bundle' }).click()]);
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    bundle.first().getByRole('link', { name: 'Download bundle' }).click(),
+  ]);
   const merged = await PDFDocument.load(await readFile((await download.path())!));
   expect(merged.getPages().map((p) => Math.round(p.getWidth()))).toEqual([RECEIPT_WIDTH, CREDIT_WIDTH, INVOICE_WIDTH]);
 });

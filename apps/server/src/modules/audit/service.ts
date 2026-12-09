@@ -10,10 +10,29 @@ export type AuditEntry = typeof auditEntries.$inferSelect;
 // Exact keys only (case-insensitive): a loose pattern would silently drop harmless keys such as "cardinality".
 const SENSITIVE_KEYS = new Set(
   [
-    'password', 'passwd', 'passwordHash', 'password_hash', 'newPassword', 'currentPassword',
-    'token', 'tokenHash', 'token_hash', 'secret', 'apiKey', 'api_key', 'privateKey', 'private_key',
-    'cardNumber', 'card_number', 'cvv', 'cvc', 'securityCode', 'security_code',
-    'expiry', 'expiryDate', 'expiry_date',
+    'password',
+    'passwd',
+    'passwordHash',
+    'password_hash',
+    'newPassword',
+    'currentPassword',
+    'token',
+    'tokenHash',
+    'token_hash',
+    'secret',
+    'apiKey',
+    'api_key',
+    'privateKey',
+    'private_key',
+    'cardNumber',
+    'card_number',
+    'cvv',
+    'cvc',
+    'securityCode',
+    'security_code',
+    'expiry',
+    'expiryDate',
+    'expiry_date',
   ].map((k) => k.toLowerCase()),
 );
 
@@ -132,8 +151,16 @@ export async function listAuditFilters(
 ): Promise<{ users: { id: string; name: string }[]; vendors: { id: string; name: string }[]; actions: string[] }> {
   requireAdmin(ctx);
   const [people, vendorRows, actionRows] = await Promise.all([
-    db.select({ id: users.id, name: users.displayName }).from(users).where(eq(users.organizationId, ctx.orgId)).orderBy(sql`lower(${users.displayName})`),
-    db.select({ id: vendors.id, name: vendors.name }).from(vendors).where(eq(vendors.organizationId, ctx.orgId)).orderBy(sql`lower(${vendors.name})`),
+    db
+      .select({ id: users.id, name: users.displayName })
+      .from(users)
+      .where(eq(users.organizationId, ctx.orgId))
+      .orderBy(sql`lower(${users.displayName})`),
+    db
+      .select({ id: vendors.id, name: vendors.name })
+      .from(vendors)
+      .where(eq(vendors.organizationId, ctx.orgId))
+      .orderBy(sql`lower(${vendors.name})`),
     db
       .selectDistinct({ action: auditEntries.action })
       .from(auditEntries)

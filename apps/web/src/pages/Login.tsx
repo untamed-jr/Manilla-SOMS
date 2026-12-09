@@ -34,7 +34,11 @@ export function Login() {
       <Logo size={56} />
       <h1>Sign in</h1>
       <p className="muted">Welcome to {PRODUCT_NAME}.</p>
-      {error && <p role="alert" className="message message--error">{error}</p>}
+      {error && (
+        <p role="alert" className="message message--error">
+          {error}
+        </p>
+      )}
       <label className="field">
         <span>Username</span>
         <input
@@ -63,7 +67,9 @@ export function Login() {
         {submitting ? 'Signing in…' : 'Sign in'}
       </button>
       {isAppleSafari() && !isStandalone() && (
-        <p className="muted login__tip">Tip: add {PRODUCT_NAME} to your Home Screen to open it like an app. In Safari, tap the Share button, then Add to Home Screen.</p>
+        <p className="muted login__tip">
+          Tip: add {PRODUCT_NAME} to your Home Screen to open it like an app. In Safari, tap the Share button, then Add to Home Screen.
+        </p>
       )}
     </form>
   );

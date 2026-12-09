@@ -1,7 +1,16 @@
 import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { READ_FILLED_MESSAGE, READ_FROM_PICTURE_MESSAGE, READ_NOTHING_MESSAGE, READ_TAG, READING_MESSAGE, type ReadFields, type Reading, type ReadType } from '@manila/shared';
+import {
+  READ_FILLED_MESSAGE,
+  READ_FROM_PICTURE_MESSAGE,
+  READ_NOTHING_MESSAGE,
+  READ_TAG,
+  READING_MESSAGE,
+  type ReadFields,
+  type Reading,
+  type ReadType,
+} from '@manila/shared';
 import { setTouchFirst } from '../touch.ts';
 import { dialog, fillInvoice, openAddDocument, pdf, saveDocument, scanPages } from '../test/addDocument.ts';
 import type { FakeBill } from '../test/bills.ts';
@@ -11,7 +20,9 @@ import { makeUser, useFakeApi, type FakeOptions } from '../test/server.ts';
 
 vi.mock('../scan/scanner.ts', async () => {
   const { standInPage } = await import('../test/addDocument.ts');
-  return { preparePhoto: async (file: File, choice?: { use?: 'page' | 'whole' }) => ({ ...standInPage(file), use: choice?.use ?? 'page' }) };
+  return {
+    preparePhoto: async (file: File, choice?: { use?: 'page' | 'whole' }) => ({ ...standInPage(file), use: choice?.use ?? 'page' }),
+  };
 });
 vi.mock('../scan/makePdf.ts', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../scan/makePdf.ts')>()),
@@ -22,9 +33,21 @@ afterEach(() => setTouchFirst(null));
 /** Reading in the Add document window (plan 3, task 5): the server reads, the screen fills only boxes the person has not touched. */
 
 const fields = (over: Partial<ReadFields> = {}): ReadFields => ({
-  vendorName: 'Palmwood', number: 'INV-500', date: '2026-12-18', poNumber: 'PO-7', totalCents: 421050, paidInvoiceNumbers: [], ...over,
+  vendorName: 'Palmwood',
+  number: 'INV-500',
+  date: '2026-12-18',
+  poNumber: 'PO-7',
+  totalCents: 421050,
+  paidInvoiceNumbers: [],
+  ...over,
 });
-const read = (type: ReadType | null, over: Partial<ReadFields> = {}, fromPicture = false): Reading => ({ status: 'read', type, fields: fields(over), fromPicture, parts: null });
+const read = (type: ReadType | null, over: Partial<ReadFields> = {}, fromPicture = false): Reading => ({
+  status: 'read',
+  type,
+  fields: fields(over),
+  fromPicture,
+  parts: null,
+});
 
 const bills = (): FakeBill[] => [{ vendorName: 'Palmwood', invoiceNumber: 'INV-100', docDate: '2026-12-18', totalCents: 421000 }];
 const folders = (): FakeFolder[] => [{ id: 'f-w2', year: 2027, title: 'Folder 2' }];
@@ -42,7 +65,8 @@ async function open(extra: FakeOptions = {}) {
   await openAddDocument(user);
   return { sent, user };
 }
-const choose = (user: ReturnType<typeof userEvent.setup>, file = pdf('bill.pdf')) => user.upload(dialog().getByLabelText('Choose a file'), file);
+const choose = (user: ReturnType<typeof userEvent.setup>, file = pdf('bill.pdf')) =>
+  user.upload(dialog().getByLabelText('Choose a file'), file);
 
 describe('Add document: Manila reads the chosen file', () => {
   it('fills the type and the boxes, tags each one, and shows the banner', async () => {
@@ -101,7 +125,9 @@ describe('Add document: Manila reads the chosen file', () => {
 
   it('keeps Save working while reading: it sends what is on screen and the late reading is ignored', async () => {
     const gate = hold();
-    const { sent, user } = await open({ reader: { answer: read('invoice', { vendorName: 'Other Name', number: 'READ-1' }), hold: gate.promise } });
+    const { sent, user } = await open({
+      reader: { answer: read('invoice', { vendorName: 'Other Name', number: 'READ-1' }), hold: gate.promise },
+    });
     await fillInvoice(user, { vendor: 'Palmwood', number: 'INV-400', date: '2026-12-31', total: '10.00' });
     await saveDocument(user);
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
@@ -113,7 +139,9 @@ describe('Add document: Manila reads the chosen file', () => {
   });
 
   it('shows the invoices a receipt pays, and does not send them', async () => {
-    const { sent, user } = await open({ reader: { answer: read('receipt', { paidInvoiceNumbers: ['HM-0315', 'HM-0322'], number: null, poNumber: null }) } });
+    const { sent, user } = await open({
+      reader: { answer: read('receipt', { paidInvoiceNumbers: ['HM-0315', 'HM-0322'], number: null, poNumber: null }) },
+    });
     await choose(user);
     expect(await dialog().findByText('Invoices it pays (read by Manila): HM-0315, HM-0322')).toBeInTheDocument();
     expect(dialog().getByLabelText('Payment date')).toHaveValue('2026-12-18');
@@ -181,7 +209,9 @@ describe('Add document: Manila reads the chosen file', () => {
   });
 
   it('forgets what file A filled, including the type it chose, when another file is chosen that reads as nothing', async () => {
-    const { user } = await open({ reader: { answer: (name) => (name === 'a.pdf' ? read('credit_memo', { poNumber: '4417-3' }) : { status: 'nothing' }) } });
+    const { user } = await open({
+      reader: { answer: (name) => (name === 'a.pdf' ? read('credit_memo', { poNumber: '4417-3' }) : { status: 'nothing' }) },
+    });
     await choose(user, pdf('a.pdf'));
     await waitFor(() => expect(dialog().getByRole('radio', { name: 'Credit memo' })).toBeChecked());
     expect(dialog().getByLabelText('PO number (optional)')).toHaveValue('4417-3');

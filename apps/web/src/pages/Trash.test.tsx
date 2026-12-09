@@ -6,10 +6,30 @@ import { trashItem, type FakeTrashItem } from '../test/admin.ts';
 import { renderApp } from '../test/render.tsx';
 import { makeUser, useFakeApi } from '../test/server.ts';
 
-const A = trashItem({ id: 'a', originalName: 'inv-100.pdf', invoiceNumber: 'INV-100', trashedAt: '2027-01-05T12:00:00.000Z', trashedByName: 'Fran Filer' });
-const B = trashItem({ id: 'b', originalName: 'receipt.pdf', type: 'receipt', invoiceNumber: null, vendorName: 'Other Co', docDate: '2027-01-14', totalCents: null, trashedByName: null, trashedBy: null });
+const A = trashItem({
+  id: 'a',
+  originalName: 'inv-100.pdf',
+  invoiceNumber: 'INV-100',
+  trashedAt: '2027-01-05T12:00:00.000Z',
+  trashedByName: 'Fran Filer',
+});
+const B = trashItem({
+  id: 'b',
+  originalName: 'receipt.pdf',
+  type: 'receipt',
+  invoiceNumber: null,
+  vendorName: 'Other Co',
+  docDate: '2027-01-14',
+  totalCents: null,
+  trashedByName: null,
+  trashedBy: null,
+});
 
-async function openTrash(role: Role, items: FakeTrashItem[] = [A, B], extra: { promptToClear?: boolean; restoreRefusal?: Record<string, { code: string; message: string; status: number }> } = {}) {
+async function openTrash(
+  role: Role,
+  items: FakeTrashItem[] = [A, B],
+  extra: { promptToClear?: boolean; restoreRefusal?: Record<string, { code: string; message: string; status: number }> } = {},
+) {
   const sent = useFakeApi({ user: makeUser(role), openBills: 0, admin: { trash: { items: [...items], ...extra } } });
   const user = userEvent.setup();
   renderApp('/trash');
@@ -37,7 +57,16 @@ describe('Trash page', () => {
 
   it('names a credit memo, an other document and an invoice by their kind and label', async () => {
     const credit = trashItem({ id: 'c', type: 'credit_memo', originalName: 'cm.pdf', invoiceNumber: 'CM-7', totalCents: -25000 });
-    const other = trashItem({ id: 'o', type: 'misc', label: 'W-9', originalName: 'scan1.pdf', invoiceNumber: null, vendorId: null, vendorName: null, totalCents: null });
+    const other = trashItem({
+      id: 'o',
+      type: 'misc',
+      label: 'W-9',
+      originalName: 'scan1.pdf',
+      invoiceNumber: null,
+      vendorId: null,
+      vendorName: null,
+      totalCents: null,
+    });
     await openTrash('filer', [credit, other, A]);
     await waitFor(() => expect(rows()).toHaveLength(3));
     const c = within(rows()[0]!);
@@ -66,7 +95,7 @@ describe('Trash page', () => {
     expect(within(rows()[0]!).getByText('receipt.pdf')).toBeInTheDocument();
   });
 
-  it('shows the server\'s refusal when an item cannot be restored', async () => {
+  it("shows the server's refusal when an item cannot be restored", async () => {
     const message = 'The year 2026 is closed, so nothing can be changed in it.';
     const { user } = await openTrash('admin', [A], { restoreRefusal: { a: { code: 'YEAR_CLOSED', message, status: 409 } } });
     await waitFor(() => expect(rows()).toHaveLength(1));

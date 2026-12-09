@@ -39,16 +39,34 @@ const sentPatches = (sent: ReturnType<typeof useFakeApi>) => sent.cabinet.docume
 describe('Edit details on Open Bills', () => {
   it('says which pages of which file a split bill was made from, and opens the original', async () => {
     const { user } = await openBills('filer', {
-      openBills: [{ id: 'split-1', vendorName: 'Palmwood', invoiceNumber: 'INV-300', docDate: '2026-12-18', totalCents: 5000, splitFrom: { first: 3, last: 4, originalName: 'bills.pdf' } }],
+      openBills: [
+        {
+          id: 'split-1',
+          vendorName: 'Palmwood',
+          invoiceNumber: 'INV-300',
+          docDate: '2026-12-18',
+          totalCents: 5000,
+          splitFrom: { first: 3, last: 4, originalName: 'bills.pdf' },
+        },
+      ],
     });
     await user.click(editButton(bill('INV-300')));
     expect(dialog().getByText('Made from pages 3 to 4 of bills.pdf')).toBeInTheDocument();
     expect(dialog().getByRole('link', { name: /Open the original/ })).toHaveAttribute('href', '/api/documents/split-1/original');
   });
 
-  it('also shows where a split bill was made from on the bill\'s own row, with a link to the original', async () => {
+  it("also shows where a split bill was made from on the bill's own row, with a link to the original", async () => {
     await openBills('filer', {
-      openBills: [{ id: 'split-2', vendorName: 'Palmwood', invoiceNumber: 'INV-301', docDate: '2026-12-18', totalCents: 5000, splitFrom: { first: 1, last: 2, originalName: 'bills.pdf' } }],
+      openBills: [
+        {
+          id: 'split-2',
+          vendorName: 'Palmwood',
+          invoiceNumber: 'INV-301',
+          docDate: '2026-12-18',
+          totalCents: 5000,
+          splitFrom: { first: 1, last: 2, originalName: 'bills.pdf' },
+        },
+      ],
     });
     expect(screen.getByText('Made from pages 1 to 2 of bills.pdf')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Open the original/ })).toHaveAttribute('href', '/api/documents/split-2/original');
@@ -175,13 +193,37 @@ describe('Edit details in a folder', () => {
           vendorId: 'v-pm',
           receiptDate: '2026-04-20',
           receipts: [{ id: 'receipt-1', originalName: 'wire.pdf', docDate: '2026-04-20', totalCents: 123456, vendorId: 'v-pm' }],
-          invoices: [{ id: 'invoice-1', originalName: 'inv-100.pdf', invoiceNumber: 'INV-100', docDate: '2026-02-01', totalCents: 123456, vendorId: 'v-pm' }],
+          invoices: [
+            {
+              id: 'invoice-1',
+              originalName: 'inv-100.pdf',
+              invoiceNumber: 'INV-100',
+              docDate: '2026-02-01',
+              totalCents: 123456,
+              vendorId: 'v-pm',
+            },
+          ],
         }),
         documentItem(
-          { id: 'direct', type: 'invoice', vendorName: 'Palmwood', vendorId: 'v-pm', invoiceNumber: 'INV-300', docDate: '2026-03-15', totalCents: 5000, noPayment: true, noPaymentReason: { code: 'card_refund' }, originalName: 'inv-300.pdf', folderId: 'palmwood-2026' },
+          {
+            id: 'direct',
+            type: 'invoice',
+            vendorName: 'Palmwood',
+            vendorId: 'v-pm',
+            invoiceNumber: 'INV-300',
+            docDate: '2026-03-15',
+            totalCents: 5000,
+            noPayment: true,
+            noPaymentReason: { code: 'card_refund' },
+            originalName: 'inv-300.pdf',
+            folderId: 'palmwood-2026',
+          },
           '2026-03-15',
         ),
-        documentItem({ id: 'note', label: 'Lease', originalName: 'lease.pdf', docDate: '2026-01-05', folderId: 'palmwood-2026' }, '2026-01-05'),
+        documentItem(
+          { id: 'note', label: 'Lease', originalName: 'lease.pdf', docDate: '2026-01-05', folderId: 'palmwood-2026' },
+          '2026-01-05',
+        ),
       ],
     };
   }
@@ -194,7 +236,8 @@ describe('Edit details in a folder', () => {
     await waitFor(() => expect(screen.queryByText('Loading the folder…')).not.toBeInTheDocument());
     return { sent, user, folder };
   }
-  const item = (text: string) => within(screen.getAllByRole('listitem').find((li) => li.className.includes('doc') && li.textContent?.includes(text))!);
+  const item = (text: string) =>
+    within(screen.getAllByRole('listitem').find((li) => li.className.includes('doc') && li.textContent?.includes(text))!);
 
   it('edits an other document by its label alone', async () => {
     const { sent, user } = await openFolder();
@@ -251,7 +294,9 @@ describe('Edit details in a folder', () => {
     await user.clear(dialog().getByLabelText('Total'));
     await user.type(dialog().getByLabelText('Total'), '1,000.00');
     await user.click(dialog().getByRole('button', { name: 'Save' }));
-    expect(await screen.findByText('Saved. This changes the amounts in its bundle. Manila does not check the receipt amount again.')).toBeInTheDocument();
+    expect(
+      await screen.findByText('Saved. This changes the amounts in its bundle. Manila does not check the receipt amount again.'),
+    ).toBeInTheDocument();
     expect(sentPatches(sent)[0]!.body).toStrictEqual({ totalCents: 100000 });
   });
 
@@ -335,7 +380,9 @@ describe('the question is answered for the request it was about', () => {
     });
     const [first, second] = sent.model.openBills as DocumentDto[];
     const user = userEvent.setup();
-    const { change } = mount((n) => <EditDetailsDialog document={n === 0 ? first! : second!} onSaved={() => undefined} onClose={() => undefined} />);
+    const { change } = mount((n) => (
+      <EditDetailsDialog document={n === 0 ? first! : second!} onSaved={() => undefined} onClose={() => undefined} />
+    ));
     await user.clear(dialog().getByLabelText('Vendor'));
     await user.type(dialog().getByLabelText('Vendor'), 'Marlowe');
     await user.click(dialog().getByRole('button', { name: 'Save' }));
@@ -408,15 +455,24 @@ describe('Edit details: a receipt date in a bundle', () => {
     vendorId: 'v-pm',
     items: [
       bundleItem({
-        id: 'bundle-1', folderId: 'pm-2027', year: 2027, vendorId: 'v-pm', receiptDate: '2027-01-14',
+        id: 'bundle-1',
+        folderId: 'pm-2027',
+        year: 2027,
+        vendorId: 'v-pm',
+        receiptDate: '2027-01-14',
         receipts: [{ id: 'r1', originalName: 'wire.pdf', docDate: '2027-01-14', totalCents: 10000, vendorId: 'v-pm' }],
-        invoices: [{ id: 'i1', originalName: 'inv-1.pdf', invoiceNumber: 'INV-1', docDate: '2027-01-03', totalCents: 10000, vendorId: 'v-pm' }],
+        invoices: [
+          { id: 'i1', originalName: 'inv-1.pdf', invoiceNumber: 'INV-1', docDate: '2027-01-03', totalCents: 10000, vendorId: 'v-pm' },
+        ],
       }),
     ],
   });
   async function editReceiptDate(date: string) {
     const folder = bundleFolder();
-    const years: TestYear[] = [{ year: 2027, status: 'open', folderCount: 1 }, { year: 2026, status: 'closed', folderCount: 0 }];
+    const years: TestYear[] = [
+      { year: 2027, status: 'open', folderCount: 1 },
+      { year: 2026, status: 'closed', folderCount: 0 },
+    ];
     const sent = useFakeApi({ user: makeUser('filer'), folders: [folder], years, openBills: 0 });
     const user = userEvent.setup();
     renderApp('/folders/pm-2027');

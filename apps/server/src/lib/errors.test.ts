@@ -96,7 +96,7 @@ describe('error mapping', () => {
   });
 
   // Relies on Fastify's default 1 MB bodyLimit; revisit if buildApp ever sets its own.
-  it('maps Fastify\'s payload-too-large to 413 FILE_TOO_LARGE', async () => {
+  it("maps Fastify's payload-too-large to 413 FILE_TOO_LARGE", async () => {
     const t = await createTestApp();
     close = t.close;
     t.app.post('/test/big', async () => ({ ok: true }));

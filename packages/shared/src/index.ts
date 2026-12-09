@@ -3,7 +3,14 @@ export { ERROR_CODES, type ErrorCode } from './errors.ts';
 export { ROLES, type Role } from './roles.ts';
 export { normalizeInvoiceNumber, normalizeVendorName } from './normalize.ts';
 export * from './schemas.ts';
-export { compareOpenBillRows, compareOpenBills, compareVendorNames, naturalCompare, type OpenBillKey, type OpenBillRowKey } from './sort.ts';
+export {
+  compareOpenBillRows,
+  compareOpenBills,
+  compareVendorNames,
+  naturalCompare,
+  type OpenBillKey,
+  type OpenBillRowKey,
+} from './sort.ts';
 export { creditMemoCents, formatCents, MAX_CENTS, MIN_CENTS, parseAmountCents, sumCents, totalSignAllowed } from './money.ts';
 export {
   amountMismatchMessage,

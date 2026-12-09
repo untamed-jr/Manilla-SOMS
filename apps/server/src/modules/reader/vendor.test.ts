@@ -60,7 +60,10 @@ describe('findVendor', () => {
   });
 
   it('uses a learned web or email address only when no name is found, and only when it points at one vendor', () => {
-    const markers = new Map([['bbhost.example', 'harbor'], ['shared.example', 'cedar']]);
+    const markers = new Map([
+      ['bbhost.example', 'harbor'],
+      ['shared.example', 'cedar'],
+    ]);
     const withMarkers = { ...ctx, markers };
     expect(findVendor(lines(at('billing@BBHost.example', 20, 700)), withMarkers)).toBe('harbor');
     expect(findVendor(lines(at('www.bbhost.example', 20, 700), at('Cedar Ridge Supply', 20, 20)), withMarkers)).toBe('cedar');
@@ -70,7 +73,14 @@ describe('findVendor', () => {
   });
 
   it('handles 20,000 words and many vendors quickly', () => {
-    const words = Array.from({ length: 20_000 }, (_, i) => ({ page: 1, x: (i % 50) * 12, y: Math.floor(i / 50) * 2, w: 10, h: 10, text: 'x'.repeat(1 + (i % 200)) }));
+    const words = Array.from({ length: 20_000 }, (_, i) => ({
+      page: 1,
+      x: (i % 50) * 12,
+      y: Math.floor(i / 50) * 2,
+      w: 10,
+      h: 10,
+      text: 'x'.repeat(1 + (i % 200)),
+    }));
     const many = Array.from({ length: 2000 }, (_, i) => ({ id: `v${i}`, name: `Vendor number ${i} x`, spellings: [`x xx v${i}`] }));
     const read = linesOf(words);
     const t0 = performance.now();
@@ -81,11 +91,9 @@ describe('findVendor', () => {
 
 describe('domainsIn', () => {
   it('takes the domains of web and email addresses, in lower case, without "www."', () => {
-    expect(domainsIn('Pay at https://Pay.Cedar-Ridge.example/invoices?id=1 or WWW.harbor.example. Mail ar@Bluebird.example, thanks')).toEqual([
-      'pay.cedar-ridge.example',
-      'harbor.example',
-      'bluebird.example',
-    ]);
+    expect(
+      domainsIn('Pay at https://Pay.Cedar-Ridge.example/invoices?id=1 or WWW.harbor.example. Mail ar@Bluebird.example, thanks'),
+    ).toEqual(['pay.cedar-ridge.example', 'harbor.example', 'bluebird.example']);
     expect(domainsIn('3.5 lbs, v1.2, e.g. nothing, a@b')).toEqual([]);
     expect(domainsIn('www.a.example www.a.example')).toEqual(['a.example']);
   });

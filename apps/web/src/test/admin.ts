@@ -5,7 +5,15 @@ import { errorBody } from './errors.ts';
 /** The fakes for the Trash, Users and Audit routes. They answer, and refuse, in the server's words. */
 
 export type FakeTrashItem = DocumentDto & { trashedAt: string | null; trashedBy: string | null; trashedByName: string | null };
-export type FakeUser = { id: string; username: string; displayName: string; role: Role; active: boolean; createdAt: string; signInPausedUntil?: string | null };
+export type FakeUser = {
+  id: string;
+  username: string;
+  displayName: string;
+  role: Role;
+  active: boolean;
+  createdAt: string;
+  signInPausedUntil?: string | null;
+};
 export type FakeAuditEntry = {
   id: string;
   at: string;
@@ -52,7 +60,10 @@ export function trashItem(o: Partial<FakeTrashItem> & { id: string }): FakeTrash
 type Who = { id: string; role: Role } | null;
 
 export type AdminFake = {
-  trash?: { items: FakeTrashItem[]; promptToClear?: boolean; restoreRefusal?: Record<string, { code: string; message: string; status: number }>;
+  trash?: {
+    items: FakeTrashItem[];
+    promptToClear?: boolean;
+    restoreRefusal?: Record<string, { code: string; message: string; status: number }>;
     /**
      * Questions the server asks before restoring an item, in order. Each is asked until the request carries one of the
      * flags in `answeredBy` (and, like the server, never answered by anything else).
@@ -62,7 +73,12 @@ export type AdminFake = {
   users?: FakeUser[];
   /** Whether some network address is waiting (the Users screen then offers Reset all sign-in waits). */
   addressesPaused?: boolean;
-  audit?: { entries: FakeAuditEntry[]; users?: { id: string; name: string }[]; vendors?: { id: string; name: string }[]; actions?: string[] };
+  audit?: {
+    entries: FakeAuditEntry[];
+    users?: { id: string; name: string }[];
+    vendors?: { id: string; name: string }[];
+    actions?: string[];
+  };
 };
 
 const FORBIDDEN = 'You do not have permission to do that.';
@@ -143,7 +159,11 @@ export function adminHandlers(getUser: () => Who, opts: AdminFake) {
   if (users) {
     const adminsLeft = () => users.filter((u) => u.role === 'admin' && u.active).length;
     handlers.push(
-      http.get('/api/users', () => (roleOf() === 'admin' ? HttpResponse.json({ users, addressesPaused: opts.addressesPaused ?? false }) : errorBody('FORBIDDEN', 'Only an admin can manage users.', 403))),
+      http.get('/api/users', () =>
+        roleOf() === 'admin'
+          ? HttpResponse.json({ users, addressesPaused: opts.addressesPaused ?? false })
+          : errorBody('FORBIDDEN', 'Only an admin can manage users.', 403),
+      ),
       http.post('/api/users', async ({ request }) => {
         if (roleOf() !== 'admin') return errorBody('FORBIDDEN', 'Only an admin can manage users.', 403);
         const body = (await request.json()) as { username: string; displayName: string; role: Role; password: string };
@@ -157,7 +177,14 @@ export function adminHandlers(getUser: () => Who, opts: AdminFake) {
         }
         const username = body.username.trim().toLowerCase();
         if (users.some((u) => u.username === username)) return errorBody('VALIDATION', 'That username is already in use.', 400);
-        const user: FakeUser = { id: `new-${users.length + 1}`, username, displayName: body.displayName.trim(), role: body.role, active: true, createdAt: '2027-01-06T12:00:00.000Z' };
+        const user: FakeUser = {
+          id: `new-${users.length + 1}`,
+          username,
+          displayName: body.displayName.trim(),
+          role: body.role,
+          active: true,
+          createdAt: '2027-01-06T12:00:00.000Z',
+        };
         users.push(user);
         return HttpResponse.json({ user });
       }),
@@ -188,7 +215,8 @@ export function adminHandlers(getUser: () => Who, opts: AdminFake) {
             { code: 'too_small', path: ['password'], message: 'Passwords need at least 12 characters.' },
           ]);
         }
-        const removesAdmin = user.role === 'admin' && user.active && (body.role === 'filer' || body.role === 'viewer' || body.active === false);
+        const removesAdmin =
+          user.role === 'admin' && user.active && (body.role === 'filer' || body.role === 'viewer' || body.active === false);
         if (removesAdmin && adminsLeft() <= 1) return errorBody('VALIDATION', 'There must always be at least one active admin.', 400);
         if (body.displayName !== undefined) user.displayName = body.displayName.trim();
         if (body.role !== undefined) user.role = body.role;

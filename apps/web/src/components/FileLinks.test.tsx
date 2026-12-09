@@ -27,18 +27,48 @@ const noop = () => {};
 const bill = makeDocument({ type: 'invoice', vendorName: 'Palmwood', invoiceNumber: 'A1' });
 const receipt = makeDocument({ type: 'receipt', vendorName: 'Palmwood' });
 const bundle = bundleItem();
-const part = makeDocument({ type: 'invoice', vendorName: 'Palmwood', invoiceNumber: 'A2', originalName: 'bills, pages 3 to 4.pdf', splitFrom: { first: 3, last: 4, originalName: 'bills.pdf' } });
+const part = makeDocument({
+  type: 'invoice',
+  vendorName: 'Palmwood',
+  invoiceNumber: 'A2',
+  originalName: 'bills, pages 3 to 4.pdf',
+  splitFrom: { first: 3, last: 4, originalName: 'bills.pdf' },
+});
 
 /** Every place a stored file or bundle PDF is linked from, each with the link that opens it. */
 const PLACES: { name: string; ui: () => ReactElement; link: () => HTMLElement; open?: () => Promise<void> }[] = [
-  { name: 'a document', ui: () => <DocumentRow document={makeDocument()} canFile={false} />, link: () => screen.getByRole('link', { name: /document\.pdf|Other|Document/i }) },
-  { name: 'the original of a split document', ui: () => <DocumentRow document={part} canFile />, link: () => screen.getByRole('link', { name: /Open the original/ }) },
-  { name: 'an open bill (Open original)', ui: () => <BillRow bill={bill} canFile={false} ticked={false} onTick={noop} onFiled={noop} onSaved={noop} />, link: () => screen.getByRole('link', { name: /Open original/ }) },
-  { name: 'a receipt waiting (Open original)', ui: () => <ReceiptsWaiting receipts={[receipt]} onAttach={noop} onSaved={noop} />, link: () => screen.getByRole('link', { name: /Open original/ }) },
-  { name: 'a bundle PDF (Print or open)', ui: () => <BundleRow bundle={bundle.kind === 'bundle' ? bundle.bundle : (undefined as never)} canFile={false} canEdit={false} onSaved={noop} />, link: () => screen.getByRole('link', { name: /Print or open/ }) },
+  {
+    name: 'a document',
+    ui: () => <DocumentRow document={makeDocument()} canFile={false} />,
+    link: () => screen.getByRole('link', { name: /document\.pdf|Other|Document/i }),
+  },
+  {
+    name: 'the original of a split document',
+    ui: () => <DocumentRow document={part} canFile />,
+    link: () => screen.getByRole('link', { name: /Open the original/ }),
+  },
+  {
+    name: 'an open bill (Open original)',
+    ui: () => <BillRow bill={bill} canFile={false} ticked={false} onTick={noop} onFiled={noop} onSaved={noop} />,
+    link: () => screen.getByRole('link', { name: /Open original/ }),
+  },
+  {
+    name: 'a receipt waiting (Open original)',
+    ui: () => <ReceiptsWaiting receipts={[receipt]} onAttach={noop} onSaved={noop} />,
+    link: () => screen.getByRole('link', { name: /Open original/ }),
+  },
+  {
+    name: 'a bundle PDF (Print or open)',
+    ui: () => (
+      <BundleRow bundle={bundle.kind === 'bundle' ? bundle.bundle : (undefined as never)} canFile={false} canEdit={false} onSaved={noop} />
+    ),
+    link: () => screen.getByRole('link', { name: /Print or open/ }),
+  },
   {
     name: 'a document inside a bundle',
-    ui: () => <BundleRow bundle={bundle.kind === 'bundle' ? bundle.bundle : (undefined as never)} canFile={false} canEdit={false} onSaved={noop} />,
+    ui: () => (
+      <BundleRow bundle={bundle.kind === 'bundle' ? bundle.bundle : (undefined as never)} canFile={false} canEdit={false} onSaved={noop} />
+    ),
     link: () => screen.getAllByRole('link').find((a) => a.getAttribute('href')?.includes('/api/documents/'))!,
     open: async () => void (await userEvent.setup().click(screen.getByRole('button', { name: /Palmwood/ }))),
   },

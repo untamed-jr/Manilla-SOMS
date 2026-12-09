@@ -1,17 +1,5 @@
 import { sql } from 'drizzle-orm';
-import {
-  boolean,
-  check,
-  date,
-  index,
-  integer,
-  jsonb,
-  pgTable,
-  text,
-  timestamp,
-  uniqueIndex,
-  uuid,
-} from 'drizzle-orm/pg-core';
+import { boolean, check, date, index, integer, jsonb, pgTable, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 import type { DocumentType } from '@manila/shared';
 
 const id = () => uuid('id').primaryKey().defaultRandom();
@@ -186,9 +174,7 @@ export const documents = pgTable(
     poNumber: text('po_number'),
     totalCents: integer('total_cents'),
     source: text('source').$type<'upload' | 'email' | 'scan'>().notNull(),
-    location: text('location')
-      .$type<'open_bills' | 'unattached' | 'bundle' | 'folder' | 'trash'>()
-      .notNull(),
+    location: text('location').$type<'open_bills' | 'unattached' | 'bundle' | 'folder' | 'trash'>().notNull(),
     folderId: uuid('folder_id').references(() => folders.id),
     bundleId: uuid('bundle_id').references(() => bundles.id),
     noPayment: boolean('no_payment').notNull().default(false),
@@ -228,11 +214,7 @@ export const documents = pgTable(
       .where(sql`${t.uploadKey} is not null`),
     index('documents_org_bundle_idx').on(t.organizationId, t.bundleId),
     index('documents_org_folder_idx').on(t.organizationId, t.folderId),
-    index('documents_org_vendor_invoice_key_idx').on(
-      t.organizationId,
-      t.vendorId,
-      t.invoiceNumberKey,
-    ),
+    index('documents_org_vendor_invoice_key_idx').on(t.organizationId, t.vendorId, t.invoiceNumberKey),
     check('documents_type_valid', sql`${t.type} in ('invoice', 'receipt', 'credit_memo', 'misc')`),
     // A credit memo's total is below zero; everything else is never below zero. "Has a total" is checked by Zod and the
     // service, not here, so rows made before totals were required still load.
@@ -247,10 +229,7 @@ export const documents = pgTable(
       sql`(${t.noPaymentReasonCode} is null and ${t.noPaymentReason} is null) or (${t.noPaymentReasonCode} = 'card_refund' and ${t.noPaymentReason} is null) or (${t.noPaymentReasonCode} is not null and ${t.noPaymentReasonCode} = 'other' and ${t.noPaymentReason} is not null and char_length(${t.noPaymentReason}) between 1 and 120)`,
     ),
     check('documents_source_valid', sql`${t.source} in ('upload', 'email', 'scan')`),
-    check(
-      'documents_location_valid',
-      sql`${t.location} in ('open_bills', 'unattached', 'bundle', 'folder', 'trash')`,
-    ),
+    check('documents_location_valid', sql`${t.location} in ('open_bills', 'unattached', 'bundle', 'folder', 'trash')`),
     // Not by organization: the Trash asks whether any document anywhere still uses a stored original.
     index('documents_split_from_idx').on(t.splitFromSha256),
     check(

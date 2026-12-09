@@ -39,7 +39,10 @@ export async function createAdmin(
 function askHidden(question: string): Promise<string> {
   return new Promise((resolve, reject) => {
     const stdin = process.stdin;
-    if (!stdin.isTTY) return reject(new AppError('VALIDATION', 'This command needs a keyboard to ask for the password. Run it in a terminal window you can type in.'));
+    if (!stdin.isTTY)
+      return reject(
+        new AppError('VALIDATION', 'This command needs a keyboard to ask for the password. Run it in a terminal window you can type in.'),
+      );
     process.stdout.write(question);
     let value = '';
     stdin.setRawMode(true);

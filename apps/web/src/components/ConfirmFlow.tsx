@@ -37,7 +37,9 @@ type Options = {
 };
 
 const questionOf = (e: unknown): Asked | null =>
-  e instanceof ApiError && (QUESTION_CODES as readonly string[]).includes(e.code) ? { code: e.code as QuestionCode, message: e.message, details: e.details } : null;
+  e instanceof ApiError && (QUESTION_CODES as readonly string[]).includes(e.code)
+    ? { code: e.code as QuestionCode, message: e.message, details: e.details }
+    : null;
 
 /** True when the server is asking the person something rather than refusing. */
 export const isConfirmQuestion = (e: unknown): boolean => questionOf(e) !== null;

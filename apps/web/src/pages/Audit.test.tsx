@@ -20,13 +20,27 @@ const entry = (o: Partial<FakeAuditEntry> & { id: string }): FakeAuditEntry => (
   ...o,
 });
 const ENTRIES = [
-  entry({ id: '1', action: 'bundle.create', summary: 'Fran Filer bundled 2 invoices from Palmwood', vendorId: 'v-perm', vendorName: 'Palmwood', before: null, after: { year: 2027, totalCents: 123456, invoiceIds: ['x', 'y'] } }),
+  entry({
+    id: '1',
+    action: 'bundle.create',
+    summary: 'Fran Filer bundled 2 invoices from Palmwood',
+    vendorId: 'v-perm',
+    vendorName: 'Palmwood',
+    before: null,
+    after: { year: 2027, totalCents: 123456, invoiceIds: ['x', 'y'] },
+  }),
   entry({ id: '2', action: 'folder.rename' }),
   entry({ id: '3', action: 'something.new', summary: 'A future thing happened', before: null, after: null }),
 ];
 const FILTERS = {
-  users: [{ id: 'u-fran', name: 'Fran Filer' }, { id: 'u-bea', name: 'Bea Boss' }],
-  vendors: [{ id: 'v-perm', name: 'Palmwood' }, { id: 'v-other', name: 'Other Co' }],
+  users: [
+    { id: 'u-fran', name: 'Fran Filer' },
+    { id: 'u-bea', name: 'Bea Boss' },
+  ],
+  vendors: [
+    { id: 'v-perm', name: 'Palmwood' },
+    { id: 'v-other', name: 'Other Co' },
+  ],
 };
 
 async function openAudit(entries: FakeAuditEntry[] = ENTRIES) {
@@ -36,7 +50,10 @@ async function openAudit(entries: FakeAuditEntry[] = ENTRIES) {
   await screen.findByRole('heading', { level: 1, name: 'Audit trail' });
   return { sent, user };
 }
-const rows = () => within(screen.getByRole('table', { name: 'Audit trail' })).getAllByRole('row').slice(1);
+const rows = () =>
+  within(screen.getByRole('table', { name: 'Audit trail' }))
+    .getAllByRole('row')
+    .slice(1);
 
 describe('Audit page', () => {
   it('lists entries newest first with when, who, plain-English action and summary', async () => {
@@ -69,7 +86,9 @@ describe('Audit page', () => {
     await waitFor(() => expect(sent.admin.auditQueries.at(-1)).toBe('?userId=u-fran&action=bundle.create&vendorId=v-perm'));
     await user.type(screen.getByLabelText('From'), '2027-01-01');
     await user.type(screen.getByLabelText('To'), '2027-01-31');
-    await waitFor(() => expect(sent.admin.auditQueries.at(-1)).toBe('?userId=u-fran&action=bundle.create&vendorId=v-perm&from=2027-01-01&to=2027-01-31'));
+    await waitFor(() =>
+      expect(sent.admin.auditQueries.at(-1)).toBe('?userId=u-fran&action=bundle.create&vendorId=v-perm&from=2027-01-01&to=2027-01-31'),
+    );
     await user.selectOptions(screen.getByLabelText('Vendor'), 'Any');
     await waitFor(() => expect(sent.admin.auditQueries.at(-1)).not.toContain('vendorId'));
   });

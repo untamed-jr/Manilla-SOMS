@@ -16,7 +16,8 @@ export type AmountMismatchDetails = { receiptCents: number; invoicesCents: numbe
  * `where` is 'ticked' while bundling ticked bills, 'bundle' when a receipt is added to or replaced in a bundle.
  */
 export function amountMismatchMessage(d: AmountMismatchDetails & { receiptCount: number }, where: 'ticked' | 'bundle'): string {
-  const receipts = d.receiptCount === 1 ? `The receipt says ${formatCents(d.receiptCents)}` : `The receipts add up to ${formatCents(d.receiptCents)}`;
+  const receipts =
+    d.receiptCount === 1 ? `The receipt says ${formatCents(d.receiptCents)}` : `The receipts add up to ${formatCents(d.receiptCents)}`;
   const bills = where === 'ticked' ? 'the bills you ticked' : 'the bills in this bundle';
   const owed = formatCents(d.invoicesCents - d.creditsCents);
   const parts = d.creditsCents === 0 ? '' : ` (invoices ${formatCents(d.invoicesCents)} minus credits ${formatCents(d.creditsCents)})`;
@@ -29,7 +30,9 @@ export function amountMismatchMessage(d: AmountMismatchDetails & { receiptCount:
  */
 export function multipleReceiptsMessage(n: number, when: 'bundling' | 'adding'): string {
   if (when === 'adding') {
-    return n === 1 ? 'This bundle already has a receipt. Did you mean to include two?' : `This bundle already has ${n} receipts. Did you mean to add another?`;
+    return n === 1
+      ? 'This bundle already has a receipt. Did you mean to include two?'
+      : `This bundle already has ${n} receipts. Did you mean to add another?`;
   }
   return n === 2
     ? "You've selected two receipts for this bundle. Did you mean to include both?"
@@ -47,7 +50,12 @@ export function duplicateMessage(type: 'invoice' | 'credit_memo'): string {
  * Why a document made before totals were required cannot be bundled yet. A missing amount is never counted as $0.00.
  * Dates are shown as stored (YYYY-MM-DD), like the other bundle refusals.
  */
-export function noTotalMessage(d: { type: DocumentType; invoiceNumber: string | null; vendorName: string | null; docDate: string | null }): string {
+export function noTotalMessage(d: {
+  type: DocumentType;
+  invoiceNumber: string | null;
+  vendorName: string | null;
+  docDate: string | null;
+}): string {
   const from = d.vendorName ? ` from ${d.vendorName}` : '';
   const fix = 'Add it with Edit details, then try again.';
   if (d.type === 'receipt') return `The receipt${from}${d.docDate ? ` paid on ${d.docDate}` : ''} has no amount. ${fix}`;
@@ -125,7 +133,9 @@ export function madeFromText(first: number, last: number, originalName: string):
 const READ_TYPE_WORDS = { invoice: 'invoice', credit_memo: 'credit memo', receipt: 'receipt' } as const;
 
 /** "This PDF seems to hold 2 documents: pages 1 to 2 (credit memo CM-7) and pages 3 to 4 (invoice 100)." */
-export function splitOfferMessage(parts: { first: number; last: number; type: keyof typeof READ_TYPE_WORDS | null; number: string | null }[]): string {
+export function splitOfferMessage(
+  parts: { first: number; last: number; type: keyof typeof READ_TYPE_WORDS | null; number: string | null }[],
+): string {
   const named = parts.map((p) => {
     const what = [p.type && READ_TYPE_WORDS[p.type], p.number].filter(Boolean).join(' ');
     return what ? `${pagesText(p.first, p.last)} (${what})` : pagesText(p.first, p.last);

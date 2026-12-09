@@ -7,6 +7,7 @@
   <img src="https://img.shields.io/badge/version-0.4.1%20beta-ebd59c" alt="Version 0.4.1 beta">
   <img src="https://img.shields.io/badge/node-%E2%89%A5%2022.18-2f363c" alt="Node.js 22.18 or later">
   <img src="https://img.shields.io/badge/PostgreSQL-16-2f363c" alt="PostgreSQL 16">
+  <a href="https://github.com/prettier/prettier"><img src="https://img.shields.io/badge/code_style-prettier-ff69b4.svg" alt="Code style: Prettier"></a>
 </p>
 
 <p align="center">
@@ -154,6 +155,8 @@ Use `--all` instead of a username for every username and network address. It pri
 |---|---|
 | Run all tests | `pnpm -r test` |
 | Check the code for type errors | `pnpm typecheck` |
+| Tidy the code layout (Prettier; run before committing) | `pnpm format` |
+| Check the layout without changing anything | `pnpm format:check` |
 | Run only the screen tests | `pnpm --filter @manila/web test` |
 | Run the end-to-end check in a real browser | `pnpm e2e` |
 | Build the screens | `pnpm build` |

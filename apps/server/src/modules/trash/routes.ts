@@ -3,15 +3,7 @@ import { z } from 'zod';
 import { folderChoice } from '@manila/shared';
 import type { Db } from '../../db/client.ts';
 import { setSetting } from '../settings/service.ts';
-import {
-  TRASH_PROMPT_KEY,
-  deleteFromTrash,
-  emptyTrash,
-  listTrash,
-  removeUnusedFiles,
-  restoreFromTrash,
-  todayString,
-} from './service.ts';
+import { TRASH_PROMPT_KEY, deleteFromTrash, emptyTrash, listTrash, removeUnusedFiles, restoreFromTrash, todayString } from './service.ts';
 
 const idParams = z.object({ id: z.uuid() });
 

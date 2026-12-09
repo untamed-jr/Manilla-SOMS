@@ -37,7 +37,8 @@ export function fileLinkTarget(): '_blank' | undefined {
 }
 
 // Other browsers on an iPhone (they cannot add to the Home Screen, or word it differently) and the browsers inside other apps.
-const NOT_SAFARI = /CriOS|FxiOS|EdgiOS|OPiOS|OPT\/|GSA\/|DuckDuckGo|YaBrowser|FBAN|FBAV|FB_IAB|Instagram|Line\/|Snapchat|Twitter|MicroMessenger|LinkedInApp|Pinterest|TikTok|musical_ly|; wv\)/;
+const NOT_SAFARI =
+  /CriOS|FxiOS|EdgiOS|OPiOS|OPT\/|GSA\/|DuckDuckGo|YaBrowser|FBAN|FBAV|FB_IAB|Instagram|Line\/|Snapchat|Twitter|MicroMessenger|LinkedInApp|Pinterest|TikTok|musical_ly|; wv\)/;
 
 /** Safari itself on an iPhone or iPad: the only place the Add to Home Screen tip is right. */
 export function isAppleSafari(): boolean {

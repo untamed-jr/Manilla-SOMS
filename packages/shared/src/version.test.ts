@@ -8,7 +8,7 @@ it('formats versions', () => {
   expect(displayVersion('1.2.3')).toBe('1.2.3');
 });
 
-it('shows the numbered betas and release candidates of the launch version (owner\'s rules, VERSIONING.md)', () => {
+it("shows the numbered betas and release candidates of the launch version (owner's rules, VERSIONING.md)", () => {
   expect(displayVersion('1.0.0-beta.1')).toBe('1.0 Beta 1');
   expect(displayVersion('1.0.0-beta.12')).toBe('1.0 Beta 12');
   expect(displayVersion('1.0.0-beta.2.1')).toBe('1.0 Beta 2.1');

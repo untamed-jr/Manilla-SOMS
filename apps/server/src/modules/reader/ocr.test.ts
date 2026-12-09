@@ -13,7 +13,13 @@ import { lockedPdf, threePageInvoice } from './test/fixtures.ts';
 const SLOW = { timeout: 60_000 };
 const here = (name: string) => fileURLToPath(new URL(`./test/${name}`, import.meta.url));
 const PAGE_PNG = readFileSync(here('ocr-page.png'));
-const TRUTH = JSON.parse(readFileSync(here('ocr-page.json'), 'utf8')) as { words: string[]; number: string; date: string; po: string; total: string };
+const TRUTH = JSON.parse(readFileSync(here('ocr-page.json'), 'utf8')) as {
+  words: string[];
+  number: string;
+  date: string;
+  po: string;
+  total: string;
+};
 const realOcr = readerWorkerFiles.ocr;
 const realStep = ocrTiming.stepMs;
 const realTotal = ocrTiming.totalMs;
@@ -62,7 +68,12 @@ function whitePng(side: number): Buffer {
   header.writeUInt32BE(side, 0);
   header.writeUInt32BE(side, 4);
   header.set([8, 0, 0, 0, 0], 8); // 8-bit grey
-  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', header), chunk('IDAT', deflateSync(rows, { level: 1 })), chunk('IEND', Buffer.alloc(0))]);
+  return Buffer.concat([
+    Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
+    chunk('IHDR', header),
+    chunk('IDAT', deflateSync(rows, { level: 1 })),
+    chunk('IEND', Buffer.alloc(0)),
+  ]);
 }
 
 /** A one-page PDF whose only picture is a stream with the given dictionary entries (an invented, possibly hostile, picture). */
@@ -177,7 +188,9 @@ describe('extractPictures: reading pictures with Tesseract', () => {
       { Width: 100, Height: 100, ColorSpace: 'Indexed', BitsPerComponent: 8, Filter: 'FlateDecode' },
       { Width: 100, Height: 100, ColorSpace: 'DeviceRGB', BitsPerComponent: 8, Filter: 'DCTDecode' },
     ]) {
-      expect(await read(await pdfWithPicture(entries, new Uint8Array(40)), 'pdf'), JSON.stringify(entries)).toEqual([{ page: 1, words: [], picture: true }]);
+      expect(await read(await pdfWithPicture(entries, new Uint8Array(40)), 'pdf'), JSON.stringify(entries)).toEqual([
+        { page: 1, words: [], picture: true },
+      ]);
     }
     expect(await extractPictures(Buffer.from('this is not a picture'), 'jpeg', [1])).toEqual({ refused: 'unreadable' });
     expect(await extractPictures(Buffer.from('%PDF-1.4 nope'), 'pdf', [1])).toEqual({ refused: 'unreadable' });
@@ -186,7 +199,13 @@ describe('extractPictures: reading pictures with Tesseract', () => {
   it('rebuilds a plain grey or colour picture stored without a JPEG', SLOW, async () => {
     const { data, info } = await sharp(PAGE_PNG).raw().toBuffer({ resolveWithObject: true });
     const pdf = await pdfWithPicture(
-      { Width: info.width, Height: info.height, ColorSpace: info.channels === 1 ? 'DeviceGray' : 'DeviceRGB', BitsPerComponent: 8, Filter: 'FlateDecode' },
+      {
+        Width: info.width,
+        Height: info.height,
+        ColorSpace: info.channels === 1 ? 'DeviceGray' : 'DeviceRGB',
+        BitsPerComponent: 8,
+        Filter: 'FlateDecode',
+      },
       deflateSync(data),
     );
     expect(wordsOf(await read(pdf, 'pdf'))).toContain(TRUTH.total);
@@ -209,16 +228,20 @@ describe('extractPictures: reading pictures with Tesseract', () => {
     expect(wordsOf(await read(PAGE_PNG, 'png'))).toContain(TRUTH.total);
   });
 
-  it('stops hostile PDFs (a page tree that repeats itself, a million objects, a content bomb) in good time, and the next reading works', { timeout: 120_000 }, async () => {
-    for (const hostile of [selfRepeatingPageTree(24), manyTinyObjects(30_000), contentStreamBomb(300)]) {
-      const t0 = performance.now();
-      const out = await extractPictures(hostile, 'pdf', [1, 2]);
-      // The promise is one step's time limit plus starting and stopping the worker; a busy CI machine took 12 s here.
-      expect(performance.now() - t0).toBeLessThan(OCR_PAGE_MS + 5000);
-      if ('pages' in out) expect(out.pages.every((p) => p.words.length === 0)).toBe(true);
-    }
-    expect(wordsOf(await read(PAGE_PNG, 'png'))).toContain(TRUTH.total);
-  });
+  it(
+    'stops hostile PDFs (a page tree that repeats itself, a million objects, a content bomb) in good time, and the next reading works',
+    { timeout: 120_000 },
+    async () => {
+      for (const hostile of [selfRepeatingPageTree(24), manyTinyObjects(30_000), contentStreamBomb(300)]) {
+        const t0 = performance.now();
+        const out = await extractPictures(hostile, 'pdf', [1, 2]);
+        // The promise is one step's time limit plus starting and stopping the worker; a busy CI machine took 12 s here.
+        expect(performance.now() - t0).toBeLessThan(OCR_PAGE_MS + 5000);
+        if ('pages' in out) expect(out.pages.every((p) => p.words.length === 0)).toBe(true);
+      }
+      expect(wordsOf(await read(PAGE_PNG, 'png'))).toContain(TRUTH.total);
+    },
+  );
 
   it('stops a job that fills memory, while the server stays responsive', SLOW, async () => {
     readerWorkerFiles.ocr = new URL('./test/memory-hog.worker.ts', import.meta.url);
@@ -238,16 +261,21 @@ describe('extractPictures: reading pictures with Tesseract', () => {
     expect(longest).toBeLessThan(250);
   });
 
-  it('reads with the network blocked in the worker: fetch, http, https, net and tls all throw there, and OCR still completes', SLOW, async () => {
-    readerWorkerFiles.ocr = new URL('./test/ocr-network.worker.ts', import.meta.url);
-    const out = (await extractPictures(PAGE_PNG, 'png', [1])) as { pages: { words: { text: string }[] }[]; throwing?: string[] };
-    expect(out.throwing).toEqual(['fetch', 'http.request', 'https.request', 'net.connect', 'tls.connect']);
-    expect(wordsOf(out.pages)).toContain(TRUTH.total);
-    // And the real worker blocks the network before it loads the engine, sharp or any picture.
-    const source = readFileSync(fileURLToPath(new URL('./ocr.worker.ts', import.meta.url)), 'utf8');
-    const block = source.indexOf('blockNetwork();');
-    for (const later of ["import('sharp')", "import('pdf-lib')", 'tesseract-core', 'eng.traineddata']) expect(source.indexOf(later), later).toBeGreaterThan(block);
-  });
+  it(
+    'reads with the network blocked in the worker: fetch, http, https, net and tls all throw there, and OCR still completes',
+    SLOW,
+    async () => {
+      readerWorkerFiles.ocr = new URL('./test/ocr-network.worker.ts', import.meta.url);
+      const out = (await extractPictures(PAGE_PNG, 'png', [1])) as { pages: { words: { text: string }[] }[]; throwing?: string[] };
+      expect(out.throwing).toEqual(['fetch', 'http.request', 'https.request', 'net.connect', 'tls.connect']);
+      expect(wordsOf(out.pages)).toContain(TRUTH.total);
+      // And the real worker blocks the network before it loads the engine, sharp or any picture.
+      const source = readFileSync(fileURLToPath(new URL('./ocr.worker.ts', import.meta.url)), 'utf8');
+      const block = source.indexOf('blockNetwork();');
+      for (const later of ["import('sharp')", "import('pdf-lib')", 'tesseract-core', 'eng.traineddata'])
+        expect(source.indexOf(later), later).toBeGreaterThan(block);
+    },
+  );
 
   it('stops a whole reading at its overall time, though the time for one page is far longer', SLOW, async () => {
     readerWorkerFiles.ocr = new URL('../../test/timed.worker.ts', import.meta.url);

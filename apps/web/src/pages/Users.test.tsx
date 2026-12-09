@@ -18,7 +18,11 @@ const FILER = person({ id: 'id-filer', username: 'fran', displayName: 'Fran File
 const GONE = person({ id: 'id-gone', username: 'gil', displayName: 'Gil Gone', role: 'viewer', active: false });
 
 async function openUsers(users: FakeUser[] = [ADMIN, FILER, GONE], addressesPaused = false) {
-  const sent = useFakeApi({ user: makeUser('admin', 'Bea Boss'), openBills: 0, admin: { users: users.map((u) => ({ ...u })), addressesPaused } });
+  const sent = useFakeApi({
+    user: makeUser('admin', 'Bea Boss'),
+    openBills: 0,
+    admin: { users: users.map((u) => ({ ...u })), addressesPaused },
+  });
   // The signed-in admin in the fake session is "id-admin".
   const user = userEvent.setup();
   renderApp('/users');
@@ -26,7 +30,10 @@ async function openUsers(users: FakeUser[] = [ADMIN, FILER, GONE], addressesPaus
   await screen.findByText('Fran Filer');
   return { sent, user };
 }
-const rowOf = (name: string) => within(screen.getByRole('list', { name: 'Users' })).getByText(name).closest('li') as HTMLElement;
+const rowOf = (name: string) =>
+  within(screen.getByRole('list', { name: 'Users' }))
+    .getByText(name)
+    .closest('li') as HTMLElement;
 
 describe('Users page', () => {
   it('lists each person with their login name, role and whether they are active, in words', async () => {
@@ -84,7 +91,7 @@ describe('Users page', () => {
     expect(sent.admin.usersCreated).toEqual([{ username: 'Vera', displayName: 'Vera Viewer', role: 'viewer' }]);
   });
 
-  it('shows the server\'s refusal for a short password and keeps the dialog open', async () => {
+  it("shows the server's refusal for a short password and keeps the dialog open", async () => {
     const { user } = await openUsers();
     await user.click(screen.getByRole('button', { name: 'Add user' }));
     const dialog = screen.getByRole('dialog');
@@ -96,7 +103,7 @@ describe('Users page', () => {
     expect(screen.getByRole('dialog')).toBeInTheDocument();
   });
 
-  it('shows the server\'s refusal for a username already in use', async () => {
+  it("shows the server's refusal for a username already in use", async () => {
     const { user } = await openUsers();
     await user.click(screen.getByRole('button', { name: 'Add user' }));
     const dialog = screen.getByRole('dialog');
@@ -107,7 +114,7 @@ describe('Users page', () => {
     expect(await within(dialog).findByRole('alert')).toHaveTextContent('That username is already in use.');
   });
 
-  it('edits a person\'s name, role and active setting', async () => {
+  it("edits a person's name, role and active setting", async () => {
     const { sent, user } = await openUsers();
     await user.click(within(rowOf('Fran Filer')).getByRole('button', { name: /Edit/ }));
     const dialog = screen.getByRole('dialog', { name: /Edit/ });
@@ -166,7 +173,12 @@ describe('Users page', () => {
   it('does not read the session again after changing someone else', async () => {
     const { user } = await openUsers();
     let reads = 0;
-    server.use(http.get('/api/auth/me', () => { reads += 1; return HttpResponse.json({ user: makeUser('admin', 'Bea Boss') }); }));
+    server.use(
+      http.get('/api/auth/me', () => {
+        reads += 1;
+        return HttpResponse.json({ user: makeUser('admin', 'Bea Boss') });
+      }),
+    );
     await user.click(within(rowOf('Fran Filer')).getByRole('button', { name: /Edit/ }));
     await user.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
@@ -178,11 +190,13 @@ describe('Users page', () => {
     expect(within(rowOf('Fran Filer')).getByText('Sign-in paused')).toBeInTheDocument();
     expect(within(rowOf('Bea Boss')).queryByText('Sign-in paused')).not.toBeInTheDocument();
     for (const name of ['Bea Boss', 'Fran Filer', 'Gil Gone']) {
-      expect(within(rowOf(name)).getByRole('button', { name: `Reset sign-in attempts for ${name}` })).toHaveTextContent('Reset sign-in attempts');
+      expect(within(rowOf(name)).getByRole('button', { name: `Reset sign-in attempts for ${name}` })).toHaveTextContent(
+        'Reset sign-in attempts',
+      );
     }
   });
 
-  it('resets a person\'s attempts, says so, and drops the tag', async () => {
+  it("resets a person's attempts, says so, and drops the tag", async () => {
     const { sent, user } = await openUsers([ADMIN, { ...FILER, signInPausedUntil: '2027-01-06T12:05:00.000Z' }, GONE]);
     await user.click(within(rowOf('Fran Filer')).getByRole('button', { name: /Reset sign-in attempts/ }));
     expect(await screen.findByRole('status')).toHaveTextContent('Sign-in attempts reset for Fran Filer.');
@@ -190,9 +204,13 @@ describe('Users page', () => {
     await waitFor(() => expect(within(rowOf('Fran Filer')).queryByText('Sign-in paused')).not.toBeInTheDocument());
   });
 
-  it('shows the server\'s refusal if the reset fails', async () => {
+  it("shows the server's refusal if the reset fails", async () => {
     const { user } = await openUsers();
-    server.use(http.post('/api/users/:id/reset-sign-in', () => HttpResponse.json({ error: { code: 'NOT_FOUND', message: 'That user does not exist.', details: null } }, { status: 404 })));
+    server.use(
+      http.post('/api/users/:id/reset-sign-in', () =>
+        HttpResponse.json({ error: { code: 'NOT_FOUND', message: 'That user does not exist.', details: null } }, { status: 404 }),
+      ),
+    );
     await user.click(within(rowOf('Fran Filer')).getByRole('button', { name: /Reset sign-in attempts/ }));
     expect(await screen.findByRole('alert')).toHaveTextContent('That user does not exist.');
   });

@@ -82,7 +82,14 @@ describe('findFields on invented lookalikes', () => {
   });
 
   it('2. "Document Number", not the account or order numbers', () => {
-    check('northwindDocNumber', { type: 'invoice', vendor: 'northwind', number: '4410029', date: '2027-03-05', po: '4405-1', total: 34550 });
+    check('northwindDocNumber', {
+      type: 'invoice',
+      vendor: 'northwind',
+      number: '4410029',
+      date: '2027-03-05',
+      po: '4405-1',
+      total: 34550,
+    });
   });
 
   it('2, 9. "Reference No." on an invoice; the customer reference and the PO; not the sales order', () => {
@@ -95,7 +102,13 @@ describe('findFields on invented lookalikes', () => {
 
   it('3. its receipt: the date paid, the amount paid, and the invoice it pays (not its own receipt number)', () => {
     check('bluebirdReceipt', {
-      type: 'receipt', vendor: 'bluebird', number: null, date: '2027-02-15', po: null, total: 27500, paid: ['7C2D11AA-0007'],
+      type: 'receipt',
+      vendor: 'bluebird',
+      number: null,
+      date: '2027-02-15',
+      po: null,
+      total: 27500,
+      paid: ['7C2D11AA-0007'],
     });
   });
 
@@ -104,7 +117,14 @@ describe('findFields on invented lookalikes', () => {
   });
 
   it('5. several totals: "Total Invoice", not the subtotal, freight or an item line; a print stamp is no date', () => {
-    check('cedarSeveralTotals', { type: 'invoice', vendor: 'cedar', number: 'CR-6290', date: '2027-03-15', po: '031527-ANNA', total: 85550 });
+    check('cedarSeveralTotals', {
+      type: 'invoice',
+      vendor: 'cedar',
+      number: 'CR-6290',
+      date: '2027-03-15',
+      po: '031527-ANNA',
+      total: 85550,
+    });
   });
 
   it('5. a "Total" inside a Charges block on page 1 loses to "Total USD" on page 2', () => {
@@ -120,29 +140,60 @@ describe('findFields on invented lookalikes', () => {
   });
 
   it('6. a credit note: below zero, and its own number, not the original invoice number', () => {
-    check('cedarCreditNote', { type: 'credit_memo', vendor: 'cedar', number: 'CRN-5512', date: '2027-03-07', po: 'SPRING-07', total: -61500 });
+    check('cedarCreditNote', {
+      type: 'credit_memo',
+      vendor: 'cedar',
+      number: 'CRN-5512',
+      date: '2027-03-07',
+      po: 'SPRING-07',
+      total: -61500,
+    });
   });
 
   it('6. a credit memo printed positive is filled in below zero; an empty PO column stays blank', () => {
-    check('northwindCreditMemos', { type: 'credit_memo', vendor: 'northwind', number: 'CR00412', date: '2027-02-26', po: null, total: -51290 });
+    check('northwindCreditMemos', {
+      type: 'credit_memo',
+      vendor: 'northwind',
+      number: 'CR00412',
+      date: '2027-02-26',
+      po: null,
+      total: -51290,
+    });
   });
 
   it('7, 12. a payment receipt: the amount received and both invoices of the "Payment for" table; the vendor by a spelling', () => {
     check('harborPaymentReceipt', {
-      type: 'receipt', vendor: 'harbor', number: null, date: '2027-03-05', po: null, total: 124000, paid: ['HM-0315', 'HM-0322'],
+      type: 'receipt',
+      vendor: 'harbor',
+      number: null,
+      date: '2027-03-05',
+      po: null,
+      total: 124000,
+      paid: ['HM-0315', 'HM-0322'],
     });
   });
 
   it('7. a browser-printed transaction receipt; the masked card number is in no field', () => {
     check('cedarTransactionReceipt', {
-      type: 'receipt', vendor: 'cedar', number: null, date: '2027-03-01', po: '03/01/27', total: 815000, paid: ['CR-2101'],
+      type: 'receipt',
+      vendor: 'cedar',
+      number: null,
+      date: '2027-03-01',
+      po: '03/01/27',
+      total: 815000,
+      paid: ['CR-2101'],
     });
     expect(JSON.stringify(read('cedarTransactionReceipt'))).not.toContain('9876');
   });
 
   it('7. a cash receipts journal paying two invoices and a credit memo printed "61.20-"', () => {
     check('alderCashJournal', {
-      type: 'receipt', vendor: 'alder', number: null, date: '2027-03-02', po: null, total: 119880,
+      type: 'receipt',
+      vendor: 'alder',
+      number: null,
+      date: '2027-03-02',
+      po: null,
+      total: 119880,
       paid: ['AP-1001-IN', 'AP-1004-CM', 'AP-1009-IN'],
     });
     expect(JSON.stringify(read('alderCashJournal'))).not.toContain('9876');
@@ -165,8 +216,18 @@ describe('findFields on invented lookalikes', () => {
   });
 
   it('9. "Customer P . O ." with broken spaces, on each invoice of a file holding two', () => {
-    check('harborTwoInvoices', { type: 'invoice', vendor: 'harbor', number: 'HM-5120-IN', date: '2027-03-01', po: '4512-2', total: 204730 }, 1, 1);
-    check('harborTwoInvoices', { type: 'invoice', vendor: 'harbor', number: 'HM-5126-IN', date: '2027-03-04', po: '4519-3', total: 61525 }, 2, 2);
+    check(
+      'harborTwoInvoices',
+      { type: 'invoice', vendor: 'harbor', number: 'HM-5120-IN', date: '2027-03-01', po: '4512-2', total: 204730 },
+      1,
+      1,
+    );
+    check(
+      'harborTwoInvoices',
+      { type: 'invoice', vendor: 'harbor', number: 'HM-5126-IN', date: '2027-03-04', po: '4519-3', total: 61525 },
+      2,
+      2,
+    );
   });
 
   it('9. a PO in the rehab pattern printed alone, with no label', () => {
@@ -217,13 +278,23 @@ describe('findFields on invented lookalikes', () => {
 
 describe('findParts on invented lookalikes', () => {
   it('14. two invoices on pages 1 and 2', () => {
-    expect(findParts(pagesOf('harborTwoInvoices'))).toEqual([{ first: 1, last: 1 }, { first: 2, last: 2 }]);
+    expect(findParts(pagesOf('harborTwoInvoices'))).toEqual([
+      { first: 1, last: 1 },
+      { first: 2, last: 2 },
+    ]);
   });
 
   it('14. a credit memo on pages 1 to 2 (fine print on page 2), then an invoice on pages 3 to 4', () => {
     const memo = pagesOf('juniperCreditMemo');
-    const invoice = pagesOf('juniperInvoiceAfterMemo').map((p) => ({ ...p, page: p.page + 2, words: p.words.map((w) => ({ ...w, page: w.page + 2 })) }));
-    expect(findParts([...memo, ...invoice])).toEqual([{ first: 1, last: 2 }, { first: 3, last: 4 }]);
+    const invoice = pagesOf('juniperInvoiceAfterMemo').map((p) => ({
+      ...p,
+      page: p.page + 2,
+      words: p.words.map((w) => ({ ...w, page: w.page + 2 })),
+    }));
+    expect(findParts([...memo, ...invoice])).toEqual([
+      { first: 1, last: 2 },
+      { first: 3, last: 4 },
+    ]);
     expect(findFields(invoice, ctx())).toMatchObject({
       type: 'invoice',
       fields: { number: '51200061', date: '2027-03-04', poNumber: '030427WREN', totalCents: 145600 },

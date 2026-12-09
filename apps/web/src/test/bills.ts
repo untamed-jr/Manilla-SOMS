@@ -157,7 +157,15 @@ export function billsModel(opts: BillsOptions) {
     doc({ docDate: '2026-12-01', originalName: `${b.invoiceNumber}.pdf`, ...b, vendorId: vendorFor(b.vendorName).id }),
   );
   const unattached: DocumentDto[] = (opts.receipts ?? []).map((r) =>
-    doc({ type: 'receipt', docDate: '2027-01-14', totalCents: 100, originalName: 'receipt.pdf', ...r, vendorId: vendorFor(r.vendorName).id, location: 'unattached' }),
+    doc({
+      type: 'receipt',
+      docDate: '2027-01-14',
+      totalCents: 100,
+      originalName: 'receipt.pdf',
+      ...r,
+      vendorId: vendorFor(r.vendorName).id,
+      location: 'unattached',
+    }),
   );
 
   const isClosed = (year: number) => opts.years.some((y) => y.year === year && y.status === 'closed');
@@ -187,7 +195,8 @@ export function billsModel(opts: BillsOptions) {
     if (choice.useFolderId) {
       const chosen = opts.folders.find((f) => f.id === choice.useFolderId && f.year === year && (!f.vendorId || f.vendorId === vendor.id));
       if (!chosen) throw new Refusal('VALIDATION', 'That folder cannot be used for this vendor.', 400);
-      if (own && own !== chosen) throw new Refusal('VALIDATION', `${vendor.name} already has a folder in ${year}. Use that folder instead.`, 400);
+      if (own && own !== chosen)
+        throw new Refusal('VALIDATION', `${vendor.name} already has a folder in ${year}. Use that folder instead.`, 400);
       return useExisting(chosen);
     }
     if (own) return useExisting(own);
@@ -196,7 +205,12 @@ export function billsModel(opts: BillsOptions) {
       const handMadeCandidates = opts.folders
         .filter((f) => f.year === year && !f.vendorId && normalizeVendorName(f.title) === key)
         .map((f) => ({ id: f.id, title: f.title, archived: f.archived ?? false }));
-      throw new Refusal('FOLDER_NOT_FOUND', folderNotFoundMessage(vendor.name, year), 409, { vendorId: vendor.id, vendorName: vendor.name, year, handMadeCandidates });
+      throw new Refusal('FOLDER_NOT_FOUND', folderNotFoundMessage(vendor.name, year), 409, {
+        vendorId: vendor.id,
+        vendorName: vendor.name,
+        year,
+        handMadeCandidates,
+      });
     }
     const folder: FakeFolder = { id: nextId(), year, title: vendor.name, vendorId: vendor.id, items: [] };
     opts.folders.push(folder);
@@ -256,7 +270,8 @@ export function billsModel(opts: BillsOptions) {
   }
 
   function checkNewMembers({ invoices, credits, receipts }: Members): void {
-    if (invoices.some((d) => d.type !== 'invoice')) throw new Refusal('VALIDATION', 'Only invoices can be chosen as the bills a receipt paid.', 400);
+    if (invoices.some((d) => d.type !== 'invoice'))
+      throw new Refusal('VALIDATION', 'Only invoices can be chosen as the bills a receipt paid.', 400);
     if (credits.some((d) => d.type !== 'credit_memo')) {
       throw new Refusal('VALIDATION', 'Only credit memos can be chosen as the credits used against the bills.', 400);
     }
@@ -272,7 +287,9 @@ export function billsModel(opts: BillsOptions) {
     }
     const held = [...invoices, ...credits].filter((d) => d.hold !== null);
     if (held.length > 0) {
-      throw new Refusal('BILL_ON_HOLD', 'This bill is on hold (DO NOT PAY). Clear the hold first.', 409, { invoiceIds: held.map((d) => d.id) });
+      throw new Refusal('BILL_ON_HOLD', 'This bill is on hold (DO NOT PAY). Clear the hold first.', 409, {
+        invoiceIds: held.map((d) => d.id),
+      });
     }
     const used = receipts.find((d) => d.location !== 'unattached');
     if (used) {
@@ -327,10 +344,16 @@ export function billsModel(opts: BillsOptions) {
    * Filing away a dollar amount needs both answers together (spec 5.5). Returns the reason to store, or null for $0.00.
    * The reason is checked as the server's schema does: card refund, or other with 1 to 120 characters.
    */
-  function askFileWithAmount(type: 'invoice' | 'credit_memo', totalCents: number, body: Record<string, unknown>): DocumentDto['noPaymentReason'] {
+  function askFileWithAmount(
+    type: 'invoice' | 'credit_memo',
+    totalCents: number,
+    body: Record<string, unknown>,
+  ): DocumentDto['noPaymentReason'] {
     if (totalCents === 0) return null;
     const r = body.noPaymentReason as { code?: unknown; text?: unknown } | undefined;
-    const valid = r?.code === 'card_refund' || (r?.code === 'other' && typeof r.text === 'string' && r.text.trim().length > 0 && r.text.trim().length <= 120);
+    const valid =
+      r?.code === 'card_refund' ||
+      (r?.code === 'other' && typeof r.text === 'string' && r.text.trim().length > 0 && r.text.trim().length <= 120);
     if (body.confirmFileWithAmount !== true || !valid) {
       throw new Refusal('FILE_WITH_AMOUNT', fileWithAmountMessage(type), 409, { type, totalCents });
     }
@@ -360,7 +383,11 @@ export function billsModel(opts: BillsOptions) {
       if (!meta.confirmDuplicate) {
         const key = normalizeInvoiceNumber(number);
         const dup = everyDocument().find(
-          (d) => d.type === meta.kind && d.vendorId === vendor.id && normalizeInvoiceNumber(d.invoiceNumber ?? '') === key && d.location !== 'trash',
+          (d) =>
+            d.type === meta.kind &&
+            d.vendorId === vendor.id &&
+            normalizeInvoiceNumber(d.invoiceNumber ?? '') === key &&
+            d.location !== 'trash',
         );
         if (dup) {
           throw new Refusal('DUPLICATE_INVOICE', duplicateMessage(credit ? 'credit_memo' : 'invoice'), 409, { existingId: dup.id });
@@ -392,7 +419,15 @@ export function billsModel(opts: BillsOptions) {
     // A receipt's amount is required, as on the server.
     if (meta.kind !== 'receipt' || !text(meta.vendorName) || !isCalendarDate(paymentDate) || totalCents === null) throw bad();
     const vendor = resolveVendor(text(meta.vendorName), meta.confirmNewVendor);
-    const created = doc({ type: 'receipt', vendorId: vendor.id, vendorName: vendor.name, docDate: paymentDate, totalCents, location: 'unattached', originalName: name });
+    const created = doc({
+      type: 'receipt',
+      vendorId: vendor.id,
+      vendorName: vendor.name,
+      docDate: paymentDate,
+      totalCents,
+      location: 'unattached',
+      originalName: name,
+    });
     unattached.push(created);
     return created;
   }
@@ -406,7 +441,8 @@ export function billsModel(opts: BillsOptions) {
     const invoiceIds = unique(body.invoiceIds);
     const creditMemoIds = unique(body.creditMemoIds ?? []);
     const receiptIds = unique(body.receiptIds);
-    if (invoiceIds.length === 0 || receiptIds.length === 0) throw new Refusal('VALIDATION', 'A bundle needs at least one invoice and one receipt.', 400);
+    if (invoiceIds.length === 0 || receiptIds.length === 0)
+      throw new Refusal('VALIDATION', 'A bundle needs at least one invoice and one receipt.', 400);
     const m: Members = { invoices: lookup(invoiceIds), credits: lookup(creditMemoIds), receipts: lookup(receiptIds) };
     checkNewMembers(m);
     const vendorId = oneVendor([...m.invoices, ...m.credits, ...m.receipts]);
@@ -449,7 +485,11 @@ export function billsModel(opts: BillsOptions) {
     const bundle = (item as Extract<FolderItem, { kind: 'bundle' }>).bundle;
     requireYearOpen(bundle.year);
     const [receipt] = lookup([body.receiptId]);
-    const fresh: Members = { receipts: [receipt!], credits: lookup(unique(body.creditMemoIds ?? [])), invoices: lookup(unique(body.invoiceIds)) };
+    const fresh: Members = {
+      receipts: [receipt!],
+      credits: lookup(unique(body.creditMemoIds ?? [])),
+      invoices: lookup(unique(body.invoiceIds)),
+    };
     checkNewMembers(fresh);
     oneVendor([...fresh.invoices, ...fresh.credits, receipt!], bundle.vendorId);
     const whole: Members = {
@@ -459,7 +499,8 @@ export function billsModel(opts: BillsOptions) {
     };
     requireTotals(bundle.vendorName, whole);
     requireYearOpen(Number(earliestDate(whole.receipts).slice(0, 4)));
-    if (!body.confirmMultipleReceipts) throw new Refusal('MULTIPLE_RECEIPTS', multipleReceiptsMessage(bundle.receipts.length, 'adding'), 409);
+    if (!body.confirmMultipleReceipts)
+      throw new Refusal('MULTIPLE_RECEIPTS', multipleReceiptsMessage(bundle.receipts.length, 'adding'), 409);
     checkAmounts(whole, 'bundle', body.confirmAmountMismatch);
     const target = targetFolder(folder, bundle, whole, body);
     attachTo(bundleId, [receipt!, ...fresh.invoices, ...fresh.credits]);
@@ -476,7 +517,11 @@ export function billsModel(opts: BillsOptions) {
     if (!old) throw new Refusal('NOT_FOUND', 'That receipt is not on this bundle.', 404);
     checkNewMembers({ receipts: [fresh!], credits: [], invoices: [] });
     oneVendor([fresh!], bundle.vendorId);
-    const whole: Members = { receipts: [...bundle.receipts.filter((r) => r.id !== receiptId), fresh!], credits: bundle.creditMemos, invoices: bundle.invoices };
+    const whole: Members = {
+      receipts: [...bundle.receipts.filter((r) => r.id !== receiptId), fresh!],
+      credits: bundle.creditMemos,
+      invoices: bundle.invoices,
+    };
     requireTotals(bundle.vendorName, whole);
     requireYearOpen(Number(earliestDate(whole.receipts).slice(0, 4)));
     checkAmounts(whole, 'bundle', body.confirmAmountMismatch);
@@ -498,11 +543,18 @@ export function billsModel(opts: BillsOptions) {
     sent.bundleRequests.push({ method, path, body: body as Record<string, unknown> });
 
   /** One-click File directly: the same questions as an upload that files directly, in the same order. */
-  function fileDirectly(id: string, body: Record<string, unknown>): { document: DocumentDto; folder: { id: string; title: string; year: number } } {
+  function fileDirectly(
+    id: string,
+    body: Record<string, unknown>,
+  ): { document: DocumentDto; folder: { id: string; title: string; year: number } } {
     requireFiler();
     const [bill] = lookup([id]);
     if (!bill || (bill.type !== 'invoice' && bill.type !== 'credit_memo') || bill.location !== 'open_bills') {
-      throw new Refusal('INVOICE_NOT_OPEN', 'This bill is no longer in Open Bills. Someone may have just filed it. Refresh and try again.', 409);
+      throw new Refusal(
+        'INVOICE_NOT_OPEN',
+        'This bill is no longer in Open Bills. Someone may have just filed it. Refresh and try again.',
+        409,
+      );
     }
     // A held bill needs how the hold was settled first; the hold ends when it is filed. Ignored for a bill that is not held.
     const settled = typeof body.howSettled === 'string' ? body.howSettled.trim() : '';
@@ -531,7 +583,13 @@ export function billsModel(opts: BillsOptions) {
       if (notes.length > 500) throw new Refusal('VALIDATION', 'Keep the notes to 500 characters or fewer.', 400);
       if (bill.hold) throw new Refusal('BILL_ON_HOLD', 'This bill is already on hold (DO NOT PAY).', 409);
       const user = opts.getUser()!;
-      bill.hold = { askedBy: who, notes: notes === '' ? null : notes, byUserId: user.id, byName: user.displayName, at: new Date().toISOString() };
+      bill.hold = {
+        askedBy: who,
+        notes: notes === '' ? null : notes,
+        byUserId: user.id,
+        byName: user.displayName,
+        at: new Date().toISOString(),
+      };
     } else {
       const how = typeof body.howSettled === 'string' ? body.howSettled.trim() : '';
       if (how === '') throw new Refusal('VALIDATION', 'Say how it was settled.', 400);
@@ -557,7 +615,11 @@ export function billsModel(opts: BillsOptions) {
     if (body.totalCents === null) throw new Refusal('VALIDATION', 'A total cannot be removed. Enter the right amount instead.', 400);
     const total = typeof body.totalCents === 'number' ? body.totalCents : undefined;
     if (total !== undefined && !totalSignAllowed(d.type, total)) {
-      throw new Refusal('VALIDATION', d.type === 'credit_memo' ? 'A credit memo is an amount below zero.' : 'Only a credit memo can be below zero.', 400);
+      throw new Refusal(
+        'VALIDATION',
+        d.type === 'credit_memo' ? 'A credit memo is an amount below zero.' : 'Only a credit memo can be below zero.',
+        400,
+      );
     }
     if (typeof body.label === 'string') {
       const label = body.label.trim();
@@ -576,7 +638,10 @@ export function billsModel(opts: BillsOptions) {
    * date moves its whole bundle to the year of its earliest receipt; an invoice or credit memo date never does.
    * Nothing changes until every question is answered.
    */
-  function edit(id: string, body: Record<string, unknown>): { document: DocumentDto; moved: { folderId: string; title: string; year: number } | null; bundleAmountsChanged: boolean } {
+  function edit(
+    id: string,
+    body: Record<string, unknown>,
+  ): { document: DocumentDto; moved: { folderId: string; title: string; year: number } | null; bundleAmountsChanged: boolean } {
     requireFiler();
     const d = everyDocument().find((o) => o.id === id);
     if (!d) throw new Refusal('NOT_FOUND', 'That document could not be found.', 404);
@@ -584,8 +649,16 @@ export function billsModel(opts: BillsOptions) {
     const home = opts.folders.find((f) => (f.items ?? []).some((i) => docsOf(i).includes(d)));
     if (home) requireYearOpen(home.year);
     const newVendorName = typeof body.vendorName === 'string' ? body.vendorName : undefined;
-    if (d.bundleId !== null && newVendorName !== undefined && normalizeVendorName(newVendorName) !== normalizeVendorName(d.vendorName ?? '')) {
-      throw new Refusal('VALIDATION', 'This document is part of a bundle, and a bundle has one vendor. Unfile the bundle first, then change the vendor.', 400);
+    if (
+      d.bundleId !== null &&
+      newVendorName !== undefined &&
+      normalizeVendorName(newVendorName) !== normalizeVendorName(d.vendorName ?? '')
+    ) {
+      throw new Refusal(
+        'VALIDATION',
+        'This document is part of a bundle, and a bundle has one vendor. Unfile the bundle first, then change the vendor.',
+        400,
+      );
     }
     const total = typeof body.totalCents === 'number' ? body.totalCents : undefined;
     const date = typeof body.docDate === 'string' ? body.docDate : undefined;
@@ -604,7 +677,14 @@ export function billsModel(opts: BillsOptions) {
       if (dup) throw new Refusal('DUPLICATE_INVOICE', duplicateMessage(d.type), 409, { existingId: dup.id });
     }
     let reason = typeof body.noPaymentReason === 'object' ? (body.noPaymentReason as DocumentDto['noPaymentReason']) : undefined;
-    if (filedDirectly && d.noPayment && (d.type === 'invoice' || d.type === 'credit_memo') && (d.totalCents ?? 0) === 0 && total !== undefined && total !== 0) {
+    if (
+      filedDirectly &&
+      d.noPayment &&
+      (d.type === 'invoice' || d.type === 'credit_memo') &&
+      (d.totalCents ?? 0) === 0 &&
+      total !== undefined &&
+      total !== 0
+    ) {
       reason = askFileWithAmount(d.type, total, body);
     }
 
@@ -618,9 +698,10 @@ export function billsModel(opts: BillsOptions) {
       }
     }
     // A receipt in a bundle: the bundle follows its earliest receipt date.
-    const bundleItem = home && d.bundleId !== null && d.type === 'receipt' && date !== undefined && date !== d.docDate
-      ? (home.items ?? []).find((i): i is Extract<FolderItem, { kind: 'bundle' }> => i.kind === 'bundle' && i.bundle.id === d.bundleId)
-      : undefined;
+    const bundleItem =
+      home && d.bundleId !== null && d.type === 'receipt' && date !== undefined && date !== d.docDate
+        ? (home.items ?? []).find((i): i is Extract<FolderItem, { kind: 'bundle' }> => i.kind === 'bundle' && i.bundle.id === d.bundleId)
+        : undefined;
     let bundleTarget: FakeFolder | undefined;
     if (home && bundleItem && date !== undefined) {
       const old = bundleItem.bundle;
@@ -745,7 +826,9 @@ export function billsModel(opts: BillsOptions) {
     http.put('/api/bundles/:id/receipts/:receiptId', async ({ request, params }) => {
       const body = await request.json();
       recordBundle('PUT', `/api/bundles/${String(params.id)}/receipts/${String(params.receiptId)}`, body);
-      return guard(() => ({ bundle: replaceReceipt(String(params.id), String(params.receiptId), body as Parameters<typeof replaceReceipt>[2]) }));
+      return guard(() => ({
+        bundle: replaceReceipt(String(params.id), String(params.receiptId), body as Parameters<typeof replaceReceipt>[2]),
+      }));
     }),
   ];
 
@@ -756,7 +839,8 @@ export function billsModel(opts: BillsOptions) {
     upload: (meta: Record<string, unknown>, name: string): Response => guard(() => ({ document: createFromUpload(meta, name) })),
     /** The cabinet fake calls this when a bundle is unfiled: its invoices and credit memos go back to Open Bills, its receipts wait. */
     unfiled: (bundle: BundleDto) => {
-      for (const d of [...bundle.creditMemos, ...bundle.invoices]) openBills.push(Object.assign(d, { location: 'open_bills', bundleId: null }));
+      for (const d of [...bundle.creditMemos, ...bundle.invoices])
+        openBills.push(Object.assign(d, { location: 'open_bills', bundleId: null }));
       for (const d of bundle.receipts) unattached.push(Object.assign(d, { location: 'unattached', bundleId: null }));
     },
     /** The cabinet fake calls this for "Move to Trash" on an open bill. Returns false when it is not one. */

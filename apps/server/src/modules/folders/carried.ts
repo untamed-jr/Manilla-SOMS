@@ -25,9 +25,6 @@ export function carriedInto(orgId: string, target: CarriedTarget): SQL {
     eq(documents.location, 'folder'),
     sql`${folders.year} < ${target.year}`,
     or(sameVendor, sql`lower(${folders.title}) = lower(${target.title})`),
-    or(
-      eq(documents.permanent, true),
-      and(isNotNull(documents.permanentUntilYear), sql`${documents.permanentUntilYear} >= ${target.year}`),
-    ),
+    or(eq(documents.permanent, true), and(isNotNull(documents.permanentUntilYear), sql`${documents.permanentUntilYear} >= ${target.year}`)),
   )!;
 }

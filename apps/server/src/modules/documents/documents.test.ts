@@ -75,14 +75,16 @@ function upload(meta: unknown, file: Buffer = PDF, who: Pick<Who, 'inject'> = fi
 }
 
 const allDocs = () => t.db.select().from(documents);
-const auditActions = async () =>
-  (await t.db.select().from(auditEntries)).map((a) => a.action).filter((a) => a.startsWith('document.'));
+const auditActions = async () => (await t.db.select().from(auditEntries)).map((a) => a.action).filter((a) => a.startsWith('document.'));
 
 async function makeFolder(year: number, title = 'Contracts', status: 'open' | 'closed' = 'open') {
-  await t.db.insert(years).values({ organizationId: TEST_ORG_ID, year, status }).onConflictDoUpdate({
-    target: [years.organizationId, years.year],
-    set: { status },
-  });
+  await t.db
+    .insert(years)
+    .values({ organizationId: TEST_ORG_ID, year, status })
+    .onConflictDoUpdate({
+      target: [years.organizationId, years.year],
+      set: { status },
+    });
   const [f] = await t.db.insert(folders).values({ organizationId: TEST_ORG_ID, year, title }).returning();
   return f!;
 }
@@ -155,7 +157,13 @@ describe('uploading documents', () => {
   });
 
   it('stores a receipt as unattached, dated by its payment date', async () => {
-    const res = await upload({ kind: 'receipt', vendorName: 'Palmwood', confirmNewVendor: true, paymentDate: '2027-01-14', totalCents: 5000 });
+    const res = await upload({
+      kind: 'receipt',
+      vendorName: 'Palmwood',
+      confirmNewVendor: true,
+      paymentDate: '2027-01-14',
+      totalCents: 5000,
+    });
     expect(res.statusCode).toBe(200);
     expect(res.json().document).toMatchObject({
       type: 'receipt',
@@ -171,7 +179,14 @@ describe('uploading documents', () => {
     const f = await makeFolder(2026);
     const res = await upload({ kind: 'misc', folderId: f.id, label: 'W-9' });
     expect(res.statusCode).toBe(200);
-    expect(res.json().document).toMatchObject({ type: 'misc', label: 'W-9', location: 'folder', folderId: f.id, vendorId: null, permanent: false });
+    expect(res.json().document).toMatchObject({
+      type: 'misc',
+      label: 'W-9',
+      location: 'folder',
+      folderId: f.id,
+      vendorId: null,
+      permanent: false,
+    });
   });
 
   it('refuses a misc document for a folder that does not exist or belongs to another organization', async () => {
@@ -329,12 +344,18 @@ describe('credit memos, totals and "What is it?" labels', () => {
     expect(res.json().error.details).toEqual(expect.arrayContaining([expect.objectContaining({ message: 'Enter the amount paid.' })]));
     expect(await allDocs()).toHaveLength(0);
     // $0.00 is an amount.
-    expect((await upload({ kind: 'receipt', vendorName: 'Palmwood', confirmNewVendor: true, paymentDate: '2027-01-14', totalCents: 0 })).statusCode).toBe(200);
+    expect(
+      (await upload({ kind: 'receipt', vendorName: 'Palmwood', confirmNewVendor: true, paymentDate: '2027-01-14', totalCents: 0 }))
+        .statusCode,
+    ).toBe(200);
   });
 
   it('refuses a negative invoice total and a negative receipt amount', async () => {
     expect((await upload(inv({ totalCents: -1 }))).statusCode).toBe(400);
-    expect((await upload({ kind: 'receipt', vendorName: 'Palmwood', confirmNewVendor: true, paymentDate: '2027-01-14', totalCents: -5000 })).statusCode).toBe(400);
+    expect(
+      (await upload({ kind: 'receipt', vendorName: 'Palmwood', confirmNewVendor: true, paymentDate: '2027-01-14', totalCents: -5000 }))
+        .statusCode,
+    ).toBe(400);
     expect(await allDocs()).toHaveLength(0);
   });
 
@@ -358,11 +379,17 @@ describe('credit memos, totals and "What is it?" labels', () => {
     expect(await allDocs()).toHaveLength(1);
   });
 
-  it('files a credit memo directly into the folder of its date\'s year, marked no payment', async () => {
+  it("files a credit memo directly into the folder of its date's year, marked no payment", async () => {
     const res = await upload(cm({ ...DIRECT, creditMemoDate: '2026-12-31' }));
     expect(res.statusCode).toBe(200);
     const d = res.json().document;
-    expect(d).toMatchObject({ type: 'credit_memo', noPayment: true, location: 'folder', totalCents: -25000, noPaymentReason: { code: 'card_refund' } });
+    expect(d).toMatchObject({
+      type: 'credit_memo',
+      noPayment: true,
+      location: 'folder',
+      totalCents: -25000,
+      noPaymentReason: { code: 'card_refund' },
+    });
     const [folder] = await t.db.select().from(folders).where(eq(folders.id, d.folderId));
     expect(folder).toMatchObject({ year: 2026, title: 'Palmwood' });
     const next = (await upload(cm({ ...DIRECT, creditMemoDate: '2027-01-01', creditMemoNumber: 'CM-2' }))).json().document;
@@ -390,7 +417,9 @@ describe('credit memos, totals and "What is it?" labels', () => {
     const again = await upload(cm({ creditMemoNumber: 'cm 7' }));
     expect(again.statusCode).toBe(409);
     expect(again.json().error.code).toBe('DUPLICATE_INVOICE');
-    expect(again.json().error.message).toBe('This vendor already has a credit memo with that number. Continue only if it is really a different credit memo.');
+    expect(again.json().error.message).toBe(
+      'This vendor already has a credit memo with that number. Continue only if it is really a different credit memo.',
+    );
     expect((await upload(cm({ creditMemoNumber: 'cm 7', vendorName: 'Ironbark' }))).statusCode).toBe(200);
     expect((await upload(cm({ creditMemoNumber: 'cm 7', confirmDuplicate: true }))).statusCode).toBe(200);
     expect(await allDocs()).toHaveLength(3);
@@ -420,7 +449,9 @@ describe('credit memos, totals and "What is it?" labels', () => {
   it('gives an invoice, a receipt and a credit memo no label', async () => {
     const i = (await upload(inv())).json().document;
     expect(i.label).toBeNull();
-    const r = (await upload({ kind: 'receipt', vendorName: 'Palmwood', confirmNewVendor: true, paymentDate: '2027-01-14', totalCents: 5000 })).json().document;
+    const r = (
+      await upload({ kind: 'receipt', vendorName: 'Palmwood', confirmNewVendor: true, paymentDate: '2027-01-14', totalCents: 5000 })
+    ).json().document;
     expect(r.label).toBeNull();
   });
 
@@ -472,7 +503,7 @@ describe('asking before a vendor or folder is made, when a document is added', (
     expect(await t.db.select().from(vendors)).toHaveLength(2);
   });
 
-  it('asks about a receipt\'s unknown vendor too, and creates the vendor on confirmNewVendor (vendor.create)', async () => {
+  it("asks about a receipt's unknown vendor too, and creates the vendor on confirmNewVendor (vendor.create)", async () => {
     const receipt = { kind: 'receipt', vendorName: 'Zebra Medical', paymentDate: '2027-01-14', totalCents: 100 };
     expect((await upload(receipt)).json().error.code).toBe('VENDOR_NOT_FOUND');
     expect(await t.db.select().from(vendors)).toHaveLength(0);
@@ -517,7 +548,9 @@ describe('asking before a vendor or folder is made, when a document is added', (
     // The hand-made folder is still unlinked, and no folder was added.
     expect(await t.db.select().from(folders)).toEqual([handMade]);
     expect(await allDocs()).toHaveLength(0);
-    const chosen = await upload(inv({ ...DIRECT, vendorName: 'Marlowe', invoiceDate: '2027-02-01', confirmCreateFolder: undefined, useFolderId: handMade.id }));
+    const chosen = await upload(
+      inv({ ...DIRECT, vendorName: 'Marlowe', invoiceDate: '2027-02-01', confirmCreateFolder: undefined, useFolderId: handMade.id }),
+    );
     expect(chosen.json().document.folderId).toBe(handMade.id);
     expect((await t.db.select().from(folders))[0]!.vendorId).toBe(chosen.json().document.vendorId);
   });
@@ -547,7 +580,9 @@ describe('asking before a vendor or folder is made, when a document is added', (
 describe('the service checks the rules itself, whatever calls it', () => {
   /** Calls createDocument directly with a shape Zod would have refused, as later code (the Inbox tray) might. */
   async function direct(meta: unknown) {
-    return t.db.transaction(async (tx) => createDocument(tx, filer.ctx, await storeOriginal(tx, t.dataDir, PDF), 'a.pdf', meta as UploadMeta));
+    return t.db.transaction(async (tx) =>
+      createDocument(tx, filer.ctx, await storeOriginal(tx, t.dataDir, PDF), 'a.pdf', meta as UploadMeta),
+    );
   }
   const refused = async (meta: unknown) => {
     await expect(direct(meta)).rejects.toMatchObject({ code: 'VALIDATION' });
@@ -568,7 +603,7 @@ describe('the service checks the rules itself, whatever calls it', () => {
     await refused(inv({ invoiceNumber: '' }));
   });
 
-  it('counts a label\'s length in UTF-16 units everywhere, so 40 emoji fit and 41 do not', async () => {
+  it("counts a label's length in UTF-16 units everywhere, so 40 emoji fit and 41 do not", async () => {
     const f = await makeFolder(2026);
     const emoji = '\u{1F600}';
     expect((await direct({ kind: 'misc', folderId: f.id, label: emoji.repeat(40) })).label).toBe(emoji.repeat(40));
@@ -610,13 +645,21 @@ describe('editing documents', () => {
     const res = await filer.inject({ method: 'PATCH', url: `/api/documents/${b.id}`, payload: { invoiceNumber: 'a 1' } });
     expect(res.statusCode).toBe(409);
     expect(res.json().error.code).toBe('DUPLICATE_INVOICE');
-    const ok = await filer.inject({ method: 'PATCH', url: `/api/documents/${b.id}`, payload: { invoiceNumber: 'a 1', confirmDuplicate: true } });
+    const ok = await filer.inject({
+      method: 'PATCH',
+      url: `/api/documents/${b.id}`,
+      payload: { invoiceNumber: 'a 1', confirmDuplicate: true },
+    });
     expect(ok.statusCode).toBe(200);
   });
 
   it('does not call a document a duplicate of itself', async () => {
     const d = (await upload(inv())).json().document;
-    const res = await filer.inject({ method: 'PATCH', url: `/api/documents/${d.id}`, payload: { invoiceNumber: ' inv-100', poNumber: 'X' } });
+    const res = await filer.inject({
+      method: 'PATCH',
+      url: `/api/documents/${d.id}`,
+      payload: { invoiceNumber: ' inv-100', poNumber: 'X' },
+    });
     expect(res.statusCode).toBe(200);
   });
 
@@ -659,7 +702,7 @@ describe('editing documents', () => {
     expect((await patch(i.id, { totalCents: 0 })).statusCode).toBe(200);
   });
 
-  it('lets a credit memo number change and checks it against that vendor\'s other credit memos only', async () => {
+  it("lets a credit memo number change and checks it against that vendor's other credit memos only", async () => {
     await upload(inv({ invoiceNumber: 'X-1' }));
     await upload(cm({ creditMemoNumber: 'CM-1' }));
     const c2 = (await upload(cm({ creditMemoNumber: 'CM-2' }))).json().document;
@@ -682,7 +725,9 @@ describe('editing documents', () => {
     const m = (await upload({ kind: 'misc', folderId: f.id, label: 'W-9' })).json().document;
     const res = await filer.inject({ method: 'PATCH', url: `/api/documents/${m.id}`, payload: { invoiceNumber: 'X' } });
     expect(res.json().error.code).toBe('VALIDATION');
-    const r = (await upload({ kind: 'receipt', vendorName: 'Palmwood', confirmNewVendor: true, paymentDate: '2026-10-05', totalCents: 1000 })).json().document;
+    const r = (
+      await upload({ kind: 'receipt', vendorName: 'Palmwood', confirmNewVendor: true, paymentDate: '2026-10-05', totalCents: 1000 })
+    ).json().document;
     const res2 = await filer.inject({ method: 'PATCH', url: `/api/documents/${r.id}`, payload: { invoiceNumber: 'X' } });
     expect(res2.json().error.code).toBe('VALIDATION');
   });
@@ -710,7 +755,11 @@ describe('editing documents', () => {
     const res = await filer.inject({ method: 'PATCH', url: `/api/documents/${d.id}`, payload: { vendorName: 'Ironbark' } });
     expect(res.statusCode).toBe(409);
     expect(res.json().error.code).toBe('VENDOR_NOT_FOUND');
-    const folderAsked = await filer.inject({ method: 'PATCH', url: `/api/documents/${d.id}`, payload: { vendorName: 'Ironbark', confirmNewVendor: true } });
+    const folderAsked = await filer.inject({
+      method: 'PATCH',
+      url: `/api/documents/${d.id}`,
+      payload: { vendorName: 'Ironbark', confirmNewVendor: true },
+    });
     expect(folderAsked.json().error.code).toBe('FOLDER_NOT_FOUND');
     const [row] = await t.db.select().from(documents).where(eq(documents.id, d.id));
     expect(row!.vendorId).toBe(d.vendorId);
@@ -753,7 +802,11 @@ describe('editing documents', () => {
       const res = await filer.inject({ method: 'PATCH', url: `/api/documents/${d.id}`, payload });
       expect(res.statusCode).toBe(400);
     }
-    const missing = await filer.inject({ method: 'PATCH', url: '/api/documents/00000000-0000-4000-8000-000000000009', payload: { poNumber: 'x' } });
+    const missing = await filer.inject({
+      method: 'PATCH',
+      url: '/api/documents/00000000-0000-4000-8000-000000000009',
+      payload: { poNumber: 'x' },
+    });
     expect(missing.statusCode).toBe(404);
     expect((await filer.inject({ method: 'PATCH', url: '/api/documents/not-an-id', payload: { poNumber: 'x' } })).statusCode).toBe(400);
   });
@@ -770,7 +823,7 @@ describe('downloading documents', () => {
     const cd = String(res.headers['content-disposition']);
     expect(cd.startsWith('inline;')).toBe(true);
     expect(cd).not.toMatch(/[\r\n]/);
-    expect(cd).toContain('filename*=UTF-8\'\'na%20me%20%C3%A9.pdf');
+    expect(cd).toContain("filename*=UTF-8''na%20me%20%C3%A9.pdf");
     expect(cd).not.toContain('..');
     expect(cd).not.toContain('/');
   });
@@ -799,7 +852,9 @@ describe('downloading documents', () => {
     const viewer = await t.as('viewer');
     const filed = (await upload(inv({ ...DIRECT, invoiceNumber: 'F1' }))).json().document;
     const open = (await upload(inv({ invoiceNumber: 'O1' }))).json().document;
-    const receipt = (await upload({ kind: 'receipt', vendorName: 'Palmwood', confirmNewVendor: true, paymentDate: '2026-10-05', totalCents: 1000 })).json().document;
+    const receipt = (
+      await upload({ kind: 'receipt', vendorName: 'Palmwood', confirmNewVendor: true, paymentDate: '2026-10-05', totalCents: 1000 })
+    ).json().document;
     expect((await viewer.inject({ method: 'GET', url: `/api/documents/${filed.id}/file` })).statusCode).toBe(200);
     expect((await viewer.inject({ method: 'GET', url: `/api/documents/${open.id}/file` })).statusCode).toBe(403);
     expect((await viewer.inject({ method: 'GET', url: `/api/documents/${receipt.id}/file` })).statusCode).toBe(403);
@@ -832,7 +887,13 @@ async function otherOrg() {
   const password = 'other-password-123';
   const [user] = await t.db
     .insert(users)
-    .values({ organizationId: org!.id, username: 'other', displayName: 'Other Filer', passwordHash: await hashPassword(password), role: 'admin' })
+    .values({
+      organizationId: org!.id,
+      username: 'other',
+      displayName: 'Other Filer',
+      passwordHash: await hashPassword(password),
+      role: 'admin',
+    })
     .returning();
   // Sign-in serves the first organization only, so this second one's session is made directly.
   const token = 'other-org-session-token';
@@ -847,7 +908,7 @@ async function otherOrg() {
 }
 
 describe('organization isolation', () => {
-  it('stops a second organization fetching, editing or duplicate-matching the first one\'s documents', async () => {
+  it("stops a second organization fetching, editing or duplicate-matching the first one's documents", async () => {
     const d = (await upload(inv())).json().document;
     const other = await otherOrg();
     expect((await other.inject({ method: 'GET', url: `/api/documents/${d.id}/file` })).statusCode).toBe(404);
@@ -861,7 +922,10 @@ describe('organization isolation', () => {
     ]);
     const up = await other.inject({ method: 'POST', url: '/api/documents', payload, headers });
     expect(up.statusCode).toBe(200);
-    const mine = await t.db.select().from(vendors).where(and(eq(vendors.organizationId, TEST_ORG_ID)));
+    const mine = await t.db
+      .select()
+      .from(vendors)
+      .where(and(eq(vendors.organizationId, TEST_ORG_ID)));
     expect(mine).toHaveLength(1);
   });
 });

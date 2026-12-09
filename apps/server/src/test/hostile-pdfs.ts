@@ -9,12 +9,21 @@ function assemble(objects: (string | Buffer)[], extraTrailer = ''): Buffer {
   const offsets: number[] = [];
   objects.forEach((body, i) => {
     offsets.push(offset);
-    const chunk = Buffer.concat([Buffer.from(`${i + 1} 0 obj\n`), Buffer.isBuffer(body) ? body : Buffer.from(body, 'latin1'), Buffer.from('\nendobj\n')]);
+    const chunk = Buffer.concat([
+      Buffer.from(`${i + 1} 0 obj\n`),
+      Buffer.isBuffer(body) ? body : Buffer.from(body, 'latin1'),
+      Buffer.from('\nendobj\n'),
+    ]);
     parts.push(chunk);
     offset += chunk.length;
   });
-  const xref = [`xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`, ...offsets.map((o) => `${String(o).padStart(10, '0')} 00000 n \n`)].join('');
-  parts.push(Buffer.from(`${xref}trailer\n<< /Size ${objects.length + 1} /Root 1 0 R ${extraTrailer}>>\nstartxref\n${offset}\n%%EOF\n`, 'latin1'));
+  const xref = [
+    `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`,
+    ...offsets.map((o) => `${String(o).padStart(10, '0')} 00000 n \n`),
+  ].join('');
+  parts.push(
+    Buffer.from(`${xref}trailer\n<< /Size ${objects.length + 1} /Root 1 0 R ${extraTrailer}>>\nstartxref\n${offset}\n%%EOF\n`, 'latin1'),
+  );
   return Buffer.concat(parts);
 }
 
@@ -23,7 +32,11 @@ const leaf = (parent: number) => `<< /Type /Page /Parent ${parent} 0 R /MediaBox
 /** `real` pages under one page-tree node that declares `/Count declared`. */
 export function pdfWithDeclaredCount(real: number, declared: number): Buffer {
   const kids = Array.from({ length: real }, (_, i) => `${i + 3} 0 R`).join(' ');
-  return assemble(['<< /Type /Catalog /Pages 2 0 R >>', `<< /Type /Pages /Kids [${kids}] /Count ${declared} >>`, ...Array.from({ length: real }, () => leaf(2))]);
+  return assemble([
+    '<< /Type /Catalog /Pages 2 0 R >>',
+    `<< /Type /Pages /Kids [${kids}] /Count ${declared} >>`,
+    ...Array.from({ length: real }, () => leaf(2)),
+  ]);
 }
 
 /**
@@ -65,7 +78,10 @@ export function objectStreamBomb(megabytes: number, fill: 'zeros' | 'spaces' = '
   const packed = deflateSync(unpacked, { level: 9 });
   const stream = Buffer.concat([
     // "/Obj#53tm" is the same name written with an escape (#53 is "S"), which a plain byte search would miss.
-    Buffer.from(`<< /Type /${opts.escapedName ? 'Obj#53tm' : 'ObjStm'} /N 1 /First ${header.length} /Filter /FlateDecode /Length ${packed.length} >>\nstream\n`, 'latin1'),
+    Buffer.from(
+      `<< /Type /${opts.escapedName ? 'Obj#53tm' : 'ObjStm'} /N 1 /First ${header.length} /Filter /FlateDecode /Length ${packed.length} >>\nstream\n`,
+      'latin1',
+    ),
     packed,
     Buffer.from('\nendstream', 'latin1'),
   ]);
@@ -121,7 +137,13 @@ export function contentStreamBomb(megabytes: number): Buffer {
     Buffer.from('\nendstream', 'latin1'),
   ]);
   const page = '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>';
-  return assemble(['<< /Type /Catalog /Pages 2 0 R >>', '<< /Type /Pages /Kids [3 0 R] /Count 1 >>', page, stream, '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>']);
+  return assemble([
+    '<< /Type /Catalog /Pages 2 0 R >>',
+    '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+    page,
+    stream,
+    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+  ]);
 }
 
 /** A one-page PDF whose page draws `count` separate pieces of text (a few MB on disk once compressed). */
@@ -133,5 +155,11 @@ export function manyTextItems(count: number): Buffer {
     Buffer.from('\nendstream', 'latin1'),
   ]);
   const page = '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>';
-  return assemble(['<< /Type /Catalog /Pages 2 0 R >>', '<< /Type /Pages /Kids [3 0 R] /Count 1 >>', page, stream, '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>']);
+  return assemble([
+    '<< /Type /Catalog /Pages 2 0 R >>',
+    '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+    page,
+    stream,
+    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+  ]);
 }

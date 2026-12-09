@@ -16,7 +16,10 @@ import { lockedPdf } from '../reader/test/fixtures.ts';
 import { objectStreamBomb, selfRepeatingPageTree } from '../../test/hostile-pdfs.ts';
 
 // Records the order content locks are taken in, and lets a test hold a request right after it has taken them.
-const locks = vi.hoisted(() => ({ order: [] as string[], holdAfter: undefined as undefined | { count: number; until: Promise<void>; reached: () => void } }));
+const locks = vi.hoisted(() => ({
+  order: [] as string[],
+  holdAfter: undefined as undefined | { count: number; until: Promise<void>; reached: () => void },
+}));
 vi.mock('../files/lock.ts', async (importOriginal) => {
   const real = await importOriginal<typeof import('../files/lock.ts')>();
   return {
@@ -56,7 +59,9 @@ afterEach(async () => {
 
 const KEY_A = '0b6f3a52-6c1e-4f7a-9d2b-1a2b3c4d5e6f';
 const KEY_B = '7c9e6679-7425-40de-944b-e07fc1f90ae7';
-const PHOTO = await sharp({ create: { width: 40, height: 30, channels: 3, background: '#336699' } }).jpeg().toBuffer();
+const PHOTO = await sharp({ create: { width: 40, height: 30, channels: 3, background: '#336699' } })
+  .jpeg()
+  .toBuffer();
 const sha256 = (b: Uint8Array) => createHash('sha256').update(b).digest('hex');
 const diskPath = (sha: string) => join(t.dataDir, 'files', sha.slice(0, 2), sha.slice(2, 4), sha);
 const onDisk = (sha: string) => existsSync(diskPath(sha));
@@ -83,7 +88,9 @@ function multipart(meta: unknown, file: Buffer, filename: string) {
   const boundary = '----manilasplit';
   const payload = Buffer.concat([
     Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="meta"\r\n\r\n${JSON.stringify(meta)}\r\n`),
-    Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="${filename}"\r\nContent-Type: application/octet-stream\r\n\r\n`),
+    Buffer.from(
+      `--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="${filename}"\r\nContent-Type: application/octet-stream\r\n\r\n`,
+    ),
     file,
     Buffer.from(`\r\n--${boundary}--\r\n`),
   ]);
@@ -93,15 +100,34 @@ const upload = (meta: unknown, file: Buffer, filename = 'Vendor bills.pdf', who:
   who.inject({ method: 'POST', url: '/api/documents', ...multipart(meta, file, filename) });
 
 const cm = (o: Record<string, unknown> = {}) => ({
-  kind: 'credit_memo', vendorName: 'Cedar Ridge Supply', confirmNewVendor: true, creditMemoNumber: 'CM-7', creditMemoDate: '2027-01-14',
-  totalCents: -2500, destination: 'open_bills', split: { first: 1, last: 2 }, ...o,
+  kind: 'credit_memo',
+  vendorName: 'Cedar Ridge Supply',
+  confirmNewVendor: true,
+  creditMemoNumber: 'CM-7',
+  creditMemoDate: '2027-01-14',
+  totalCents: -2500,
+  destination: 'open_bills',
+  split: { first: 1, last: 2 },
+  ...o,
 });
 const inv = (o: Record<string, unknown> = {}) => ({
-  kind: 'invoice', vendorName: 'Cedar Ridge Supply', confirmNewVendor: true, invoiceNumber: '100', invoiceDate: '2027-01-15',
-  totalCents: 5000, destination: 'open_bills', split: { first: 3, last: 4 }, ...o,
+  kind: 'invoice',
+  vendorName: 'Cedar Ridge Supply',
+  confirmNewVendor: true,
+  invoiceNumber: '100',
+  invoiceDate: '2027-01-15',
+  totalCents: 5000,
+  destination: 'open_bills',
+  split: { first: 3, last: 4 },
+  ...o,
 });
 const rcpt = (o: Record<string, unknown> = {}) => ({
-  kind: 'receipt', vendorName: 'Cedar Ridge Supply', confirmNewVendor: true, paymentDate: '2027-01-20', totalCents: 2500, ...o,
+  kind: 'receipt',
+  vendorName: 'Cedar Ridge Supply',
+  confirmNewVendor: true,
+  paymentDate: '2027-01-20',
+  totalCents: 2500,
+  ...o,
 });
 
 async function makeFolder(year = 2027, title = 'Statements') {
@@ -147,7 +173,10 @@ describe('splitting a PDF into separate documents', () => {
 
     // Each part's pages carry the original's content and picture streams, byte for byte, and nothing else.
     const src = await PDFDocument.load(original);
-    for (const [row, from] of [[a, 1], [b, 3]] as const) {
+    for (const [row, from] of [
+      [a, 1],
+      [b, 3],
+    ] as const) {
       const part = await PDFDocument.load(readFileSync(diskPath(row.sha256)));
       expect(part.getPageCount()).toBe(2);
       part.getPages().forEach((page, i) => {
@@ -192,7 +221,12 @@ describe('splitting a PDF into separate documents', () => {
     expect(part.getPages().map((p) => p.getSize())).toEqual([{ width: 602, height: 802 }]);
     const entry = (await creates()).at(-1)!;
     expect(entry.summary).toBe('Test filer 1 added a receipt from Cedar Ridge Supply (page 2 of the uploaded file)');
-    expect((entry.after as Record<string, unknown>).splitFrom).toEqual({ sha256: sha256(original), first: 2, last: 2, originalName: 'Statement.pdf' });
+    expect((entry.after as Record<string, unknown>).splitFrom).toEqual({
+      sha256: sha256(original),
+      first: 2,
+      last: 2,
+      originalName: 'Statement.pdf',
+    });
   });
 
   it('writes one audit entry per part, naming its pages and the original', async () => {
@@ -216,9 +250,22 @@ describe('splitting a PDF into separate documents', () => {
     await expectRefused(await upload(inv({ split: { first: 5, last: 5 } }), original), SPLIT_PAGES_MESSAGE);
     await expectRefused(await upload(inv({ split: { first: 1, last: 1 } }), PHOTO, 'photo.jpg'), SPLIT_NOT_PDF_MESSAGE);
     await expectRefused(await upload(inv({ split: { first: 1, last: 1 } }), await lockedPdf()), SPLIT_UNREADABLE_MESSAGE);
-    await expectRefused(await upload(inv({ split: { first: 1, last: 1 } }), Buffer.from('%PDF-1.4\nnot really a pdf\n')), SPLIT_UNREADABLE_MESSAGE);
+    await expectRefused(
+      await upload(inv({ split: { first: 1, last: 1 } }), Buffer.from('%PDF-1.4\nnot really a pdf\n')),
+      SPLIT_UNREADABLE_MESSAGE,
+    );
     const folder = await makeFolder();
-    const scanPart = await upload({ kind: 'misc', folderId: folder.id, label: 'Statement', source: 'scan', scanPart: { index: 1, of: 2 }, split: { first: 1, last: 1 } }, original);
+    const scanPart = await upload(
+      {
+        kind: 'misc',
+        folderId: folder.id,
+        label: 'Statement',
+        source: 'scan',
+        scanPart: { index: 1, of: 2 },
+        split: { first: 1, last: 1 },
+      },
+      original,
+    );
     expect(scanPart.statusCode).toBe(400);
     expect(scanPart.json().error.code).toBe('VALIDATION');
     // Nothing was stored or recorded for any of them.
@@ -243,9 +290,21 @@ describe('splitting a PDF into separate documents', () => {
     expect((await upload(inv({ split: undefined, invoiceNumber: '100' }), await twoDocumentPdf())).statusCode).toBe(200);
     const dup = await upload(inv(), original);
     expect(dup.json().error.code).toBe('DUPLICATE_INVOICE');
-    const direct = await upload(inv({ confirmDuplicate: true, destination: 'direct', confirmFileWithAmount: true, noPaymentReason: { code: 'card_refund' } }), original);
+    const direct = await upload(
+      inv({ confirmDuplicate: true, destination: 'direct', confirmFileWithAmount: true, noPaymentReason: { code: 'card_refund' } }),
+      original,
+    );
     expect(direct.json().error.code).toBe('FOLDER_NOT_FOUND');
-    const filed = await upload(inv({ confirmDuplicate: true, destination: 'direct', confirmFileWithAmount: true, noPaymentReason: { code: 'card_refund' }, confirmCreateFolder: true }), original);
+    const filed = await upload(
+      inv({
+        confirmDuplicate: true,
+        destination: 'direct',
+        confirmFileWithAmount: true,
+        noPaymentReason: { code: 'card_refund' },
+        confirmCreateFolder: true,
+      }),
+      original,
+    );
     expect(filed.statusCode).toBe(200);
     expect(filed.json().document).toMatchObject({ location: 'folder', splitFrom: { first: 3, last: 4 } });
   });
@@ -272,7 +331,9 @@ describe('splitting a PDF into separate documents', () => {
     const fields = { vendorName: null, number: '100', date: null, poNumber: null, totalCents: null, paidInvoiceNumbers: [] };
     cacheKeepReading(TEST_ORG_ID, sha256(original), { first: 3, last: 4 }, { pages: [], type: 'invoice', vendorId: null, fields });
     await upload(inv(), original);
-    expect((await creates()).at(-1)!.after).toMatchObject({ reading: { filled: ['number'], corrected: expect.arrayContaining(['date', 'total']) } });
+    expect((await creates()).at(-1)!.after).toMatchObject({
+      reading: { filled: ['number'], corrected: expect.arrayContaining(['date', 'total']) },
+    });
     // Pages 1 to 2 were never read on their own, so that part learns nothing.
     await upload(cm(), original);
     expect((await creates()).at(-1)!.after).not.toHaveProperty('reading');
@@ -282,7 +343,10 @@ describe('splitting a PDF into separate documents', () => {
     const x = Buffer.from('%PDF-1.4\n% x\n');
     const y = Buffer.from('%PDF-1.4\n% y\n');
     const [low, high] = [x, y].sort((p, q) => (sha256(p) < sha256(q) ? -1 : 1));
-    for (const files of [[low!, high!], [high!, low!]]) {
+    for (const files of [
+      [low!, high!],
+      [high!, low!],
+    ]) {
       locks.order.length = 0;
       const stored = await t.db.transaction((tx) => storeOriginals(tx, t.dataDir, files));
       expect(locks.order).toEqual([sha256(low!), sha256(high!)]);
@@ -298,8 +362,12 @@ describe('opening the original', () => {
     const folder = await makeFolder();
     const filed = await upload({ kind: 'misc', folderId: folder.id, label: 'Statement', split: { first: 1, last: 2 } }, original);
     const open = await upload(inv(), original);
-    expect((await filer.inject({ method: 'GET', url: `/api/documents/${filed.json().document.id}/original` })).rawPayload.equals(original)).toBe(true);
-    expect((await admin.inject({ method: 'GET', url: `/api/documents/${filed.json().document.id}/original` })).rawPayload.equals(original)).toBe(true);
+    expect(
+      (await filer.inject({ method: 'GET', url: `/api/documents/${filed.json().document.id}/original` })).rawPayload.equals(original),
+    ).toBe(true);
+    expect(
+      (await admin.inject({ method: 'GET', url: `/api/documents/${filed.json().document.id}/original` })).rawPayload.equals(original),
+    ).toBe(true);
     // Even for a part filed in a folder, which a Viewer may open itself.
     expect((await viewer.inject({ method: 'GET', url: `/api/documents/${filed.json().document.id}/file` })).statusCode).toBe(200);
     expect((await viewer.inject({ method: 'GET', url: `/api/documents/${filed.json().document.id}/original` })).statusCode).toBe(403);
@@ -354,46 +422,58 @@ describe('the Trash keeps the original while any part uses it', () => {
   });
 
   // The in-memory database has one connection, so a held transaction would block everything: real PostgreSQL only.
-  it.runIf(adminUrl !== undefined)('keeps the original when a part is saved while a sibling part is deleted for good', { timeout: 30_000 }, async () => {
-    const original = await twoDocumentPdf();
-    const a = (await upload(cm(), original)).json().document;
-    await trash(a.id);
-    // Part 2's save stops right after it has taken both content locks (the original's and its own).
-    let release!: () => void;
-    let reached!: () => void;
-    const atLocks = new Promise<void>((r) => (reached = r));
-    locks.holdAfter = { count: 2, until: new Promise<void>((r) => (release = r)), reached };
-    const saving = upload(inv(), original);
-    await atLocks;
-    let purged = false;
-    const purging = purge(a.id).then((res) => {
-      purged = true;
-      return res;
-    });
-    // The purge removes part 1's row and its own file, then waits for the original's lock.
-    await new Promise((r) => setTimeout(r, 500));
-    expect(purged).toBe(false);
-    expect(onDisk(sha256(original))).toBe(true);
-    release();
-    const [saved, gone] = await Promise.all([saving, purging]);
-    expect(saved.statusCode).toBe(200);
-    expect(gone.statusCode).toBe(204);
-    expect(onDisk(sha256(original))).toBe(true);
-    const orig = await filer.inject({ method: 'GET', url: `/api/documents/${saved.json().document.id}/original` });
-    expect(orig.rawPayload.equals(original)).toBe(true);
-  });
+  it.runIf(adminUrl !== undefined)(
+    'keeps the original when a part is saved while a sibling part is deleted for good',
+    { timeout: 30_000 },
+    async () => {
+      const original = await twoDocumentPdf();
+      const a = (await upload(cm(), original)).json().document;
+      await trash(a.id);
+      // Part 2's save stops right after it has taken both content locks (the original's and its own).
+      let release!: () => void;
+      let reached!: () => void;
+      const atLocks = new Promise<void>((r) => (reached = r));
+      locks.holdAfter = { count: 2, until: new Promise<void>((r) => (release = r)), reached };
+      const saving = upload(inv(), original);
+      await atLocks;
+      let purged = false;
+      const purging = purge(a.id).then((res) => {
+        purged = true;
+        return res;
+      });
+      // The purge removes part 1's row and its own file, then waits for the original's lock.
+      await new Promise((r) => setTimeout(r, 500));
+      expect(purged).toBe(false);
+      expect(onDisk(sha256(original))).toBe(true);
+      release();
+      const [saved, gone] = await Promise.all([saving, purging]);
+      expect(saved.statusCode).toBe(200);
+      expect(gone.statusCode).toBe(204);
+      expect(onDisk(sha256(original))).toBe(true);
+      const orig = await filer.inject({ method: 'GET', url: `/api/documents/${saved.json().document.id}/original` });
+      expect(orig.rawPayload.equals(original)).toBe(true);
+    },
+  );
 });
 
 describe('bundles of split parts', () => {
-  it('combine each part\'s own pages, not the whole original', async () => {
+  it("combine each part's own pages, not the whole original", async () => {
     const original = await twoDocumentPdf();
     const invoice = (await upload(inv({ split: { first: 1, last: 2 } }), original)).json().document;
     const receipt = (await upload(rcpt({ split: { first: 4, last: 4 }, totalCents: 5000 }), original)).json().document;
-    const made = await filer.inject({ method: 'POST', url: '/api/bundles', payload: { invoiceIds: [invoice.id], receiptIds: [receipt.id], confirmCreateFolder: true } });
+    const made = await filer.inject({
+      method: 'POST',
+      url: '/api/bundles',
+      payload: { invoiceIds: [invoice.id], receiptIds: [receipt.id], confirmCreateFolder: true },
+    });
     expect(made.statusCode).toBe(200);
     const pdf = await filer.inject({ method: 'GET', url: `/api/bundles/${made.json().bundle.id}/pdf` });
     const pages = (await PDFDocument.load(pdf.rawPayload)).getPages().map((p) => p.getSize());
-    expect(pages).toEqual([{ width: 604, height: 804 }, { width: 601, height: 801 }, { width: 602, height: 802 }]);
+    expect(pages).toEqual([
+      { width: 604, height: 804 },
+      { width: 601, height: 801 },
+      { width: 602, height: 802 },
+    ]);
   });
 });
 
@@ -408,21 +488,31 @@ describe('what a part must not carry along', () => {
     // A link on page 1 whose destination is page 2, and an ordinary web link that must stay.
     const dest = pdf.context.obj({ Type: 'Annot', Subtype: 'Link', Rect: [0, 0, 100, 20], Dest: [two.ref, 'Fit'] });
     const goto = pdf.context.obj({ Type: 'Annot', Subtype: 'Link', Rect: [0, 30, 100, 50], A: { S: 'GoTo', D: [two.ref, 'Fit'] } });
-    const web = pdf.context.obj({ Type: 'Annot', Subtype: 'Link', Rect: [0, 60, 100, 80], A: { S: 'URI', URI: pdf.context.obj('https://example.com/pay') } });
-    one.node.set(PDFName.of('Annots'), pdf.context.obj([pdf.context.register(dest), pdf.context.register(goto), pdf.context.register(web)]));
+    const web = pdf.context.obj({
+      Type: 'Annot',
+      Subtype: 'Link',
+      Rect: [0, 60, 100, 80],
+      A: { S: 'URI', URI: pdf.context.obj('https://example.com/pay') },
+    });
+    one.node.set(
+      PDFName.of('Annots'),
+      pdf.context.obj([pdf.context.register(dest), pdf.context.register(goto), pdf.context.register(web)]),
+    );
     const original = Buffer.from(await pdf.save({ useObjectStreams: false }));
 
     const part = await makePdfPart(original, 1, 1);
     if (!('bytes' in part)) throw new Error('not split');
     const out = await PDFDocument.load(part.bytes, { updateMetadata: false });
-    const pageObjects = out.context.enumerateIndirectObjects().filter(([, o]) => o instanceof PDFDict && o.get(PDFName.of('Type')) === PDFName.of('Page'));
+    const pageObjects = out.context
+      .enumerateIndirectObjects()
+      .filter(([, o]) => o instanceof PDFDict && o.get(PDFName.of('Type')) === PDFName.of('Page'));
     expect(pageObjects).toHaveLength(1); // no copy of page 2 hidden inside the part
     expect(Buffer.from(part.bytes).toString('latin1')).not.toContain('SIBLING');
     const links = out.getPage(0).node.Annots()?.size() ?? 0;
     expect(links).toBe(1); // only the web link stays
   });
 
-  it('says the part\'s own page count in the audit entry of a split scan', async () => {
+  it("says the part's own page count in the audit entry of a split scan", async () => {
     // A phone scan is only pictures, one per page.
     const scan = await PDFDocument.create();
     const picture = await scan.embedJpg(PHOTO);

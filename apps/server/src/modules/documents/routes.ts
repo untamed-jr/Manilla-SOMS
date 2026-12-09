@@ -1,7 +1,15 @@
 import type { FastifyInstance } from 'fastify';
 import multipart from '@fastify/multipart';
 import { z } from 'zod';
-import { clearHoldInput, fileDirectlyInput, patchDocumentInput, setHoldInput, setPermanentInput, uploadMeta, type UploadResult } from '@manila/shared';
+import {
+  clearHoldInput,
+  fileDirectlyInput,
+  patchDocumentInput,
+  setHoldInput,
+  setPermanentInput,
+  uploadMeta,
+  type UploadResult,
+} from '@manila/shared';
 import type { Db } from '../../db/client.ts';
 import { AppError } from '../../lib/errors.ts';
 import { MAX_UPLOAD_BYTES, openFile, putFile } from '../files/store.ts';
@@ -75,7 +83,16 @@ export async function registerDocuments(app: FastifyInstance, db: Db, dataDir: s
       // A part keeps its original too: both are locked and saved, and the row records where the part came from.
       if (part && meta.split) {
         const [, stored] = await storeOriginals(tx, dataDir, [file.buffer, part]);
-        return { document: await createDocument(tx, ctx, stored!, partName(cleanFileName(file.name), meta.split.first, meta.split.last), meta, origin) };
+        return {
+          document: await createDocument(
+            tx,
+            ctx,
+            stored!,
+            partName(cleanFileName(file.name), meta.split.first, meta.split.last),
+            meta,
+            origin,
+          ),
+        };
       }
       const stored = await storeOriginal(tx, dataDir, file.buffer);
       return { document: await createDocument(tx, ctx, stored, file.name, meta, origin) };

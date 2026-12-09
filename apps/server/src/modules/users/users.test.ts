@@ -137,7 +137,11 @@ describe('user management', () => {
   it('signs a user out everywhere when an admin sets a new password', async () => {
     const admin = await t.as('admin');
     const filer = await t.as('filer');
-    const res = await admin.inject({ method: 'PATCH', url: `/api/users/${filer.ctx.user.id}`, payload: { password: 'brand-new-password-1' } });
+    const res = await admin.inject({
+      method: 'PATCH',
+      url: `/api/users/${filer.ctx.user.id}`,
+      payload: { password: 'brand-new-password-1' },
+    });
     expect(res.statusCode).toBe(200);
     expect(await t.db.select().from(sessions).where(eq(sessions.userId, filer.ctx.user.id))).toHaveLength(0);
     expect((await login('filer-2', 'test-password-123')).statusCode).toBe(401);
@@ -214,8 +218,12 @@ describe('create-admin', () => {
       const [u] = await db.select().from(users);
       expect(u!.organizationId).toBe(TEST_ORG_ID);
       expect(await db.select().from(organizations)).toHaveLength(1);
-      await expect(createAdmin(db, { username: 'x', displayName: 'X', password: 'short', organizationName: 'A' })).rejects.toMatchObject({ code: 'VALIDATION' });
-      await expect(createAdmin(db, { username: 'BOSS', displayName: 'X', password: PASSWORD, organizationName: 'A' })).rejects.toMatchObject({ code: 'VALIDATION' });
+      await expect(createAdmin(db, { username: 'x', displayName: 'X', password: 'short', organizationName: 'A' })).rejects.toMatchObject({
+        code: 'VALIDATION',
+      });
+      await expect(
+        createAdmin(db, { username: 'BOSS', displayName: 'X', password: PASSWORD, organizationName: 'A' }),
+      ).rejects.toMatchObject({ code: 'VALIDATION' });
     } finally {
       await closeTestDb(db);
     }

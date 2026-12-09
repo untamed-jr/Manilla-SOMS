@@ -11,7 +11,13 @@ import { errorBody, makeUser, server, useFakeApi, type FakeOptions } from '../te
 /** A PDF that holds more than one document (plan 3, task 8): Manila offers to make separate documents from its pages. */
 
 const fields = (over: Partial<ReadFields>): ReadFields => ({
-  vendorName: 'Palmwood', number: null, date: null, poNumber: null, totalCents: null, paidInvoiceNumbers: [], ...over,
+  vendorName: 'Palmwood',
+  number: null,
+  date: null,
+  poNumber: null,
+  totalCents: null,
+  paidInvoiceNumbers: [],
+  ...over,
 });
 const twoParts: Reading = {
   status: 'read',
@@ -75,7 +81,10 @@ describe('Add document: a PDF that holds more than one document', () => {
     // Each document's own sentence is kept, so the person still hears where each one went.
     expect(screen.getByText(/Document 1 of 2: .+ Document 2 of 2: /)).toBeInTheDocument();
 
-    expect(sent.cabinet.uploads.map((u) => [u.name, u.meta.kind])).toEqual([['bills.pdf', 'credit_memo'], ['bills.pdf', 'invoice']]);
+    expect(sent.cabinet.uploads.map((u) => [u.name, u.meta.kind])).toEqual([
+      ['bills.pdf', 'credit_memo'],
+      ['bills.pdf', 'invoice'],
+    ]);
     expect(sent.cabinet.uploads[1]!.meta).toMatchObject({ invoiceNumber: '100', poNumber: 'PO-9', totalCents: 5000 });
     const [one, two] = sent.cabinet.origins;
     expect(one!.split).toEqual({ first: 1, last: 2 });
@@ -95,7 +104,9 @@ describe('Add document: a PDF that holds more than one document', () => {
     await user.click(dialog().getByRole('button', { name: 'Cancel' }));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(
-      screen.getByText('Document 1 of 2 was saved. Pages 3 to 4 were not saved as a document; they stay in the original, which you can open from document 1.'),
+      screen.getByText(
+        'Document 1 of 2 was saved. Pages 3 to 4 were not saved as a document; they stay in the original, which you can open from document 1.',
+      ),
     ).toBeInTheDocument();
     expect(sent.cabinet.uploads).toHaveLength(1);
   });
@@ -103,10 +114,12 @@ describe('Add document: a PDF that holds more than one document', () => {
   it('offers a way back to Keep as one document when the server cannot split the file', async () => {
     const { sent, user } = await open();
     // The first request (a part) is refused; the whole file, sent without split, is saved as usual.
-    server.use(http.post('/api/documents', async ({ request }) => {
-      const form = await request.clone().formData();
-      return JSON.parse(String(form.get('meta'))).split ? errorBody('VALIDATION', SPLIT_UNREADABLE_MESSAGE, 400) : undefined;
-    }));
+    server.use(
+      http.post('/api/documents', async ({ request }) => {
+        const form = await request.clone().formData();
+        return JSON.parse(String(form.get('meta'))).split ? errorBody('VALIDATION', SPLIT_UNREADABLE_MESSAGE, 400) : undefined;
+      }),
+    );
     await user.click(dialog().getByRole('button', { name: 'Make 2 separate documents' }));
     await saveDocument(user);
     expect(await dialog().findByText(SPLIT_UNREADABLE_MESSAGE)).toBeInTheDocument();

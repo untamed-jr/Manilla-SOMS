@@ -23,8 +23,24 @@ const palmwood = (): FakeFolder => ({
       folderId: FOLDER_ID,
       year: 2027,
       receiptDate: '2027-01-14',
-      receipts: [{ id: '00000000-0000-4000-8000-0000000e0001', vendorId: 'vendor-1', originalName: 'wire.pdf', docDate: '2027-01-14', totalCents: 421000 }],
-      invoices: [{ id: '00000000-0000-4000-8000-0000000e0002', vendorId: 'vendor-1', invoiceNumber: 'INV-100', docDate: '2026-12-18', totalCents: 421000 }],
+      receipts: [
+        {
+          id: '00000000-0000-4000-8000-0000000e0001',
+          vendorId: 'vendor-1',
+          originalName: 'wire.pdf',
+          docDate: '2027-01-14',
+          totalCents: 421000,
+        },
+      ],
+      invoices: [
+        {
+          id: '00000000-0000-4000-8000-0000000e0002',
+          vendorId: 'vendor-1',
+          invoiceNumber: 'INV-100',
+          docDate: '2026-12-18',
+          totalCents: 421000,
+        },
+      ],
     }),
   ],
 });
@@ -202,7 +218,11 @@ describe('Adding another receipt to a bundle', () => {
     await user.click(box);
     server.use(
       http.post(`/api/bundles/${BUNDLE_ID}/receipts`, () =>
-        errorBody('INVOICE_NOT_OPEN', 'One of these bills is no longer in Open Bills. Someone may have just filed it. Refresh and try again.', 409),
+        errorBody(
+          'INVOICE_NOT_OPEN',
+          'One of these bills is no longer in Open Bills. Someone may have just filed it. Refresh and try again.',
+          409,
+        ),
       ),
     );
     await user.click(dialog().getByRole('button', { name: 'Add receipt' }));
@@ -230,7 +250,10 @@ describe('Adding another receipt to a bundle', () => {
 
   it('lets credit memos be ticked with the extra invoices, and sends them apart', async () => {
     const { sent, user } = await openFolder('filer', {
-      openBills: [...openBills(), { vendorName: 'Palmwood', invoiceNumber: 'CM-7', type: 'credit_memo', docDate: '2026-12-21', totalCents: -500 }],
+      openBills: [
+        ...openBills(),
+        { vendorName: 'Palmwood', invoiceNumber: 'CM-7', type: 'credit_memo', docDate: '2026-12-21', totalCents: -500 },
+      ],
     });
     await user.click(screen.getByRole('button', { name: 'Add another receipt' }));
     // INV-400 ($10.00) minus CM-7 ($5.00).
@@ -305,7 +328,12 @@ describe('Replacing a receipt', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
 
     expect(sent.cabinet.uploads).toHaveLength(1);
-    expect(sent.cabinet.uploads[0]!.meta).toEqual({ kind: 'receipt', vendorName: 'Palmwood', paymentDate: '2027-01-15', totalCents: 421000 });
+    expect(sent.cabinet.uploads[0]!.meta).toEqual({
+      kind: 'receipt',
+      vendorName: 'Palmwood',
+      paymentDate: '2027-01-15',
+      totalCents: 421000,
+    });
     expect(sent.bills.bundleRequests).toHaveLength(1);
     const call = sent.bills.bundleRequests[0]!;
     expect(call.method).toBe('PUT');
@@ -382,7 +410,9 @@ describe('Replacing a receipt', () => {
   it('shows a receipt that is already on another bundle with the bundle named', async () => {
     const { user } = await startReplace();
     const message = 'This receipt is already attached to the Palmwood bundle paid on 2027-01-03. A receipt can belong to only one bundle.';
-    server.use(http.put(`/api/bundles/${BUNDLE_ID}/receipts/:receiptId`, () => errorBody('RECEIPT_IN_USE', message, 409, { bundleId: 'x' })));
+    server.use(
+      http.put(`/api/bundles/${BUNDLE_ID}/receipts/:receiptId`, () => errorBody('RECEIPT_IN_USE', message, 409, { bundleId: 'x' })),
+    );
     await chooseReceipt(user, 'right.pdf', '2027-01-15');
     await user.click(dialog().getByRole('button', { name: 'Replace it' }));
     expect(await dialog().findByRole('alert')).toHaveTextContent(message);
@@ -406,7 +436,13 @@ describe('Replacing a receipt', () => {
 });
 
 describe('Reading a receipt file in the receipt windows (plan 3)', () => {
-  const receiptRead: Reading = { status: 'read', type: 'receipt', fromPicture: false, parts: null, fields: { vendorName: 'Palmwood', number: null, date: '2027-02-03', poNumber: null, totalCents: 2000, paidInvoiceNumbers: ['INV-500'] } };
+  const receiptRead: Reading = {
+    status: 'read',
+    type: 'receipt',
+    fromPicture: false,
+    parts: null,
+    fields: { vendorName: 'Palmwood', number: null, date: '2027-02-03', poNumber: null, totalCents: 2000, paidInvoiceNumbers: ['INV-500'] },
+  };
 
   it('fills a blank payment date and amount with the Read by Manila tag, and the tag goes when the person edits the box', async () => {
     const { sent, user } = await openFolder('filer', { reader: { answer: receiptRead } });
@@ -436,7 +472,10 @@ describe('Reading a receipt file in the receipt windows (plan 3)', () => {
 describe('Suggested invoices in Add another receipt (spec 5.4)', () => {
   it('marks the suggested open bill in the invoice step and ticks it only on Accept suggestions', async () => {
     const bills = openBills().map((b, i) => ({ ...b, id: `bill-${i}` }));
-    const { sent, user } = await openFolder('filer', { openBills: bills, reader: { suggestions: { '*': { invoiceIds: ['bill-1'], creditMemoIds: [] } } } });
+    const { sent, user } = await openFolder('filer', {
+      openBills: bills,
+      reader: { suggestions: { '*': { invoiceIds: ['bill-1'], creditMemoIds: [] } } },
+    });
     await user.click(screen.getByRole('button', { name: 'Add another receipt' }));
     await chooseReceipt(user, 'second.pdf', '2027-02-03', '20.00');
     await user.click(dialog().getByRole('button', { name: 'Continue' }));

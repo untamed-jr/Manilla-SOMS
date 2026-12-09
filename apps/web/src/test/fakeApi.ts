@@ -74,12 +74,22 @@ export function buildFakeApi(opts: FakeOptions = {}) {
     receipts: opts.receiptsWaiting,
     viewersSee: opts.viewersSeeOpenBills ?? false,
   });
-  const cabinet = cabinetHandlers({ folders, years: yearList, getUser: () => user, holdUpload: opts.holdUpload, dropUploadReplies: opts.dropUploadReplies, lostUploads: opts.lostUploads, bills });
+  const cabinet = cabinetHandlers({
+    folders,
+    years: yearList,
+    getUser: () => user,
+    holdUpload: opts.holdUpload,
+    dropUploadReplies: opts.dropUploadReplies,
+    lostUploads: opts.lostUploads,
+    bills,
+  });
   const admin = adminHandlers(() => user, opts.admin ?? {});
   const reader = readerHandlers(opts.reader);
   const handlers = [
     http.get('/api/health', () =>
-      opts.version === 'fail' ? new HttpResponse(null, { status: 500 }) : HttpResponse.json({ ok: true, version: opts.version ?? 'Beta 0.3.0' }),
+      opts.version === 'fail'
+        ? new HttpResponse(null, { status: 500 })
+        : HttpResponse.json({ ok: true, version: opts.version ?? 'Beta 0.3.0' }),
     ),
     http.get('/api/auth/me', async () => {
       const asked = user;
@@ -115,7 +125,10 @@ export function buildFakeApi(opts: FakeOptions = {}) {
           http.get('/api/open-bills/count', async () => {
             await delay(0);
             if (opts.openBills === 'forbidden') return errorBody('FORBIDDEN', 'You do not have permission to do that.', 403);
-            return HttpResponse.json({ openBills: opts.openBills ?? 0, receiptsWaiting: user?.role === 'viewer' ? null : (opts.receiptsWaiting?.length ?? 0) });
+            return HttpResponse.json({
+              openBills: opts.openBills ?? 0,
+              receiptsWaiting: user?.role === 'viewer' ? null : (opts.receiptsWaiting?.length ?? 0),
+            });
           }),
           http.get('/api/open-bills', async () => {
             await delay(0);
@@ -128,5 +141,15 @@ export function buildFakeApi(opts: FakeOptions = {}) {
     ...admin.handlers,
     ...reader.handlers,
   ];
-  return { handlers, sent: Object.assign(sent, { cabinet: cabinet.sent, bills: bills.sent, model: bills, admin: admin.sent, reads: reader.reads, cancelled: reader.cancelled }) };
+  return {
+    handlers,
+    sent: Object.assign(sent, {
+      cabinet: cabinet.sent,
+      bills: bills.sent,
+      model: bills,
+      admin: admin.sent,
+      reads: reader.reads,
+      cancelled: reader.cancelled,
+    }),
+  };
 }

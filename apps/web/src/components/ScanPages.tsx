@@ -40,7 +40,14 @@ const sentenceFor = (e: unknown): string => (e instanceof Error && e.name === 'P
  * into one PDF per part. Rules about pages and size are the server's; the limits here only stop a scan before it is
  * sent, and the pages live only in this window's memory.
  */
-export function ScanPages({ pages: initial, loadScanner = defaultLoad, makeScanPdf = realMakeScanPdf, now = () => new Date(), onBack, onUse }: Props) {
+export function ScanPages({
+  pages: initial,
+  loadScanner = defaultLoad,
+  makeScanPdf = realMakeScanPdf,
+  now = () => new Date(),
+  onBack,
+  onUse,
+}: Props) {
   const [pages, setPagesState] = useState(initial);
   // The list as of right now, for the photo queue, which outlives a render.
   const pagesRef = useRef(initial);
@@ -173,7 +180,8 @@ export function ScanPages({ pages: initial, loadScanner = defaultLoad, makeScanP
     );
   }
 
-  const turn = (id: string) => setPages(pagesRef.current.map((p) => (p.id === id ? { ...p, turn: ((p.turn + 90) % 360) as ScanPage['turn'] } : p)));
+  const turn = (id: string) =>
+    setPages(pagesRef.current.map((p) => (p.id === id ? { ...p, turn: ((p.turn + 90) % 360) as ScanPage['turn'] } : p)));
   const remove = (id: string) => {
     if (viewing === id) setViewing(null);
     setPages(pagesRef.current.filter((p) => p.id !== id));
@@ -198,7 +206,11 @@ export function ScanPages({ pages: initial, loadScanner = defaultLoad, makeScanP
         const bytes = await makeScanPdf(part.pages, scanTakenAt(taken));
         if (bytes.length > MAX_UPLOAD_BYTES) {
           const size = `${megabytes(bytes.length)} MB, over the ${megabytes(MAX_UPLOAD_BYTES)} MB limit`;
-          setProblem(parts.length === 1 ? `These pages come to ${size}. Remove some pages, or save them as two documents.` : `Part ${part.index} comes to ${size}. Remove some pages.`);
+          setProblem(
+            parts.length === 1
+              ? `These pages come to ${size}. Remove some pages, or save them as two documents.`
+              : `Part ${part.index} comes to ${size}. Remove some pages.`,
+          );
           return;
         }
         const scanPart = part.of > 1 ? { index: part.index, of: part.of } : undefined;
@@ -221,7 +233,11 @@ export function ScanPages({ pages: initial, loadScanner = defaultLoad, makeScanP
   const busy = working !== null || building;
   return (
     <div className="scan">
-      {problem && <p role="alert" className="message message--error">{problem}</p>}
+      {problem && (
+        <p role="alert" className="message message--error">
+          {problem}
+        </p>
+      )}
       {working && <p role="status">{working}</p>}
       {!scanner ? (
         !problem && <p role="status">Getting the scanner ready…</p>
@@ -267,22 +283,38 @@ export function ScanPages({ pages: initial, loadScanner = defaultLoad, makeScanP
             <>
               {viewing === null && (
                 <>
-                  <p>Take a photo of each page, in order. Lay the page flat on a dark, plain surface in good light, and keep the whole page in the photo.</p>
+                  <p>
+                    Take a photo of each page, in order. Lay the page flat on a dark, plain surface in good light, and keep the whole page
+                    in the photo.
+                  </p>
                   {full ? (
-                    <p>A scan can have at most 100 pages, saved as Part 1 and Part 2. Use these pages, then scan the rest as a new document.</p>
+                    <p>
+                      A scan can have at most 100 pages, saved as Part 1 and Part 2. Use these pages, then scan the rest as a new document.
+                    </p>
                   ) : (
                     <div className="scan__add">
-                      <label className="button" htmlFor="scan-camera">{pages.length === 0 ? 'Take a photo' : 'Take another page'}</label>
-                      <label className="button button--light" htmlFor="scan-picker">Add photos already taken</label>
+                      <label className="button" htmlFor="scan-camera">
+                        {pages.length === 0 ? 'Take a photo' : 'Take another page'}
+                      </label>
+                      <label className="button button--light" htmlFor="scan-picker">
+                        Add photos already taken
+                      </label>
                     </div>
                   )}
                   {sample && !full && (
                     <div className="scan__add">
-                      <button type="button" className="button button--light" disabled={busy} onClick={() => void useSample(1)}>Use a sample page (demo)</button>
-                      <button type="button" className="button button--light" disabled={busy} onClick={() => void useSample(10)}>Use 10 sample pages (demo)</button>
+                      <button type="button" className="button button--light" disabled={busy} onClick={() => void useSample(1)}>
+                        Use a sample page (demo)
+                      </button>
+                      <button type="button" className="button button--light" disabled={busy} onClick={() => void useSample(10)}>
+                        Use 10 sample pages (demo)
+                      </button>
                     </div>
                   )}
-                  <p className="muted">If the camera does not open, allow this browser to use the camera in the phone's settings, or use Add photos already taken.</p>
+                  <p className="muted">
+                    If the camera does not open, allow this browser to use the camera in the phone's settings, or use Add photos already
+                    taken.
+                  </p>
                   {pages.length > MAX_SCAN_PAGES && (
                     <p role="status">This scan will be saved as Part 1 and Part 2. Only an Other document can be saved in parts.</p>
                   )}
@@ -307,7 +339,9 @@ export function ScanPages({ pages: initial, loadScanner = defaultLoad, makeScanP
       )}
       {!checking && viewing === null && (
         <div className="dialog__actions">
-          <button type="button" className="button button--light" disabled={building} onClick={() => onBack(pagesRef.current)}>Back</button>
+          <button type="button" className="button button--light" disabled={building} onClick={() => onBack(pagesRef.current)}>
+            Back
+          </button>
           <button type="button" className="button" disabled={!scanner || pages.length === 0 || busy} onClick={() => void usePages()}>
             {building ? 'Preparing…' : 'Use these pages'}
           </button>

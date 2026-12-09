@@ -32,7 +32,8 @@ export const ocrTiming = { stepMs: OCR_PAGE_MS, totalMs: OCR_TOTAL_MS };
  * that waits too long for its turn throws SERVICE_BUSY; a worker that cannot start throws PdfWorkerFailed.
  */
 export async function extractText(input: Uint8Array, opts: { pages: number[] | 'first30' }): Promise<TextRead | Refused> {
-  const pages = opts.pages === 'first30' ? Array.from({ length: READ_TEXT_PAGES }, (_, i) => i + 1) : [...new Set(opts.pages)].sort((a, b) => a - b);
+  const pages =
+    opts.pages === 'first30' ? Array.from({ length: READ_TEXT_PAGES }, (_, i) => i + 1) : [...new Set(opts.pages)].sort((a, b) => a - b);
   const outcome = await readerSlots.run(() =>
     runPdfWorker<TextRead | Refused>(
       readerWorkerFiles.text,

@@ -38,7 +38,9 @@ async function split(): Promise<unknown> {
   const indices = Array.from({ length: last - first + 1 }, (_, i) => first - 1 + i);
   for (const page of await out.copyPages(src, indices)) out.addPage(page);
   // A last check that nothing but the asked-for pages came along.
-  const carried = out.context.enumerateIndirectObjects().filter(([, o]) => o instanceof PDFDict && o.get(PDFName.of('Type')) === PDFName.of('Page'));
+  const carried = out.context
+    .enumerateIndirectObjects()
+    .filter(([, o]) => o instanceof PDFDict && o.get(PDFName.of('Type')) === PDFName.of('Page'));
   if (carried.length !== indices.length) return { refused: 'unreadable' };
   parentPort!.postMessage({ step: 1, save: true });
   return { bytes: await out.save({ useObjectStreams: false }) };

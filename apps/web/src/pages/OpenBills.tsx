@@ -107,7 +107,9 @@ export function OpenBills() {
         <h1>Open Bills</h1>
         <div role="alert" className="message message--error">
           <p>{list.error.message}</p>
-          <button type="button" className="button" onClick={() => void list.refetch()}>Try again</button>
+          <button type="button" className="button" onClick={() => void list.refetch()}>
+            Try again
+          </button>
         </div>
       </>
     );
@@ -118,10 +120,14 @@ export function OpenBills() {
         <h1>Open Bills</h1>
         {canFile && (
           <>
-            <button type="button" className="button page-head__action" onClick={() => open({ kind: 'add' })}>Add document</button>
+            <button type="button" className="button page-head__action" onClick={() => open({ kind: 'add' })}>
+              Add document
+            </button>
             {/* Below 720 px this is the bar fixed to the bottom of the screen while bills are ticked; above, it sits in the page head. */}
             <div ref={setBarElement} className="attach-bar" data-ticked={picked.length > 0}>
-              <p id={`${headings}-hint`} className="muted attach-bar__text" role="status">{attachHint}</p>
+              <p id={`${headings}-hint`} className="muted attach-bar__text" role="status">
+                {attachHint}
+              </p>
               <button type="button" className="button" disabled={!canAttach} aria-describedby={`${headings}-hint`} onClick={openAttach}>
                 Attach receipt
               </button>
@@ -129,14 +135,22 @@ export function OpenBills() {
           </>
         )}
       </div>
-      {notice && <p role="status" className="message message--ok">{notice}</p>}
+      {notice && (
+        <p role="status" className="message message--ok">
+          {notice}
+        </p>
+      )}
       {list.isError && (
-        <p role="alert" className="message message--error">{list.error.message}</p>
+        <p role="alert" className="message message--error">
+          {list.error.message}
+        </p>
       )}
       {canFile && waiting.length > 0 && (
         <>
           <p className="message message--note" role="status">
-            {waiting.length === 1 ? 'There is 1 receipt waiting to be attached.' : `There are ${plural(waiting.length, 'receipt')} waiting to be attached.`}
+            {waiting.length === 1
+              ? 'There is 1 receipt waiting to be attached.'
+              : `There are ${plural(waiting.length, 'receipt')} waiting to be attached.`}
           </p>
           <ReceiptsWaiting receipts={waiting} onAttach={(receipt) => open({ kind: 'attachWaiting', receipt })} onSaved={setNotice} />
         </>
@@ -144,32 +158,63 @@ export function OpenBills() {
 
       <label className="field">
         <span>Find an open bill</span>
-        <input type="search" value={text} onChange={(e) => setText(e.target.value)} autoComplete="off" enterKeyHint="search" autoCapitalize="none" autoCorrect="off" spellCheck={false} />
+        <input
+          type="search"
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          autoComplete="off"
+          enterKeyHint="search"
+          autoCapitalize="none"
+          autoCorrect="off"
+          spellCheck={false}
+        />
       </label>
 
       {!data && <p role="status">Loading open bills…</p>}
       {data && (
         <>
           <div ref={vendorRow} role="group" aria-label="Vendors" className="vendor-buttons strip">
-            <button type="button" className="vendor-button" aria-pressed={vendorId === null} onClick={() => setVendorId(null)}>All vendors</button>
+            <button type="button" className="vendor-button" aria-pressed={vendorId === null} onClick={() => setVendorId(null)}>
+              All vendors
+            </button>
             {data.vendors.map((v) => (
-              <button key={v.vendorId} type="button" className="vendor-button" aria-pressed={vendorId === v.vendorId} onClick={() => setVendorId(v.vendorId)}>
+              <button
+                key={v.vendorId}
+                type="button"
+                className="vendor-button"
+                aria-pressed={vendorId === v.vendorId}
+                onClick={() => setVendorId(v.vendorId)}
+              >
                 {v.vendorName} <span className="vendor-button__count">{v.count}</span>
               </button>
             ))}
           </div>
 
-          {data.total > 0 && !refreshing && <p className="muted" role="status">Showing {data.shown} of {data.total} open bills</p>}
+          {data.total > 0 && !refreshing && (
+            <p className="muted" role="status">
+              Showing {data.shown} of {data.total} open bills
+            </p>
+          )}
           {refreshing && <p role="status">Loading open bills…</p>}
           {data.total === 0 && <p className="card">There are no open bills.{canFile && ' Use Add document to add one.'}</p>}
-          {data.total > 0 && data.shown === 0 && !refreshing && <p className="card">No open bills match. Try fewer letters, or choose All vendors.</p>}
+          {data.total > 0 && data.shown === 0 && !refreshing && (
+            <p className="card">No open bills match. Try fewer letters, or choose All vendors.</p>
+          )}
 
           {data.groups.map((g) => (
             <section key={g.vendorId} className="bill-group" aria-labelledby={`${headings}-${g.vendorId}`}>
               <h2 id={`${headings}-${g.vendorId}`}>{g.vendorName}</h2>
               <ul className="bills">
                 {g.bills.map((b) => (
-                  <BillRow key={b.id} bill={b} canFile={canFile} ticked={ticked.has(b.id)} onTick={(on) => toggle(b.id, on)} onFiled={setNotice} onSaved={setNotice} />
+                  <BillRow
+                    key={b.id}
+                    bill={b}
+                    canFile={canFile}
+                    ticked={ticked.has(b.id)}
+                    onTick={(on) => toggle(b.id, on)}
+                    onFiled={setNotice}
+                    onSaved={setNotice}
+                  />
                 ))}
               </ul>
             </section>

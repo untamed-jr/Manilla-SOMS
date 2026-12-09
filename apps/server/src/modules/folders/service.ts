@@ -16,7 +16,14 @@ export { findVendor, listVendors, resolveVendor, type Vendor } from './vendors.t
 import { addVendorAlias, findVendor, lockVendorKey } from './vendors.ts';
 export { ensureYear, listYears, requireYearOpen, type YearSummary } from './years.ts';
 export { bringBackIfArchived, lockFolderRow, resolveVendorFolder, type Folder, type FolderChoice } from './vendor-folder.ts';
-import { bringBackIfArchived, folderAuditView as auditView, lockFolderRow, lockFolderTitle, lockVendorFolder, type Folder } from './vendor-folder.ts';
+import {
+  bringBackIfArchived,
+  folderAuditView as auditView,
+  lockFolderRow,
+  lockFolderTitle,
+  lockVendorFolder,
+  type Folder,
+} from './vendor-folder.ts';
 
 const yearSchema = z.number().int().min(1900).max(2200);
 const titleSchema = z.string().trim().min(1, 'A folder needs a title.').max(200);
@@ -87,13 +94,7 @@ async function folderStats(db: Db, ctx: Ctx, ids: string[]): Promise<Map<string,
     })
     .from(documents)
     .leftJoin(bundles, eq(bundles.id, documents.bundleId))
-    .where(
-      and(
-        eq(documents.organizationId, ctx.orgId),
-        inArray(documents.location, ['folder', 'bundle']),
-        inArray(folderOf, ids),
-      ),
-    )
+    .where(and(eq(documents.organizationId, ctx.orgId), inArray(documents.location, ['folder', 'bundle']), inArray(folderOf, ids)))
     .groupBy(folderOf);
   const bundleStats = await db
     .select({ folderId: bundles.folderId, n: sql<number>`count(*)::int` })
@@ -113,7 +114,13 @@ async function folderStats(db: Db, ctx: Ctx, ids: string[]): Promise<Map<string,
   const docById = new Map(docStats.map((d) => [d.folderId, d]));
   const bundleById = new Map(bundleStats.map((b) => [b.folderId, b.n]));
   return new Map(
-    ids.map((id) => [id, { itemCount: (docById.get(id)?.direct ?? 0) + (bundleById.get(id) ?? 0) + (carriedById.get(id) ?? 0), lastFiledOn: docById.get(id)?.lastFiledOn ?? null }]),
+    ids.map((id) => [
+      id,
+      {
+        itemCount: (docById.get(id)?.direct ?? 0) + (bundleById.get(id) ?? 0) + (carriedById.get(id) ?? 0),
+        lastFiledOn: docById.get(id)?.lastFiledOn ?? null,
+      },
+    ]),
   );
 }
 
@@ -128,19 +135,21 @@ export async function getFolder(db: Db, ctx: Ctx, id: string): Promise<FolderDet
   return { id: row.id, title: row.title, year: row.year, vendorId: row.vendorId, archived: row.archivedAt !== null, itemCount };
 }
 
-export async function listFolders(
-  db: Db,
-  ctx: Ctx,
-  year: number,
-  filter: z.infer<typeof listFoldersQuery>,
-): Promise<FolderListItem[]> {
+export async function listFolders(db: Db, ctx: Ctx, year: number, filter: z.infer<typeof listFoldersQuery>): Promise<FolderListItem[]> {
   const conditions = [eq(folders.organizationId, ctx.orgId), eq(folders.year, year)];
   conditions.push(filter.archived === 'true' ? sql`${folders.archivedAt} is not null` : isNull(folders.archivedAt));
   if (filter.q) conditions.push(sql`position(${filter.q.toLowerCase()} in lower(${folders.title})) > 0`);
   if (filter.letter) conditions.push(sql`lower(left(${folders.title}, 1)) = ${filter.letter.toLowerCase()}`);
-  const rows = await db.select().from(folders).where(and(...conditions));
+  const rows = await db
+    .select()
+    .from(folders)
+    .where(and(...conditions));
   if (rows.length === 0) return [];
-  const stats = await folderStats(db, ctx, rows.map((r) => r.id));
+  const stats = await folderStats(
+    db,
+    ctx,
+    rows.map((r) => r.id),
+  );
 
   return rows
     .map((r) => toItem(r, stats.get(r.id)?.itemCount ?? 0, stats.get(r.id)?.lastFiledOn ?? null))
@@ -216,10 +225,7 @@ export async function createFolder(db: Db, ctx: Ctx, input: CreateFolderInput): 
       }
       return bringBackInstead(tx, ctx, vendorFolder.folder, input.confirmUnarchive);
     }
-    const [row] = await tx
-      .insert(folders)
-      .values({ organizationId: ctx.orgId, year: input.year, title: input.title })
-      .returning();
+    const [row] = await tx.insert(folders).values({ organizationId: ctx.orgId, year: input.year, title: input.title }).returning();
     await recordAudit(tx, ctx, {
       action: 'folder.create',
       entityType: 'folder',
@@ -248,7 +254,10 @@ export async function updateFolder(db: Db, ctx: Ctx, id: string, input: UpdateFo
     // A folder's year never changes, so it can be read before the row is locked.
     if (input.title !== undefined) {
       await lockVendorKey(tx, ctx, normalizeVendorName(input.title));
-      const [unlocked] = await tx.select({ year: folders.year }).from(folders).where(and(eq(folders.id, id), eq(folders.organizationId, ctx.orgId)));
+      const [unlocked] = await tx
+        .select({ year: folders.year })
+        .from(folders)
+        .where(and(eq(folders.id, id), eq(folders.organizationId, ctx.orgId)));
       if (unlocked) {
         await lockSpelledVendorFolder(tx, ctx, unlocked.year, input.title);
         await lockFolderTitle(tx, ctx, unlocked.year, input.title);

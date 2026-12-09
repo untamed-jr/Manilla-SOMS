@@ -31,12 +31,21 @@ function pageFrom(source: File, choice?: { use: 'page' | 'whole'; corners?: unkn
   };
 }
 
-function setup(over: { pages?: ScanPage[]; make?: (pages: ScanPage[]) => Promise<Uint8Array>; prepare?: (file: File, choice?: never) => Promise<ScanPage> } = {}) {
+function setup(
+  over: {
+    pages?: ScanPage[];
+    make?: (pages: ScanPage[]) => Promise<Uint8Array>;
+    prepare?: (file: File, choice?: never) => Promise<ScanPage>;
+  } = {},
+) {
   const prepared: string[] = [];
   const preparePhoto = vi.fn(async (file: File, choice?: { use: 'page' | 'whole'; corners?: unknown }) => {
     prepared.push(file.name);
     if (file.name === 'broken.jpg') {
-      throw Object.assign(new Error('This photo could not be opened here. Take it again with the camera, or add it with Choose a file instead.'), { name: 'PhotoError' });
+      throw Object.assign(
+        new Error('This photo could not be opened here. Take it again with the camera, or add it with Choose a file instead.'),
+        { name: 'PhotoError' },
+      );
     }
     return pageFrom(file, choice);
   });
@@ -73,7 +82,9 @@ describe('Scan pages', () => {
   it('shows "Getting the scanner ready…" until the scanner has loaded', async () => {
     let release!: () => void;
     const gate = new Promise<void>((r) => (release = r));
-    render(<ScanPages pages={[]} loadScanner={async () => (await gate, { preparePhoto: vi.fn() as never })} onBack={vi.fn()} onUse={vi.fn()} />);
+    render(
+      <ScanPages pages={[]} loadScanner={async () => (await gate, { preparePhoto: vi.fn() as never })} onBack={vi.fn()} onUse={vi.fn()} />,
+    );
     expect(screen.getByText('Getting the scanner ready…')).toBeInTheDocument();
     expect(screen.queryByLabelText('Take a photo')).not.toBeInTheDocument();
     release();
@@ -84,7 +95,11 @@ describe('Scan pages', () => {
     setup();
     await ready();
     expect(screen.getByText(/Lay the page flat on a dark, plain surface in good light/)).toBeInTheDocument();
-    expect(screen.getByText("If the camera does not open, allow this browser to use the camera in the phone's settings, or use Add photos already taken.")).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "If the camera does not open, allow this browser to use the camera in the phone's settings, or use Add photos already taken.",
+      ),
+    ).toBeInTheDocument();
     expect(camera()).toHaveAttribute('accept', 'image/*');
     expect(camera()).toHaveAttribute('capture', 'environment');
     expect(camera()).not.toHaveAttribute('multiple');
@@ -138,7 +153,9 @@ describe('Scan pages', () => {
     const { user } = setup();
     await takePhoto(user, 'a.jpg');
     expect(await screen.findByRole('heading', { name: 'Check page 1' })).toBeInTheDocument();
-    expect(screen.getByText('Manila found the page and straightened it. Make sure the whole page is there and readable.')).toBeInTheDocument();
+    expect(
+      screen.getByText('Manila found the page and straightened it. Make sure the whole page is there and readable.'),
+    ).toBeInTheDocument();
     for (const name of ['Use this page', 'Use the whole photo', 'Retake']) expect(screen.getByRole('button', { name })).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Use this page' }));
     expect(await screen.findByText('Page 1 of 1')).toBeInTheDocument();
@@ -157,13 +174,21 @@ describe('Scan pages', () => {
   it('explains not found and cut off, and offers Use the whole photo and Retake only', async () => {
     const { user } = setup();
     await takePhoto(user, 'flat.jpg');
-    expect(await screen.findByText('Manila could not find the edges of this page. Retake it on a darker, plain surface, or use the whole photo.')).toBeInTheDocument();
+    expect(
+      await screen.findByText(
+        'Manila could not find the edges of this page. Retake it on a darker, plain surface, or use the whole photo.',
+      ),
+    ).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Use this page' })).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Use the whole photo' }));
     expect(await screen.findByText('Page 1 of 1')).toBeInTheDocument();
 
     await takePhoto(user, 'edge.jpg');
-    expect(await screen.findByText('Part of the page seems to be outside the photo. Retake it with the whole page in view, or use the whole photo.')).toBeInTheDocument();
+    expect(
+      await screen.findByText(
+        'Part of the page seems to be outside the photo. Retake it with the whole page in view, or use the whole photo.',
+      ),
+    ).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Check page 2' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Use this page' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Retake' })).toBeInTheDocument();
@@ -256,7 +281,9 @@ describe('Scan pages', () => {
   it('says plainly when a photo cannot be used, and keeps the other pages', async () => {
     const { user } = setup();
     await addAll(user, ['a.jpg', 'broken.jpg', 'b.jpg']);
-    expect(await screen.findByRole('alert')).toHaveTextContent('This photo could not be opened here. Take it again with the camera, or add it with Choose a file instead.');
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'This photo could not be opened here. Take it again with the camera, or add it with Choose a file instead.',
+    );
     expect(await screen.findByText('Page 2 of 2')).toBeInTheDocument();
   });
 
@@ -268,7 +295,11 @@ describe('Scan pages', () => {
     expect(screen.queryByRole('heading', { name: 'Part 1' })).not.toBeInTheDocument();
     await user.upload(picker(), photo('extra.jpg'));
     await screen.findByText('Page 51 of 51');
-    expect(screen.getByText('This scan will be saved as Part 1 and Part 2. Only an Other document can be saved in parts.').closest('[role="status"]')).not.toBeNull();
+    expect(
+      screen
+        .getByText('This scan will be saved as Part 1 and Part 2. Only an Other document can be saved in parts.')
+        .closest('[role="status"]'),
+    ).not.toBeNull();
     expect(screen.getByRole('heading', { name: 'Part 1' })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Part 2' })).toBeInTheDocument();
     const part2 = screen.getByRole('heading', { name: 'Part 2' }).parentElement!;
@@ -281,7 +312,11 @@ describe('Scan pages', () => {
     await addAll(user, names(103));
     await screen.findByText('Page 100 of 100');
     expect(prepared).toHaveLength(100);
-    expect(screen.getByText('A scan can have at most 100 pages, saved as Part 1 and Part 2. Use these pages, then scan the rest as a new document.')).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        'A scan can have at most 100 pages, saved as Part 1 and Part 2. Use these pages, then scan the rest as a new document.',
+      ),
+    ).toBeInTheDocument();
     expect(screen.queryByLabelText('Take another page')).not.toBeInTheDocument();
     expect(screen.queryByLabelText('Add photos already taken')).not.toBeInTheDocument();
   }, 30_000);
@@ -310,8 +345,14 @@ describe('Scan pages', () => {
     await waitFor(() => expect(onUse).toHaveBeenCalledTimes(1));
     expect((makeScanPdf.mock.calls as unknown as [ScanPage[]][]).map((c) => c[0].length)).toEqual([50, 1]);
     const [, uploads] = onUse.mock.calls[0]!;
-    expect(uploads.map((u: { file: File }) => u.file.name)).toEqual(['Scan 2027-01-14 10.32, part 1 of 2.pdf', 'Scan 2027-01-14 10.32, part 2 of 2.pdf']);
-    expect(uploads.map((u: { scanPart: unknown }) => u.scanPart)).toEqual([{ index: 1, of: 2 }, { index: 2, of: 2 }]);
+    expect(uploads.map((u: { file: File }) => u.file.name)).toEqual([
+      'Scan 2027-01-14 10.32, part 1 of 2.pdf',
+      'Scan 2027-01-14 10.32, part 2 of 2.pdf',
+    ]);
+    expect(uploads.map((u: { scanPart: unknown }) => u.scanPart)).toEqual([
+      { index: 1, of: 2 },
+      { index: 2, of: 2 },
+    ]);
     expect(uploads.map((u: { pages: number }) => u.pages)).toEqual([50, 1]);
     expect(new Set(uploads.map((u: { uploadKey: string }) => u.uploadKey)).size).toBe(2);
   }, 30_000);
@@ -331,7 +372,9 @@ describe('Scan pages', () => {
     await addAll(user, ['a.jpg']);
     await screen.findByText('Page 1 of 1');
     await user.click(screen.getByRole('button', { name: 'Use these pages' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('These pages come to 51 MB, over the 50 MB limit. Remove some pages, or save them as two documents.');
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'These pages come to 51 MB, over the 50 MB limit. Remove some pages, or save them as two documents.',
+    );
     expect(onUse).not.toHaveBeenCalled();
   });
 

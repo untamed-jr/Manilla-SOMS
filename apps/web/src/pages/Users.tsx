@@ -51,7 +51,15 @@ function UserDialog({ person, onClose }: { person: UserRow | null; onClose: () =
       <form onSubmit={submit}>
         <label className="field">
           <span>Username</span>
-          <input value={person ? person.username : username} onChange={(e) => setUsername(e.target.value)} disabled={person !== null} autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck={false} />
+          <input
+            value={person ? person.username : username}
+            onChange={(e) => setUsername(e.target.value)}
+            disabled={person !== null}
+            autoComplete="off"
+            autoCapitalize="none"
+            autoCorrect="off"
+            spellCheck={false}
+          />
         </label>
         <label className="field">
           <span>Display name</span>
@@ -85,14 +93,24 @@ function UserDialog({ person, onClose }: { person: UserRow | null; onClose: () =
             aria-describedby="password-rule"
           />
         </label>
-        <p id="password-rule" className="choice__hint">A password needs at least 12 characters. A few ordinary words strung together work well.</p>
+        <p id="password-rule" className="choice__hint">
+          A password needs at least 12 characters. A few ordinary words strung together work well.
+        </p>
         <button type="button" className="button button--light" aria-pressed={showPassword} onClick={() => setShowPassword((v) => !v)}>
           {showPassword ? 'Hide password' : 'Show password'}
         </button>
-        {save.error && <p role="alert" className="message message--error">{refusalText(save.error)}</p>}
+        {save.error && (
+          <p role="alert" className="message message--error">
+            {refusalText(save.error)}
+          </p>
+        )}
         <div className="dialog__actions">
-          <button type="button" className="button button--light" disabled={save.isPending} onClick={onClose}>Cancel</button>
-          <button type="submit" className="button" disabled={save.isPending}>{save.isPending ? 'Saving…' : person ? 'Save' : 'Add user'}</button>
+          <button type="button" className="button button--light" disabled={save.isPending} onClick={onClose}>
+            Cancel
+          </button>
+          <button type="submit" className="button" disabled={save.isPending}>
+            {save.isPending ? 'Saving…' : person ? 'Save' : 'Add user'}
+          </button>
         </div>
       </form>
     </Dialog>
@@ -125,24 +143,41 @@ export function Users() {
     queryKey: ['users'],
     queryFn: () => api.get<{ users: UserRow[]; addressesPaused: boolean }>('/api/users'),
     // While anyone is waiting, look again now and then so the tag goes away by itself when the wait ends.
-    refetchInterval: (query) => (query.state.data?.addressesPaused || query.state.data?.users.some((u) => u.signInPausedUntil) ? 10_000 : false),
+    refetchInterval: (query) =>
+      query.state.data?.addressesPaused || query.state.data?.users.some((u) => u.signInPausedUntil) ? 10_000 : false,
   });
 
   return (
     <>
       <div className="page-head">
         <h1>Users</h1>
-        <button type="button" className="button page-head__action" onClick={() => setDialog({ person: null })}>Add user</button>
+        <button type="button" className="button page-head__action" onClick={() => setDialog({ person: null })}>
+          Add user
+        </button>
       </div>
-      {list.isError && <p role="alert" className="message message--error">{list.error.message}</p>}
+      {list.isError && (
+        <p role="alert" className="message message--error">
+          {list.error.message}
+        </p>
+      )}
       {list.data?.addressesPaused && (
         <p className="message">
           Sign-ins from an address are paused.{' '}
-          <button type="button" className="button button--light" disabled={resetAll.isPending} onClick={() => resetAll.mutate()}>Reset all sign-in waits</button>
+          <button type="button" className="button button--light" disabled={resetAll.isPending} onClick={() => resetAll.mutate()}>
+            Reset all sign-in waits
+          </button>
         </p>
       )}
-      {(reset.error ?? resetAll.error) && <p role="alert" className="message message--error">{refusalText((reset.error ?? resetAll.error)!)}</p>}
-      {resetDone && !reset.error && !resetAll.error && <p role="status" className="message">{resetDone}</p>}
+      {(reset.error ?? resetAll.error) && (
+        <p role="alert" className="message message--error">
+          {refusalText((reset.error ?? resetAll.error)!)}
+        </p>
+      )}
+      {resetDone && !reset.error && !resetAll.error && (
+        <p role="status" className="message">
+          {resetDone}
+        </p>
+      )}
       {list.isPending && <p role="status">Loading users…</p>}
       {list.data && (
         <ul className="items" aria-label="Users">
@@ -154,10 +189,27 @@ export function Users() {
                 <span className="tag">{u.active ? 'Active' : 'Inactive'}</span>
                 {u.signInPausedUntil && <span className="tag">Sign-in paused</span>}
               </div>
-              <p className="muted">Username: <span className="mono">{u.username}</span></p>
+              <p className="muted">
+                Username: <span className="mono">{u.username}</span>
+              </p>
               <div className="doc__actions">
-                <button type="button" className="button button--light" aria-label={`Edit ${u.displayName}`} onClick={() => setDialog({ person: u })}>Edit</button>
-                <button type="button" className="button button--light" aria-label={`Reset sign-in attempts for ${u.displayName}`} disabled={reset.isPending} onClick={() => reset.mutate(u)}>Reset sign-in attempts</button>
+                <button
+                  type="button"
+                  className="button button--light"
+                  aria-label={`Edit ${u.displayName}`}
+                  onClick={() => setDialog({ person: u })}
+                >
+                  Edit
+                </button>
+                <button
+                  type="button"
+                  className="button button--light"
+                  aria-label={`Reset sign-in attempts for ${u.displayName}`}
+                  disabled={reset.isPending}
+                  onClick={() => reset.mutate(u)}
+                >
+                  Reset sign-in attempts
+                </button>
               </div>
             </li>
           ))}

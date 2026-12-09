@@ -27,18 +27,25 @@ export type Judged = { corners: Corners; score: number; cutOff: false } | { corn
 
 const bandOf = (map: EdgeMap): Band => ({ x: map.width * BORDER_SHARE, y: map.height * BORDER_SHARE });
 const nearBorder = (p: Point, map: EdgeMap) =>
-  p.x <= map.width * BORDER_SHARE || p.y <= map.height * BORDER_SHARE || p.x >= map.width * (1 - BORDER_SHARE) || p.y >= map.height * (1 - BORDER_SHARE);
+  p.x <= map.width * BORDER_SHARE ||
+  p.y <= map.height * BORDER_SHARE ||
+  p.x >= map.width * (1 - BORDER_SHARE) ||
+  p.y >= map.height * (1 - BORDER_SHARE);
 
 /** The angle at `at` between the sides to `prev` and `next`, in degrees. */
 function angleAt(prev: Point, at: Point, next: Point): number {
-  const ax = prev.x - at.x, ay = prev.y - at.y, bx = next.x - at.x, by = next.y - at.y;
+  const ax = prev.x - at.x,
+    ay = prev.y - at.y,
+    bx = next.x - at.x,
+    by = next.y - at.y;
   return (Math.acos(Math.max(-1, Math.min(1, (ax * bx + ay * by) / (Math.hypot(ax, ay) * Math.hypot(bx, by))))) * 180) / Math.PI;
 }
 
 /** Clockwise on the screen and convex: every turn from one side to the next is to the right. */
 function convexClockwise(ring: Point[]): boolean {
   return ring.every((at, i) => {
-    const prev = ring[(i + ring.length - 1) % ring.length]!, next = ring[(i + 1) % ring.length]!;
+    const prev = ring[(i + ring.length - 1) % ring.length]!,
+      next = ring[(i + 1) % ring.length]!;
     return (at.x - prev.x) * (next.y - at.y) - (at.y - prev.y) * (next.x - at.x) > 0;
   });
 }
@@ -68,7 +75,8 @@ function checkSides(ring: Point[], map: EdgeMap, minSides: number, gray?: GrayIm
   const steps: number[] = [];
   let weakest = 1;
   for (let i = 0; i < ring.length; i++) {
-    const a = ring[i]!, b = ring[(i + 1) % ring.length]!;
+    const a = ring[i]!,
+      b = ring[(i + 1) % ring.length]!;
     const e = segmentEvidence(a, b, map, bandOf(map), gray);
     const len = Math.hypot(b.x - a.x, b.y - a.y);
     counted.push(len >= MIN_SIDE * Math.hypot(map.width, map.height) && e.counted >= MIN_COUNTED * len);
@@ -114,9 +122,12 @@ export function judgeQuad(q: Corners, map: EdgeMap, gray: GrayImage): Judged | n
 function simplify(hull: Point[]): Point[] {
   const ring = [...hull];
   for (;;) {
-    let drop = -1, closest = 2;
+    let drop = -1,
+      closest = 2;
     for (let i = 0; i < ring.length && ring.length > 3; i++) {
-      const prev = ring[(i + ring.length - 1) % ring.length]!, at = ring[i]!, next = ring[(i + 1) % ring.length]!;
+      const prev = ring[(i + ring.length - 1) % ring.length]!,
+        at = ring[i]!,
+        next = ring[(i + 1) % ring.length]!;
       const len = Math.hypot(next.x - prev.x, next.y - prev.y);
       const off = Math.abs((at.x - prev.x) * (next.y - prev.y) - (at.y - prev.y) * (next.x - prev.x)) / len;
       if (off <= closest) [closest, drop] = [off, i];

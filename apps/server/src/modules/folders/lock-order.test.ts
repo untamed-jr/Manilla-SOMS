@@ -34,7 +34,10 @@ afterEach(async () => {
 
 async function marlowe() {
   await t.db.insert(years).values({ organizationId: TEST_ORG_ID, year: 2027 }).onConflictDoNothing();
-  const [v] = await t.db.insert(vendors).values({ organizationId: TEST_ORG_ID, name: 'Marlowe', nameKey: normalizeVendorName('Marlowe') }).returning();
+  const [v] = await t.db
+    .insert(vendors)
+    .values({ organizationId: TEST_ORG_ID, name: 'Marlowe', nameKey: normalizeVendorName('Marlowe') })
+    .returning();
   return v!;
 }
 
@@ -46,14 +49,14 @@ describe('the order of the folder locks (vendor and year, then folder name)', ()
     expect(taken).toEqual([`vendor-folder:${m.id}:2027`, 'folder-name:2027:marlowe, inc.']);
   });
 
-  it('takes no vendor lock for a name that is not a vendor\'s spelling', async () => {
+  it("takes no vendor lock for a name that is not a vendor's spelling", async () => {
     const { ctx } = await t.as('filer');
     await marlowe();
     await createFolder(t.db, ctx, { year: 2027, title: 'Tax papers' });
     expect(taken).toEqual(['folder-name:2027:tax papers']);
   });
 
-  it('does the same when a hand-made folder is renamed to a vendor\'s spelling', async () => {
+  it("does the same when a hand-made folder is renamed to a vendor's spelling", async () => {
     const { ctx } = await t.as('admin');
     const m = await marlowe();
     const [f] = await t.db.insert(folders).values({ organizationId: TEST_ORG_ID, year: 2027, title: 'Misc' }).returning();

@@ -79,7 +79,10 @@ function largestPicture(pdf: Document, page: PDFPage): Pic | 'not read' | null {
 }
 
 /** The picture made upright, grey, at most `maxSide` pixels on its long side, as a PNG; and its size in pixels. */
-async function preparePicture(pic: Pic, opts: { orientation: boolean; turn: number }): Promise<{ png: Buffer; width: number; height: number }> {
+async function preparePicture(
+  pic: Pic,
+  opts: { orientation: boolean; turn: number },
+): Promise<{ png: Buffer; width: number; height: number }> {
   let image = pic.raw ? sharp(pic.bytes, { raw: pic.raw, limitInputPixels: maxPixels }) : sharp(pic.bytes, { limitInputPixels: maxPixels });
   if (opts.orientation) image = image.rotate(); // the photo's own orientation tag
   let out = await image
@@ -116,7 +119,9 @@ type Core = {
 };
 
 // A WebAssembly program that only runs where the machine has SIMD; the plain build is the fallback.
-const SIMD = new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0, 1, 5, 1, 96, 0, 1, 123, 3, 2, 1, 0, 10, 10, 1, 8, 0, 65, 0, 253, 15, 253, 98, 11]);
+const SIMD = new Uint8Array([
+  0, 97, 115, 109, 1, 0, 0, 0, 1, 5, 1, 96, 0, 1, 123, 3, 2, 1, 0, 10, 10, 1, 8, 0, 65, 0, 253, 15, 253, 98, 11,
+]);
 
 /** The engine or its data could not be loaded: a fault of the server, never of the file, so the worker fails loudly. */
 class EngineError extends Error {}
@@ -137,7 +142,9 @@ async function loadEngine() {
   const require = createRequire(import.meta.url);
   const coreDir = dirname(require.resolve('tesseract.js-core/package.json'));
   const dataDir = dirname(require.resolve('@tesseract.js-data/eng/package.json'));
-  const factory = require(join(coreDir, WebAssembly.validate(SIMD) ? 'tesseract-core-simd-lstm.js' : 'tesseract-core-lstm.js')) as (init: object) => Promise<Core>;
+  const factory = require(join(coreDir, WebAssembly.validate(SIMD) ? 'tesseract-core-simd-lstm.js' : 'tesseract-core-lstm.js')) as (
+    init: object,
+  ) => Promise<Core>;
   const core = await factory({});
   core.FS.writeFile('/eng.traineddata', gunzipSync(readFileSync(join(dataDir, '4.0.0_best_int', 'eng.traineddata.gz'))));
   const api = new core.TessBaseAPI();
@@ -184,7 +191,13 @@ async function recognise(png: Buffer): Promise<{ x: number; y: number; w: number
 // picture's pixels are stretched to the page size. A picture covering only part of a page gets positions off by that
 // stretch; the layout step only compares positions, so this is accepted.
 /** Reads one prepared picture as a page of words in points: `pageW` by `pageH` is the size the picture is shown at. */
-async function readPage(number: number, picture: { png: Buffer; width: number; height: number }, pageW: number, pageH: number, budget: number) {
+async function readPage(
+  number: number,
+  picture: { png: Buffer; width: number; height: number },
+  pageW: number,
+  pageH: number,
+  budget: number,
+) {
   const found = await recognise(picture.png);
   const words: Word[] = [];
   const sx = pageW / picture.width;

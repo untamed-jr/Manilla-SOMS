@@ -50,7 +50,8 @@ function pageJpeg(p: PdfPage, n: number): Uint8Array {
  * (apps/server/src/modules/documents/scan.ts). Throws for no pages or more than MAX_SCAN_PAGES.
  */
 export async function makeScanPdf(pages: PdfPage[], takenAt: string): Promise<Uint8Array> {
-  if (pages.length < 1 || pages.length > MAX_SCAN_PAGES) throw new Error(`A scan PDF has 1 to ${MAX_SCAN_PAGES} pages (got ${pages.length}).`);
+  if (pages.length < 1 || pages.length > MAX_SCAN_PAGES)
+    throw new Error(`A scan PDF has 1 to ${MAX_SCAN_PAGES} pages (got ${pages.length}).`);
   // Every page is checked before pdf-lib is even fetched.
   const jpegs = pages.map((p, i) => pageJpeg(p, i + 1));
   const { PDFDocument, degrees } = await import('pdf-lib');

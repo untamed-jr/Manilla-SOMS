@@ -31,7 +31,11 @@ describe('Slots: only a few heavy jobs at once, and nobody waits forever', () =>
 
   it('frees the slot when a job fails', async () => {
     const slots = new Slots(1, 1000, 'busy');
-    await expect(slots.run(async () => { throw new Error('boom'); })).rejects.toThrow('boom');
+    await expect(
+      slots.run(async () => {
+        throw new Error('boom');
+      }),
+    ).rejects.toThrow('boom');
     expect(await slots.run(async () => 'ok')).toBe('ok');
   });
 

@@ -26,7 +26,19 @@ const TITLE_BELOW_PT = 60;
 /** The top half of a letter-size page, where a title is printed. */
 const TOP_HALF_PT = 396;
 /** The columns that make a header row the head of an item table, whose "Total" column holds lines, not the total. */
-const ITEM_COLUMNS = new Set(['qty', 'quantity', 'price', 'unitprice', 'rate', 'description', 'item', 'itemno', 'itemnumber', 'partnumber', 'uom']);
+const ITEM_COLUMNS = new Set([
+  'qty',
+  'quantity',
+  'price',
+  'unitprice',
+  'rate',
+  'description',
+  'item',
+  'itemno',
+  'itemnumber',
+  'partnumber',
+  'uom',
+]);
 const MONEY_ROLES = new Set<Role>(['total', 'due', 'paid', 'subtotal']);
 /** At most this many paid invoices are listed, and amounts weighed with no total label, so hostile text stays cheap. */
 const MAX_PAID = 50;
@@ -114,7 +126,8 @@ function best<T>(doc: Doc, roles: Role[], parse: (s: string) => T | null, order:
     const value = parse(c.text);
     if (value === null) continue;
     done = c;
-    const better = !pick || c.strength > pick.c.strength || (c.strength === pick.c.strength && order === 'last' && laterThan(doc, c, pick.c));
+    const better =
+      !pick || c.strength > pick.c.strength || (c.strength === pick.c.strength && order === 'last' && laterThan(doc, c, pick.c));
     if (better) pick = { value, c };
   }
   return pick ? pick.value : null;
@@ -159,7 +172,10 @@ function spacedLetters(text: string): string {
 
 function titleKind(text: string): Title['kind'] | null {
   if (text === '' || /:\s*$/.test(text) || LABELS.has(normalizeLabel(text))) return null;
-  const words = text.toLowerCase().split(/[^a-z]+/).filter(Boolean);
+  const words = text
+    .toLowerCase()
+    .split(/[^a-z]+/)
+    .filter(Boolean);
   if (words.length === 0 || words.length > 4 || words.some((w) => NOT_TITLE_WORDS.has(w))) return null;
   const joined = words.join(' ');
   return TITLE_WORDS.find((t) => t.words.test(joined))?.kind ?? null;
@@ -230,7 +246,8 @@ function rehabPo(doc: Doc): string | null {
 function invoiceTotal(doc: Doc): number | null {
   const keep = (c: Cand) => !c.tableColumn && !inChargesBlock(doc, c);
   // On a statement (a balance carried over is printed), the amount due is a running balance: only new charges count.
-  if (doc.matches.some((m) => 'priorBalance' in m.roles)) return best(doc, ['total'], parseMoney, 'last', (c) => keep(c) && c.strength >= 3);
+  if (doc.matches.some((m) => 'priorBalance' in m.roles))
+    return best(doc, ['total'], parseMoney, 'last', (c) => keep(c) && c.strength >= 3);
   const total = best(doc, ['total'], parseMoney, 'last', keep) ?? best(doc, ['due'], parseMoney, 'last', keep);
   if (total !== null) return total;
   return doc.matches.some((m) => 'total' in m.roles || 'due' in m.roles) ? null : unlabelledTotal(doc);
@@ -284,7 +301,9 @@ function paidInvoices(doc: Doc): string[] {
       if (n && out.size < MAX_PAID) out.set(normalizeInvoiceNumber(n), n);
     }
   };
-  const heads: { li: number; ci: number; m: Match | null }[] = doc.matches.filter((m) => 'paidInvoice' in m.roles).map((m) => ({ li: m.li, ci: m.ci, m }));
+  const heads: { li: number; ci: number; m: Match | null }[] = doc.matches
+    .filter((m) => 'paidInvoice' in m.roles)
+    .map((m) => ({ li: m.li, ci: m.ci, m }));
   doc.lines.forEach((line, li) =>
     line.cells.forEach((c, ci) => {
       if (normalizeLabel(c.text) === 'invoice' && line.header) heads.push({ li, ci, m: null });

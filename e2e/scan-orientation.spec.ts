@@ -33,7 +33,14 @@ function decodedSize(page: Page, photo: number[], mode: Mode) {
 }
 
 /** Decodes, draws on a canvas with `setTransform` and `drawImage` at the given size, and reads the four quarters. */
-function drawAndRead(page: Page, photo: number[], mode: Mode, t: Transform, drawn: { width: number; height: number }, out: { width: number; height: number }) {
+function drawAndRead(
+  page: Page,
+  photo: number[],
+  mode: Mode,
+  t: Transform,
+  drawn: { width: number; height: number },
+  out: { width: number; height: number },
+) {
   return page.evaluate(
     async ({ bytes, t, drawn, out }) => {
       const blob = new Blob([new Uint8Array(bytes)], { type: 'image/jpeg' });
@@ -45,7 +52,9 @@ function drawAndRead(page: Page, photo: number[], mode: Mode, t: Transform, draw
       ctx.setTransform(t.a, t.b, t.c, t.d, t.e, t.f);
       ctx.drawImage(bitmap, 0, 0, drawn.width, drawn.height);
       bitmap.close();
-      const at = (fx: number, fy: number) => [...ctx.getImageData(Math.floor(out.width * fx), Math.floor(out.height * fy), 1, 1).data.slice(0, 3)];
+      const at = (fx: number, fy: number) => [
+        ...ctx.getImageData(Math.floor(out.width * fx), Math.floor(out.height * fy), 1, 1).data.slice(0, 3),
+      ];
       const quarters = { tl: at(0.25, 0.25), tr: at(0.75, 0.25), bl: at(0.25, 0.75), br: at(0.75, 0.75) };
       canvas.width = 0;
       canvas.height = 0;
@@ -80,7 +89,10 @@ test('every one of the eight orientations comes out upright exactly once, whethe
       const quarters = await drawAndRead(page, bytes, mode, uprightTransform(apply, drawn.width, drawn.height), drawn, out);
       for (const [name, colour] of Object.entries(QUARTERS)) {
         const got = quarters[name as keyof typeof quarters];
-        expect(got.every((v, i) => Math.abs(v - colour[i]!) <= 30), `orientation ${n}, ${mode}: ${name} is ${got.join(',')}`).toBe(true);
+        expect(
+          got.every((v, i) => Math.abs(v - colour[i]!) <= 30),
+          `orientation ${n}, ${mode}: ${name} is ${got.join(',')}`,
+        ).toBe(true);
       }
     }
   }

@@ -59,17 +59,23 @@ describe('parseDollars (properties)', () => {
   });
 
   it('refuses a text with a letter in it, with a plain message', () => {
-    const text = fc.tuple(fc.stringMatching(/^[0-9]{0,6}$/), fc.constantFrom('a', 'x', 'e', 'O', ' dollars'), fc.stringMatching(/^[0-9]{0,4}$/));
+    const text = fc.tuple(
+      fc.stringMatching(/^[0-9]{0,6}$/),
+      fc.constantFrom('a', 'x', 'e', 'O', ' dollars'),
+      fc.stringMatching(/^[0-9]{0,4}$/),
+    );
     fc.assert(fc.property(text, ([a, mid, b]) => !parseDollars(a + mid + b).ok));
   });
 });
 
 describe('formatMoneyText (properties)', () => {
   it('is idempotent: formatting an already formatted box changes nothing, for typed amounts and for any text at all', () => {
-    fc.assert(fc.property(fc.string(), fc.boolean(), (text, credit) => {
-      const once = formatMoneyText(text, credit);
-      expect(formatMoneyText(once, credit)).toBe(once);
-    }));
+    fc.assert(
+      fc.property(fc.string(), fc.boolean(), (text, credit) => {
+        const once = formatMoneyText(text, credit);
+        expect(formatMoneyText(once, credit)).toBe(once);
+      }),
+    );
     fc.assert(
       fc.property(dollars, twoDigits, fc.boolean(), (d, c, credit) => {
         const once = formatMoneyText(`${d}.${c}`, credit);
@@ -93,7 +99,11 @@ describe('formatMoneyText (properties)', () => {
   });
 
   it('leaves text that is not an amount exactly as typed', () => {
-    const notAmount = fc.tuple(fc.stringMatching(/^[0-9]{0,6}$/), fc.constantFrom('a', 'x', '#', '..', '1.234', ' dollars'), fc.stringMatching(/^[0-9]{0,4}$/));
+    const notAmount = fc.tuple(
+      fc.stringMatching(/^[0-9]{0,6}$/),
+      fc.constantFrom('a', 'x', '#', '..', '1.234', ' dollars'),
+      fc.stringMatching(/^[0-9]{0,4}$/),
+    );
     fc.assert(
       fc.property(notAmount, fc.boolean(), ([a, mid, b], credit) => {
         const text = a + mid + b;

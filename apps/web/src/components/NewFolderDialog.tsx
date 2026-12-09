@@ -32,10 +32,18 @@ export function NewFolderDialog({ year, onClose }: Props) {
           <span>Folder name</span>
           <input value={name} onChange={(e) => setName(e.target.value)} autoComplete="off" autoCapitalize="words" />
         </label>
-        {create.error && <p role="alert" className="message message--error">{create.error.message}</p>}
+        {create.error && (
+          <p role="alert" className="message message--error">
+            {create.error.message}
+          </p>
+        )}
         <div className="dialog__actions">
-          <button type="button" className="button button--light" disabled={create.busy} onClick={onClose}>Cancel</button>
-          <button type="submit" className="button" disabled={create.busy}>{create.busy ? 'Saving…' : 'Create folder'}</button>
+          <button type="button" className="button button--light" disabled={create.busy} onClick={onClose}>
+            Cancel
+          </button>
+          <button type="submit" className="button" disabled={create.busy}>
+            {create.busy ? 'Saving…' : 'Create folder'}
+          </button>
         </div>
       </form>
     </Dialog>

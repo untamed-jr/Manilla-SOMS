@@ -27,7 +27,13 @@ const bills = (): FakeBill[] => [
 ];
 
 /** Palmwood already has its folder for 2026, and nothing else does. */
-const palmwood2026 = (over: Partial<FakeFolder> = {}): FakeFolder => ({ id: 'folder-palmwood-2026', year: 2026, title: 'Palmwood', vendorId: VENDOR, ...over });
+const palmwood2026 = (over: Partial<FakeFolder> = {}): FakeFolder => ({
+  id: 'folder-palmwood-2026',
+  year: 2026,
+  title: 'Palmwood',
+  vendorId: VENDOR,
+  ...over,
+});
 
 async function openBillsPage(folders: FakeFolder[] = [palmwood2026()], extra: FakeOptions = {}) {
   const sent = useFakeApi({ user: makeUser('filer'), openBills: bills(), folders, ...extra });
@@ -128,8 +134,12 @@ describe('Add document: filing directly', () => {
     await fillInvoice(user, { vendor: 'Marlowe', number: 'M-1', date: '2026-11-02', total: '0.00', direct: true });
     await save(user);
     await user.click(await dialog().findByRole('button', { name: 'Use an existing folder' }));
-    await screen.findByText('Matches the vendor\'s name');
-    expect(dialog().getAllByRole('button').map((b) => b.textContent)).toEqual(['Marlowe', 'Acme', 'Back']);
+    await screen.findByText("Matches the vendor's name");
+    expect(
+      dialog()
+        .getAllByRole('button')
+        .map((b) => b.textContent),
+    ).toEqual(['Marlowe', 'Acme', 'Back']);
     await user.click(dialog().getByRole('button', { name: 'Marlowe' }));
     await gone();
     expect(sent.cabinet.uploads[1]!.meta).toMatchObject({ useFolderId: 'hand-marlowe' });
@@ -165,7 +175,10 @@ describe('Add document: filing directly', () => {
     await gone();
     expect(sent.cabinet.uploads).toHaveLength(2);
     expect(sent.cabinet.uploads[0]!.meta).not.toHaveProperty('confirmFileWithAmount');
-    expect(sent.cabinet.uploads[1]!.meta).toMatchObject({ confirmFileWithAmount: true, noPaymentReason: { code: 'other', text: 'Vendor error' } });
+    expect(sent.cabinet.uploads[1]!.meta).toMatchObject({
+      confirmFileWithAmount: true,
+      noPaymentReason: { code: 'other', text: 'Vendor error' },
+    });
   });
 
   it('keeps the dollar-amount answers while the folder is asked next', async () => {
@@ -209,7 +222,12 @@ describe('Attach receipt: the folder question', () => {
     await user.click(dialog().getByRole('button', { name: 'Create the folder' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     const [first, second] = sent.bills.bundleRequests.map((r) => r.body);
-    expect(second).toMatchObject({ invoiceIds: first!.invoiceIds, creditMemoIds: first!.creditMemoIds, receiptIds: first!.receiptIds, confirmCreateFolder: true });
+    expect(second).toMatchObject({
+      invoiceIds: first!.invoiceIds,
+      creditMemoIds: first!.creditMemoIds,
+      receiptIds: first!.receiptIds,
+      confirmCreateFolder: true,
+    });
     expect(sent.cabinet.uploads).toHaveLength(1);
     expect(await screen.findByText('Filed in the Palmwood folder for 2027.')).toBeInTheDocument();
   });
@@ -244,7 +262,10 @@ describe('File directly on a bill', () => {
   });
 
   it('asks one plain question for a $0.00 invoice, and sends nothing until File directly', async () => {
-    const { sent, user } = await openBillsPage([palmwood2026(), { id: 'marlowe-2026', year: 2026, title: 'Marlowe', vendorId: 'vendor-marlowe' }]);
+    const { sent, user } = await openBillsPage([
+      palmwood2026(),
+      { id: 'marlowe-2026', year: 2026, title: 'Marlowe', vendorId: 'vendor-marlowe' },
+    ]);
     await fileDirectly(user, 'INV-300', 'Marlowe');
     expect(await screen.findByRole('heading', { name: 'File directly?' })).toBeInTheDocument();
     expect(dialog().getByText('File invoice INV-300 from Marlowe directly, with no payment?')).toBeInTheDocument();
@@ -308,8 +329,18 @@ describe('Trash: Restore asks the same questions', () => {
     await user.click(await screen.findByRole('button', { name: /^Restore/ }));
     return { sent, user };
   }
-  const missing = { code: 'FOLDER_NOT_FOUND', message: 'Palmwood has no folder in 2026 yet.', details: { vendorId: 'v', vendorName: 'Palmwood', year: 2026, handMadeCandidates: [] }, answeredBy: ['confirmCreateFolder', 'useFolderId'] };
-  const archived = { code: 'FOLDER_ARCHIVED', message: 'That folder is archived. Bring it back?', details: { folderId: 'f', title: 'Palmwood', year: 2026 }, answeredBy: ['confirmUnarchive'] };
+  const missing = {
+    code: 'FOLDER_NOT_FOUND',
+    message: 'Palmwood has no folder in 2026 yet.',
+    details: { vendorId: 'v', vendorName: 'Palmwood', year: 2026, handMadeCandidates: [] },
+    answeredBy: ['confirmCreateFolder', 'useFolderId'],
+  };
+  const archived = {
+    code: 'FOLDER_ARCHIVED',
+    message: 'That folder is archived. Bring it back?',
+    details: { folderId: 'f', title: 'Palmwood', year: 2026 },
+    answeredBy: ['confirmUnarchive'],
+  };
 
   it('sends the first restore with no answer, then restores after Create the folder', async () => {
     const { sent, user } = await openTrash({ a: [missing] });
@@ -337,7 +368,11 @@ describe('Trash: Restore asks the same questions', () => {
 
 describe('Drawer: + New folder', () => {
   it('offers to bring an archived folder back when the new name matches it', async () => {
-    const sent = useFakeApi({ user: makeUser('filer'), openBills: 0, folders: [{ id: 'old', year: 2026, title: 'Marlowe', archived: true }] });
+    const sent = useFakeApi({
+      user: makeUser('filer'),
+      openBills: 0,
+      folders: [{ id: 'old', year: 2026, title: 'Marlowe', archived: true }],
+    });
     const user = userEvent.setup();
     renderApp('/years/2026');
     await user.click(await screen.findByRole('button', { name: '+ New folder' }));
@@ -396,7 +431,11 @@ describe('Bundle receipts: the folder question', () => {
     ],
   });
   async function openBundleFolder() {
-    const sent = useFakeApi({ user: makeUser('filer'), folders: [folder2027()], openBills: [{ vendorName: 'Palmwood', invoiceNumber: 'INV-400', docDate: '2026-12-20', totalCents: 0 }] });
+    const sent = useFakeApi({
+      user: makeUser('filer'),
+      folders: [folder2027()],
+      openBills: [{ vendorName: 'Palmwood', invoiceNumber: 'INV-400', docDate: '2026-12-20', totalCents: 0 }],
+    });
     const user = userEvent.setup();
     renderApp(`/folders/${FOLDER_ID}`);
     await screen.findByText('Receipt Jan 14, 2027');
@@ -408,7 +447,7 @@ describe('Bundle receipts: the folder question', () => {
     await user.type(dialog().getByLabelText(`Amount paid for ${name}`), '0.00');
   }
 
-  it('Replace receipt: a receipt dated in the year before asks for that year\'s folder, resending the same receipt', async () => {
+  it("Replace receipt: a receipt dated in the year before asks for that year's folder, resending the same receipt", async () => {
     const { sent, user } = await openBundleFolder();
     await user.click(screen.getByRole('button', { name: /Palmwood/ }));
     await user.click(screen.getByRole('button', { name: /Replace receipt/ }));
@@ -445,6 +484,11 @@ describe('Bundle receipts: the folder question', () => {
     expect(ask).not.toHaveProperty('confirmCreateFolder');
     expect(rest).toHaveLength(2);
     expect(rest[0]).not.toHaveProperty('confirmCreateFolder');
-    expect(rest[1]).toMatchObject({ invoiceIds: rest[0]!.invoiceIds, receiptId: rest[0]!.receiptId, confirmMultipleReceipts: true, confirmCreateFolder: true });
+    expect(rest[1]).toMatchObject({
+      invoiceIds: rest[0]!.invoiceIds,
+      receiptId: rest[0]!.receiptId,
+      confirmMultipleReceipts: true,
+      confirmCreateFolder: true,
+    });
   });
 });

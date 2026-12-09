@@ -26,7 +26,10 @@ const vendorIds = new Map<string, string>();
 async function vendor(name: string, orgId = TEST_ORG_ID): Promise<string> {
   const k = `${orgId}:${name}`;
   if (!vendorIds.has(k)) {
-    const [v] = await t.db.insert(vendors).values({ organizationId: orgId, name, nameKey: normalizeVendorName(name) }).returning();
+    const [v] = await t.db
+      .insert(vendors)
+      .values({ organizationId: orgId, name, nameKey: normalizeVendorName(name) })
+      .returning();
     vendorIds.set(k, v!.id);
   }
   return vendorIds.get(k)!;
@@ -95,16 +98,25 @@ describe('GET /api/receipts-waiting', () => {
     const res = await waiting(filer);
     expect(res.statusCode).toBe(200);
     expect(res.json().receipts.map((r: any) => r.id)).toEqual([a0.id, a1.id, a2.id, b.id]);
-    expect(res.json().receipts[0]).toMatchObject({ type: 'receipt', vendorName: 'apple', docDate: '2027-01-05', totalCents: 100, location: 'unattached' });
+    expect(res.json().receipts[0]).toMatchObject({
+      type: 'receipt',
+      vendorName: 'apple',
+      docDate: '2027-01-05',
+      totalCents: 100,
+      location: 'unattached',
+    });
     expect((await waiting(admin)).json().receipts).toHaveLength(4);
   });
 
-  it('counts exactly what it lists, also for a receipt whose vendor is not this organization\'s', async () => {
+  it("counts exactly what it lists, also for a receipt whose vendor is not this organization's", async () => {
     await doc('Palmwood');
     const [other] = await t.db.insert(organizations).values({ name: 'Other' }).returning();
     const stray = await doc('Palmwood');
     // A row pointing at another organization's vendor cannot be shown, so it cannot be counted either.
-    await t.db.update(documents).set({ vendorId: await vendor('Theirs', other!.id) }).where(eq(documents.id, stray.id));
+    await t.db
+      .update(documents)
+      .set({ vendorId: await vendor('Theirs', other!.id) })
+      .where(eq(documents.id, stray.id));
     const listed = (await waiting(filer)).json().receipts.length;
     expect(listed).toBe(1);
     expect((await count(filer)).json().receiptsWaiting).toBe(listed);
@@ -116,7 +128,10 @@ describe('GET /api/receipts-waiting', () => {
 
   it('refuses viewers, even when they may see Open Bills', async () => {
     await doc('Palmwood');
-    for (const [who, label] of [[viewer, 'default'], [viewer, 'setting on']] as const) {
+    for (const [who, label] of [
+      [viewer, 'default'],
+      [viewer, 'setting on'],
+    ] as const) {
       if (label === 'setting on') {
         await admin.inject({ method: 'PUT', url: '/api/settings/viewers_see_open_bills', payload: { value: true } });
       }
@@ -167,7 +182,7 @@ describe('GET /api/open-bills/count', () => {
     expect(res.json()).toEqual({ openBills: 1, receiptsWaiting: null });
   });
 
-  it('does not let another organization\'s setting open the count to viewers', async () => {
+  it("does not let another organization's setting open the count to viewers", async () => {
     const [other] = await t.db.insert(organizations).values({ name: 'Other' }).returning();
     await t.db.insert(settings).values({ organizationId: other!.id, key: 'viewers_see_open_bills', value: true });
     expect((await count(viewer)).statusCode).toBe(403);

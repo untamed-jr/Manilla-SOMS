@@ -38,7 +38,9 @@ export class FakeMailbox implements MailConnector {
   private folderState = new Map<string, FolderState>();
 
   constructor(o: { folders: { path: string; special?: MailFolder['special'] }[]; emails?: { folder: string; email: SeedEmail }[] }) {
-    o.folders.forEach((f, i) => this.folderState.set(f.path, { path: f.path, special: f.special ?? null, uidValidity: String(1000 + i), next: 1, emails: [] }));
+    o.folders.forEach((f, i) =>
+      this.folderState.set(f.path, { path: f.path, special: f.special ?? null, uidValidity: String(1000 + i), next: 1, emails: [] }),
+    );
     o.emails?.forEach((e) => this.addEmail(e.folder, e.email));
   }
 
@@ -46,7 +48,11 @@ export class FakeMailbox implements MailConnector {
     const f = this.folder(folder);
     const size = (email.text ?? email.html ?? '').length + (email.attachments ?? []).reduce((n, a) => n + a.bytes.length, 0);
     const date = new Date(email.date ?? Date.now()).toISOString();
-    const stored: Stored = { ...email, uid: f.next++, key: messageKey({ messageId: email.messageId ?? null, from: email.from.toLowerCase(), date, subject: email.subject, size }) };
+    const stored: Stored = {
+      ...email,
+      uid: f.next++,
+      key: messageKey({ messageId: email.messageId ?? null, from: email.from.toLowerCase(), date, subject: email.subject, size }),
+    };
     f.emails.push(stored);
     return { folder, uidValidity: f.uidValidity, uid: stored.uid };
   }
@@ -179,7 +185,15 @@ export class FakeMailbox implements MailConnector {
     this.sent.push(mail);
     const sentFolder = [...this.folderState.values()].find((f) => f.special === 'sent');
     if (mail.saveToSent && sentFolder) {
-      this.addEmail(sentFolder.path, { from: 'accounting@example.com', to: mail.to, subject: mail.subject, text: mail.text, date: new Date().toISOString(), seen: true, attachments: mail.attachments });
+      this.addEmail(sentFolder.path, {
+        from: 'accounting@example.com',
+        to: mail.to,
+        subject: mail.subject,
+        text: mail.text,
+        date: new Date().toISOString(),
+        seen: true,
+        attachments: mail.attachments,
+      });
     }
   }
 

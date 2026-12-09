@@ -73,7 +73,14 @@ export async function suggestFor(db: Db, ctx: Ctx, dataDir: string, receiptId: s
   const [receipt] = await db
     .select()
     .from(documents)
-    .where(and(eq(documents.organizationId, ctx.orgId), eq(documents.id, receiptId), eq(documents.type, 'receipt'), ne(documents.location, 'trash')));
+    .where(
+      and(
+        eq(documents.organizationId, ctx.orgId),
+        eq(documents.id, receiptId),
+        eq(documents.type, 'receipt'),
+        ne(documents.location, 'trash'),
+      ),
+    );
   if (!receipt) throw new AppError('NOT_FOUND', 'That receipt could not be found.');
   if (!receipt.vendorId) return NONE;
 
@@ -92,7 +99,9 @@ export async function suggestFor(db: Db, ctx: Ctx, dataDir: string, receiptId: s
     )
     .orderBy(asc(documents.docDate), asc(documents.invoiceNumberKey), asc(documents.id));
   const bills: Bill[] = rows.flatMap((d) =>
-    (d.type === 'invoice' || d.type === 'credit_memo') && d.totalCents !== null ? [{ id: d.id, type: d.type, key: d.invoiceNumberKey ?? '', cents: d.totalCents }] : [],
+    (d.type === 'invoice' || d.type === 'credit_memo') && d.totalCents !== null
+      ? [{ id: d.id, type: d.type, key: d.invoiceNumberKey ?? '', cents: d.totalCents }]
+      : [],
   );
   if (bills.length === 0) return NONE;
 
@@ -109,7 +118,10 @@ export async function suggestFor(db: Db, ctx: Ctx, dataDir: string, receiptId: s
     const inText = numbersIn(reading);
     const hits = bills.filter((b) => b.key !== '' && (named.has(b.key) || (b.key.length >= MIN_TEXT_NUMBER && inText.has(b.key))));
     if (hits.length > 0) {
-      return { invoiceIds: hits.filter((b) => b.type === 'invoice').map((b) => b.id), creditMemoIds: hits.filter((b) => b.type === 'credit_memo').map((b) => b.id) };
+      return {
+        invoiceIds: hits.filter((b) => b.type === 'invoice').map((b) => b.id),
+        creditMemoIds: hits.filter((b) => b.type === 'credit_memo').map((b) => b.id),
+      };
     }
   }
   return receipt.totalCents !== null && receipt.totalCents > 0 ? byAmount(bills, receipt.totalCents) : NONE;

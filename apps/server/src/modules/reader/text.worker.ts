@@ -21,9 +21,12 @@ type Item = { str: string; transform: number[]; width: number };
 type Word = { page: number; x: number; y: number; w: number; h: number; text: string };
 
 const IMAGE_OPS = new Set<number>(
-  [pdfjs.OPS.paintImageXObject, pdfjs.OPS.paintInlineImageXObject, pdfjs.OPS.paintImageXObjectRepeat, pdfjs.OPS.paintImageMaskXObject].filter(
-    (op): op is number => typeof op === 'number',
-  ),
+  [
+    pdfjs.OPS.paintImageXObject,
+    pdfjs.OPS.paintInlineImageXObject,
+    pdfjs.OPS.paintImageXObjectRepeat,
+    pdfjs.OPS.paintImageMaskXObject,
+  ].filter((op): op is number => typeof op === 'number'),
 );
 
 /** The words of one text item: its characters laid along the item's width, a word getting the span of its characters. */

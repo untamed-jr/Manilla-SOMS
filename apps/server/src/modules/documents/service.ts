@@ -102,7 +102,11 @@ function holdOf(d: DocRow): DocumentDto['hold'] {
 /** A part's pages in its original, and the original's name; null for a document that was not split from a PDF. */
 function splitOf(d: DocRow): DocumentDto['splitFrom'] {
   if (d.splitFromSha256 === null || d.splitFirstPage === null || d.splitLastPage === null) return null;
-  return { first: d.splitFirstPage, last: d.splitLastPage, originalName: originalNameOf(d.originalName, d.splitFirstPage, d.splitLastPage) };
+  return {
+    first: d.splitFirstPage,
+    last: d.splitLastPage,
+    originalName: originalNameOf(d.originalName, d.splitFirstPage, d.splitLastPage),
+  };
 }
 
 /** What the audit trail keeps about a document: its details, never the file itself. */
@@ -127,7 +131,10 @@ export function describe(d: DocumentDto): string {
 export function checkTotalSign(type: DocumentType, totalCents: number): void {
   if (!Number.isSafeInteger(totalCents)) throw new AppError('VALIDATION', 'A total must be a whole number of cents.');
   if (!totalSignAllowed(type, totalCents)) {
-    throw new AppError('VALIDATION', type === 'credit_memo' ? 'A credit memo is an amount below zero.' : 'Only a credit memo can be below zero.');
+    throw new AppError(
+      'VALIDATION',
+      type === 'credit_memo' ? 'A credit memo is an amount below zero.' : 'Only a credit memo can be below zero.',
+    );
   }
 }
 
@@ -153,7 +160,14 @@ export async function lockInvoiceKey(tx: Tx, ctx: Ctx, vendorId: string, type: D
  * Throws DUPLICATE_INVOICE if this vendor already has a document of the same type (an invoice, or a credit memo) with the
  * same number, ignoring the Trash and `exceptId`. Invoice 100 and credit memo 100 are not duplicates of each other.
  */
-export async function checkDuplicate(tx: Tx, ctx: Ctx, vendorId: string, type: 'invoice' | 'credit_memo', key: string, exceptId?: string): Promise<void> {
+export async function checkDuplicate(
+  tx: Tx,
+  ctx: Ctx,
+  vendorId: string,
+  type: 'invoice' | 'credit_memo',
+  key: string,
+  exceptId?: string,
+): Promise<void> {
   const conditions = [
     eq(documents.organizationId, ctx.orgId),
     eq(documents.vendorId, vendorId),
@@ -162,7 +176,11 @@ export async function checkDuplicate(tx: Tx, ctx: Ctx, vendorId: string, type: '
     ne(documents.location, 'trash'),
   ];
   if (exceptId) conditions.push(ne(documents.id, exceptId));
-  const [dup] = await tx.select({ id: documents.id }).from(documents).where(and(...conditions)).limit(1);
+  const [dup] = await tx
+    .select({ id: documents.id })
+    .from(documents)
+    .where(and(...conditions))
+    .limit(1);
   if (dup) throw new AppError('DUPLICATE_INVOICE', duplicateMessage(type), { existingId: dup.id });
 }
 
@@ -207,7 +225,8 @@ export async function createDocument(
     const type = meta.kind;
     const number = meta.kind === 'invoice' ? meta.invoiceNumber : meta.creditMemoNumber;
     const date = meta.kind === 'invoice' ? meta.invoiceDate : meta.creditMemoDate;
-    if (number.trim() === '') throw new AppError('VALIDATION', `${type === 'credit_memo' ? 'A credit memo' : 'An invoice'} needs a number.`);
+    if (number.trim() === '')
+      throw new AppError('VALIDATION', `${type === 'credit_memo' ? 'A credit memo' : 'An invoice'} needs a number.`);
     checkTotalSign(type, meta.totalCents);
     // The year is read from the text; a calendar date never becomes a Date. A closed year is refused before any question.
     const year = Number(date.slice(0, 4));
@@ -228,7 +247,10 @@ export async function createDocument(
       totalCents: meta.totalCents,
     };
     if (meta.destination === 'open_bills') {
-      [row] = await tx.insert(documents).values({ ...bill, location: 'open_bills' }).returning();
+      [row] = await tx
+        .insert(documents)
+        .values({ ...bill, location: 'open_bills' })
+        .returning();
     } else {
       const reason = requireNoPaymentAnswers(type, meta.totalCents, meta);
       filedDirectly = ` directly, no payment${reasonInWords(reason)}`;
@@ -267,7 +289,13 @@ export async function createDocument(
   const dto = await loadDto(tx, ctx, row!.id);
   // What Manila learns from this save, if it read the file first (plan 3, D6). Named in the audit entry, in this transaction.
   // A part was read as pages of its original, so its reading is kept under the original's fingerprint and its pages.
-  const reading = await learnFromReading(tx, ctx, split?.sha256 ?? file.sha256, split ? { first: split.first, last: split.last } : null, dto);
+  const reading = await learnFromReading(
+    tx,
+    ctx,
+    split?.sha256 ?? file.sha256,
+    split ? { first: split.first, last: split.last } : null,
+    dto,
+  );
   const done = filedDirectly === null ? `added ${describe(dto)}` : `filed ${describe(dto)}${filedDirectly}`;
   // A scan ends with " (scanned, 3 pages)"; its pages and part go in `after`. A part ends with " (pages 3 to 4 of the uploaded file)".
   // A part of a scan reports its own pages, not the whole scan's.

@@ -13,7 +13,10 @@ function apply(m: Matrix3, x: number, y: number): [number, number] {
 // x = (a u + b v + c) / (g u + h v + 1), y = (d u + e v + f) / (g u + h v + 1). A photo pixel is traced back to (u, v) with the
 // inverse matrix (worked out here by cofactors) and painted by `paint`; each pixel averages 3 by 3 samples.
 const CAM = { a: 400, b: 60, c: 100, d: 30, e: 560, f: 80, g: 0.0005, h: 0.0003 };
-function camera(): { corners: Corners; render: (w: number, h: number, paint: (u: number, v: number) => [number, number, number]) => RgbaImage } {
+function camera(): {
+  corners: Corners;
+  render: (w: number, h: number, paint: (u: number, v: number) => [number, number, number]) => RgbaImage;
+} {
   const { a, b, c, d, e, f, g, h } = CAM;
   const fwd = (u: number, v: number) => {
     const s = g * u + h * v + 1;
@@ -23,9 +26,15 @@ function camera(): { corners: Corners; render: (w: number, h: number, paint: (u:
   const m = [a, b, c, d, e, f, g, h, 1];
   const det = m[0]! * (m[4]! * m[8]! - m[5]! * m[7]!) - m[1]! * (m[3]! * m[8]! - m[5]! * m[6]!) + m[2]! * (m[3]! * m[7]! - m[4]! * m[6]!);
   const inv = [
-    (m[4]! * m[8]! - m[5]! * m[7]!), (m[2]! * m[7]! - m[1]! * m[8]!), (m[1]! * m[5]! - m[2]! * m[4]!),
-    (m[5]! * m[6]! - m[3]! * m[8]!), (m[0]! * m[8]! - m[2]! * m[6]!), (m[2]! * m[3]! - m[0]! * m[5]!),
-    (m[3]! * m[7]! - m[4]! * m[6]!), (m[1]! * m[6]! - m[0]! * m[7]!), (m[0]! * m[4]! - m[1]! * m[3]!),
+    m[4]! * m[8]! - m[5]! * m[7]!,
+    m[2]! * m[7]! - m[1]! * m[8]!,
+    m[1]! * m[5]! - m[2]! * m[4]!,
+    m[5]! * m[6]! - m[3]! * m[8]!,
+    m[0]! * m[8]! - m[2]! * m[6]!,
+    m[2]! * m[3]! - m[0]! * m[5]!,
+    m[3]! * m[7]! - m[4]! * m[6]!,
+    m[1]! * m[6]! - m[0]! * m[7]!,
+    m[0]! * m[4]! - m[1]! * m[3]!,
   ].map((x) => x / det);
   const back = (x: number, y: number) => {
     const s = inv[6]! * x + inv[7]! * y + inv[8]!;
@@ -67,7 +76,12 @@ describe('homography', () => {
   it('maps the four corners exactly', () => {
     const { corners } = camera();
     const m = homography(corners, 500, 700);
-    const pairs: [number, number, keyof Corners][] = [[0, 0, 'tl'], [500, 0, 'tr'], [500, 700, 'br'], [0, 700, 'bl']];
+    const pairs: [number, number, keyof Corners][] = [
+      [0, 0, 'tl'],
+      [500, 0, 'tr'],
+      [500, 700, 'br'],
+      [0, 700, 'bl'],
+    ];
     for (const [x, y, k] of pairs) {
       const [px, py] = apply(m, x, y);
       expect(px).toBeCloseTo(corners[k].x, 6);
@@ -111,12 +125,15 @@ describe('warpInStrips', () => {
     const out = await warpInStrips(photo, corners, size, 64, async () => {});
     expect(out.width).toBe(size.width);
     // Where the dark of the vertical line k/8 sits (centre of darkness within a window), on rows well clear of the horizontal lines.
-    const rows = [0.05, 0.2, 0.4, 0.6, 0.8, 0.95].map((t) => Math.round(t * (out.height - 1))).filter((y) => Math.abs(((y / out.height) * 8) % 1 - 0) > 0.08 && Math.abs(((y / out.height) * 8) % 1 - 1) > 0.08);
+    const rows = [0.05, 0.2, 0.4, 0.6, 0.8, 0.95]
+      .map((t) => Math.round(t * (out.height - 1)))
+      .filter((y) => Math.abs((((y / out.height) * 8) % 1) - 0) > 0.08 && Math.abs((((y / out.height) * 8) % 1) - 1) > 0.08);
     expect(rows.length).toBeGreaterThanOrEqual(4);
     for (const k of [2, 4, 6]) {
       const want = (k / 8) * out.width;
       const found = rows.map((y) => {
-        let sw = 0, sx = 0;
+        let sw = 0,
+          sx = 0;
         for (let x = Math.round(want - 0.04 * out.width); x <= Math.round(want + 0.04 * out.width); x++) {
           const dark = 255 - at(out, x, y)[0]!;
           sw += dark;
@@ -131,7 +148,11 @@ describe('warpInStrips', () => {
 
   it('keeps colours: red, blue and yellow patches keep their colour and a grey page stays grey', async () => {
     const { corners, render } = camera();
-    const patches: [number, number, [number, number, number]][] = [[0.2, 0.2, [200, 30, 40]], [0.7, 0.3, [30, 50, 190]], [0.45, 0.7, [230, 210, 20]]];
+    const patches: [number, number, [number, number, number]][] = [
+      [0.2, 0.2, [200, 30, 40]],
+      [0.7, 0.3, [30, 50, 190]],
+      [0.45, 0.7, [230, 210, 20]],
+    ];
     const colourPaint = (u: number, v: number): [number, number, number] => {
       for (const [pu, pv, col] of patches) if (Math.abs(u - pu) < 0.1 && Math.abs(v - pv) < 0.08) return col;
       return [235, 235, 235];

@@ -1,5 +1,21 @@
 import { http, HttpResponse } from 'msw';
-import { FOLDER_ARCHIVED_MESSAGE, MAX_PART_LABEL_LENGTH, naturalCompare, partLabel, SCAN_PART_LABEL_TOO_LONG_MESSAGE, SCAN_PART_NOT_SCAN_MESSAGE, UPLOAD_KEY_REUSED_MESSAGE, type BundleDto, DocumentDto, FolderDetail, FolderItem, FolderListItem, Role, SessionUser, YearSummary } from '@manila/shared';
+import {
+  FOLDER_ARCHIVED_MESSAGE,
+  MAX_PART_LABEL_LENGTH,
+  naturalCompare,
+  partLabel,
+  SCAN_PART_LABEL_TOO_LONG_MESSAGE,
+  SCAN_PART_NOT_SCAN_MESSAGE,
+  UPLOAD_KEY_REUSED_MESSAGE,
+  type BundleDto,
+  DocumentDto,
+  FolderDetail,
+  FolderItem,
+  FolderListItem,
+  Role,
+  SessionUser,
+  YearSummary,
+} from '@manila/shared';
 import type { billsModel } from './bills.ts';
 import { errorBody } from './errors.ts';
 
@@ -115,18 +131,31 @@ export function cabinetHandlers(opts: {
   /** Open bills, receipts and bundles: invoice and receipt uploads and the Trash for an open bill go here. */
   bills: ReturnType<typeof billsModel>;
 }) {
-  const sent: CabinetSent = { created: [], patched: [], deleted: [], uploads: [], origins: [], documentsPatched: [], permanentPosted: [], trashed: [], unfiled: [], listRequests: [] };
+  const sent: CabinetSent = {
+    created: [],
+    patched: [],
+    deleted: [],
+    uploads: [],
+    origins: [],
+    documentsPatched: [],
+    permanentPosted: [],
+    trashed: [],
+    unfiled: [],
+    listRequests: [],
+  };
   // The caller's own objects, so a test can change the cabinet behind the screen's back (as another person would).
   const folders = opts.folders;
   for (const f of folders) f.items ??= [];
   const isClosed = (year: number) => opts.years.some((y) => y.year === year && y.status === 'closed');
-  const closed = (year: number) =>
-    errorBody('YEAR_CLOSED', `${year} is closed. An admin has to reopen it before it can be changed.`, 409);
+  const closed = (year: number) => errorBody('YEAR_CLOSED', `${year} is closed. An admin has to reopen it before it can be changed.`, 409);
   const role = (): Role | undefined => opts.getUser()?.role;
   const mayFile = () => role() === 'admin' || role() === 'filer';
 
   const summary = (f: (typeof folders)[number]): FolderListItem => {
-    const dates = f.items!.flatMap(docsOf).map((d) => d.docDate).filter((d): d is string => d !== null);
+    const dates = f
+      .items!.flatMap(docsOf)
+      .map((d) => d.docDate)
+      .filter((d): d is string => d !== null);
     return {
       id: f.id,
       title: f.title,
@@ -149,7 +178,11 @@ export function cabinetHandlers(opts: {
     if (meta.kind !== 'misc') return opts.bills.upload(meta, name);
     // The server requires the "What is it?" label (trimmed, 1 to 80 characters) and takes nothing but folderId and label.
     const label = typeof meta.label === 'string' ? meta.label.trim() : '';
-    if (label === '' || label.length > 80 || Object.keys(meta).some((k) => !['kind', 'folderId', 'label', 'confirmUnarchive'].includes(k))) {
+    if (
+      label === '' ||
+      label.length > 80 ||
+      Object.keys(meta).some((k) => !['kind', 'folderId', 'label', 'confirmUnarchive'].includes(k))
+    ) {
       return errorBody('VALIDATION', 'Some of the information is missing or not valid.', 400);
     }
     const f = find(meta.folderId);
@@ -200,7 +233,11 @@ export function cabinetHandlers(opts: {
       const archivedSame = folders.find((f) => f.year === body.year && f.archived && f.title.toLowerCase() === title.toLowerCase());
       if (archivedSame) {
         if (body.confirmUnarchive !== true) {
-          return errorBody('FOLDER_ARCHIVED', FOLDER_ARCHIVED_MESSAGE, 409, { folderId: archivedSame.id, title: archivedSame.title, year: body.year });
+          return errorBody('FOLDER_ARCHIVED', FOLDER_ARCHIVED_MESSAGE, 409, {
+            folderId: archivedSame.id,
+            title: archivedSame.title,
+            year: body.year,
+          });
         }
         archivedSame.archived = false;
         sent.created.push({ year: body.year, title });
@@ -265,7 +302,12 @@ export function cabinetHandlers(opts: {
       if (opts.lostUploads?.includes(requests)) return HttpResponse.error();
       const form = await request.formData();
       const file = form.get('file');
-      const posted = JSON.parse(String(form.get('meta'))) as Meta & { uploadKey?: string; source?: string; scanPart?: { index: number; of: number }; split?: { first: number; last: number } };
+      const posted = JSON.parse(String(form.get('meta'))) as Meta & {
+        uploadKey?: string;
+        source?: string;
+        scanPart?: { index: number; of: number };
+        split?: { first: number; last: number };
+      };
       const { uploadKey, source, scanPart, split, ...meta } = posted;
       // Not `instanceof Blob`: the request's file is Node's own kind, not the jsdom one this test world calls Blob.
       if (file === null || typeof file === 'string') return errorBody('VALIDATION', 'Choose a file to upload.', 400);
@@ -278,7 +320,8 @@ export function cabinetHandlers(opts: {
       if (scanPart !== undefined && meta.kind !== 'misc') return invalid();
       if (split !== undefined && (scanPart !== undefined || !/\.pdf$/i.test(name))) return invalid();
       if (scanPart !== undefined && source !== 'scan') return errorBody('VALIDATION', SCAN_PART_NOT_SCAN_MESSAGE, 400);
-      if (scanPart !== undefined && String(meta.label ?? '').trim().length > MAX_PART_LABEL_LENGTH) return errorBody('VALIDATION', SCAN_PART_LABEL_TOO_LONG_MESSAGE, 400);
+      if (scanPart !== undefined && String(meta.label ?? '').trim().length > MAX_PART_LABEL_LENGTH)
+        return errorBody('VALIDATION', SCAN_PART_LABEL_TOO_LONG_MESSAGE, 400);
       if (file.size === 0) return errorBody('UNSUPPORTED_FILE', 'That file is empty.', 400);
       if (!/\.(pdf|jpe?g|png|heic)$/i.test(name)) {
         return errorBody('UNSUPPORTED_FILE', 'Only PDF, JPG, PNG and HEIC files can be stored.', 400);
@@ -293,7 +336,8 @@ export function cabinetHandlers(opts: {
       }
       const answer = await filed(meta, name, source === 'scan' ? scanPart : undefined);
       if (!answer.ok) return answer;
-      if (key !== null) savedByKey.set(key, { document: ((await answer.clone().json()) as { document: DocumentDto }).document, name, size: file.size });
+      if (key !== null)
+        savedByKey.set(key, { document: ((await answer.clone().json()) as { document: DocumentDto }).document, name, size: file.size });
       if (dropReplies > 0) {
         dropReplies -= 1;
         return HttpResponse.error();
@@ -317,7 +361,9 @@ export function cabinetHandlers(opts: {
       if (!body.permanent && body.confirmRemovePermanent !== true) {
         return errorBody('VALIDATION', 'Removing the Permanent tag needs both confirmations.', 400);
       }
-      const doc = folderOfDocument(String(params.id))?.items!.flatMap(docsOf).find((d) => d.id === params.id);
+      const doc = folderOfDocument(String(params.id))
+        ?.items!.flatMap(docsOf)
+        .find((d) => d.id === params.id);
       if (!doc) return errorBody('NOT_FOUND', 'That document could not be found.', 404);
       if (doc.type !== 'misc') return errorBody('VALIDATION', 'Only an other document can be marked Permanent.', 400);
       doc.permanent = body.permanent;

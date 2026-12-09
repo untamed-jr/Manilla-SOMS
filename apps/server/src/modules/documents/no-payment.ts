@@ -14,7 +14,11 @@ export function reasonColumns(reason: NoPaymentReason | null) {
  * and a valid reason. Without them it asks (FILE_WITH_AMOUNT). Returns the reason to keep, or null for a $0.00 invoice,
  * which is filed without the questions and keeps no reason.
  */
-export function requireNoPaymentAnswers(type: 'invoice' | 'credit_memo', totalCents: number, answers: NoPaymentAnswers): NoPaymentReason | null {
+export function requireNoPaymentAnswers(
+  type: 'invoice' | 'credit_memo',
+  totalCents: number,
+  answers: NoPaymentAnswers,
+): NoPaymentReason | null {
   if (totalCents === 0) return null;
   // Checked here as well as by Zod, so a caller that skips the route (the Inbox tray, later) cannot store a bad reason.
   const reason = noPaymentReason.safeParse(answers.noPaymentReason);

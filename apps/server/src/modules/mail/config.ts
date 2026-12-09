@@ -6,7 +6,13 @@ export type MailConfig = {
   smtp: { host: string; port: number };
 };
 
-const REQUIRED = ['MANILA_MAIL_ADDRESS', 'MANILA_MAIL_USER', 'MANILA_MAIL_PASSWORD', 'MANILA_MAIL_IMAP_HOST', 'MANILA_MAIL_SMTP_HOST'] as const;
+const REQUIRED = [
+  'MANILA_MAIL_ADDRESS',
+  'MANILA_MAIL_USER',
+  'MANILA_MAIL_PASSWORD',
+  'MANILA_MAIL_IMAP_HOST',
+  'MANILA_MAIL_SMTP_HOST',
+] as const;
 const PLAIN_PORTS = new Set([25, 143]); // never an unencrypted connection (spec 11.2)
 
 function port(env: NodeJS.ProcessEnv, name: string, fallback: number): number {

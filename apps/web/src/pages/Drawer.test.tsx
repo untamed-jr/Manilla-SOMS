@@ -32,7 +32,10 @@ async function openDrawer(role: Role, folders: FakeFolder[], extra: Parameters<t
   return { sent, user };
 }
 const list = () => screen.getByRole('list', { name: 'Folders' });
-const titles = () => within(list()).getAllByRole('link').map((a) => a.textContent ?? '');
+const titles = () =>
+  within(list())
+    .getAllByRole('link')
+    .map((a) => a.textContent ?? '');
 const dialog = () => screen.findByRole('dialog');
 
 describe('Drawer page', () => {
@@ -209,7 +212,13 @@ describe('Drawer page', () => {
 
   it('counts a Permanent document carried from an earlier year, so no Delete is offered', async () => {
     // The server lists a folder's carried Permanent documents as its items and counts them in itemCount.
-    const carried = documentItem({ permanent: true, vendorId: 'v1', vendorName: 'Palmwood', docDate: '2025-02-01', folderId: 'earlier-folder' });
+    const carried = documentItem({
+      permanent: true,
+      vendorId: 'v1',
+      vendorName: 'Palmwood',
+      docDate: '2025-02-01',
+      folderId: 'earlier-folder',
+    });
     const { user } = await openDrawer('admin', [folder('Palmwood', { vendorId: 'v1', items: [carried] }), folder('Empty One')]);
     expect(within(await screen.findByRole('link', { name: /Palmwood/ })).getByText('1 item')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Options for Palmwood' }));
@@ -304,7 +313,11 @@ describe('Drawer page', () => {
     await user.click(await screen.findByRole('button', { name: 'Options for Beta Medical' }));
     await user.click(screen.getByRole('button', { name: 'Archive' }));
     const box = within(await screen.findByRole('dialog', { name: 'Are you sure?' }));
-    expect(box.getByText('Archive the folder "Beta Medical"? It will be hidden from the drawer. You can bring it back from Show archived folders.')).toBeInTheDocument();
+    expect(
+      box.getByText(
+        'Archive the folder "Beta Medical"? It will be hidden from the drawer. You can bring it back from Show archived folders.',
+      ),
+    ).toBeInTheDocument();
     expect(sent.cabinet.patched).toEqual([]);
     await user.click(box.getByRole('button', { name: 'Archive' }));
     await waitFor(() => expect(screen.queryByRole('link', { name: /Beta Medical/ })).not.toBeInTheDocument());

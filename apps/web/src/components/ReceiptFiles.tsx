@@ -53,8 +53,7 @@ export function useReceiptUploads(vendorName: string, multiple: boolean): Receip
     latest.current = next;
     setEntries(next);
   };
-  const change = (key: number, edit: Partial<ReceiptEntry>) =>
-    commit(latest.current.map((e) => (e.key === key ? { ...e, ...edit } : e)));
+  const change = (key: number, edit: Partial<ReceiptEntry>) => commit(latest.current.map((e) => (e.key === key ? { ...e, ...edit } : e)));
   // The reading of each chosen file, cancelled when the receipt is removed or the window closes.
   const readers = useRef(new Map<number, AbortController>());
   useEffect(() => () => readers.current.forEach((stop) => stop.abort()), []);
@@ -86,7 +85,15 @@ export function useReceiptUploads(vendorName: string, multiple: boolean): Receip
       if (files.length === 0) return;
       // A saved receipt in a one-receipt box stays: it is the receipt that will be used.
       if (!multiple && latest.current[0]?.documentId) return;
-      const fresh = files.map((file): ReceiptEntry => ({ key: ++nextKey, file, uploadKey: newUploadKey(), paymentDate: '', amountText: '', documentId: null, read: { paymentDate: false, amountText: false } }));
+      const fresh = files.map((file): ReceiptEntry => ({
+        key: ++nextKey,
+        file,
+        uploadKey: newUploadKey(),
+        paymentDate: '',
+        amountText: '',
+        documentId: null,
+        read: { paymentDate: false, amountText: false },
+      }));
       const kept = multiple ? [...latest.current, ...fresh] : fresh.slice(0, 1);
       readers.current.forEach((stop, key) => kept.some((e) => e.key === key) || stop.abort());
       commit(kept);
@@ -100,7 +107,13 @@ export function useReceiptUploads(vendorName: string, multiple: boolean): Receip
     update(key, edit) {
       const entry = latest.current.find((e) => e.key === key);
       if (!entry) return;
-      change(key, { ...edit, read: { paymentDate: entry.read.paymentDate && edit.paymentDate === undefined, amountText: entry.read.amountText && edit.amountText === undefined } });
+      change(key, {
+        ...edit,
+        read: {
+          paymentDate: entry.read.paymentDate && edit.paymentDate === undefined,
+          amountText: entry.read.amountText && edit.amountText === undefined,
+        },
+      });
     },
     check() {
       if (latest.current.length === 0) return multiple ? 'Choose at least one receipt file.' : 'Choose the receipt file.';
@@ -172,7 +185,9 @@ export function ReceiptFiles({ uploads, busy }: Props) {
                 <div className="receipt__fields">
                   <div>
                     <label className="field">
-                      <span>Payment date<span className="sr-only"> for {e.file.name}</span></span>
+                      <span>
+                        Payment date<span className="sr-only"> for {e.file.name}</span>
+                      </span>
                       <input
                         type="date"
                         value={e.paymentDate}
@@ -184,7 +199,9 @@ export function ReceiptFiles({ uploads, busy }: Props) {
                   </div>
                   <div>
                     <label className="field">
-                      <span>Amount paid<span className="sr-only"> for {e.file.name}</span></span>
+                      <span>
+                        Amount paid<span className="sr-only"> for {e.file.name}</span>
+                      </span>
                       <MoneyInput
                         required
                         value={e.amountText}

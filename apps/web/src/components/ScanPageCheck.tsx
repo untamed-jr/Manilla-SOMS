@@ -2,7 +2,8 @@ import type { ScanPage } from '../scan/makePdf.ts';
 
 export const PAGE_FOUND_TEXT = 'Manila found the page and straightened it.';
 export const NOT_FOUND_TEXT = 'Manila could not find the edges of this page. Retake it on a darker, plain surface, or use the whole photo.';
-export const CUT_OFF_TEXT = 'Part of the page seems to be outside the photo. Retake it with the whole page in view, or use the whole photo.';
+export const CUT_OFF_TEXT =
+  'Part of the page seems to be outside the photo. Retake it with the whole page in view, or use the whole photo.';
 
 /** What Manila says about a page: it was found, or why it was not. Null for a page the person chose to keep whole. */
 export function resultLine(page: ScanPage): string | null {
@@ -42,9 +43,17 @@ export function ScanPageCheck({ page, number, busy, onUse, onWhole, onRetake }: 
       </div>
       <p>{found ? `${PAGE_FOUND_TEXT} Make sure the whole page is there and readable.` : resultLine(page)}</p>
       <div className="dialog__actions">
-        <button type="button" className="button button--light" disabled={busy} onClick={onRetake}>Retake</button>
-        <button type="button" className="button button--light" disabled={busy} onClick={onWhole}>Use the whole photo</button>
-        {found && <button type="button" className="button" disabled={busy} onClick={onUse}>Use this page</button>}
+        <button type="button" className="button button--light" disabled={busy} onClick={onRetake}>
+          Retake
+        </button>
+        <button type="button" className="button button--light" disabled={busy} onClick={onWhole}>
+          Use the whole photo
+        </button>
+        {found && (
+          <button type="button" className="button" disabled={busy} onClick={onUse}>
+            Use this page
+          </button>
+        )}
       </div>
     </section>
   );

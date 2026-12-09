@@ -12,7 +12,11 @@ function at(text: string, x: number, y: number, page: number): Word[] {
 }
 /** A page with a title (or none) at the top and a numbered label, or only some text. */
 function page(n: number, title: string | null, number: string | null, extra = 'Some words'): PageWords {
-  const words = [...(title ? at(title, 400, 20, n) : []), ...(number ? at(`Invoice Number: ${number}`, 20, 60, n) : []), ...at(extra, 20, 300, n)];
+  const words = [
+    ...(title ? at(title, 400, 20, n) : []),
+    ...(number ? at(`Invoice Number: ${number}`, 20, 60, n) : []),
+    ...at(extra, 20, 300, n),
+  ];
   return { page: n, words, picture: false };
 }
 
@@ -35,7 +39,9 @@ describe('findParts', () => {
   });
 
   it('pages with no number, or a different number but no title, stay with the document before them', () => {
-    expect(findParts([page(1, 'INVOICE', 'A-1'), page(2, null, null), page(3, null, 'B-7'), page(4, 'Report', null)])).toEqual([{ first: 1, last: 4 }]);
+    expect(findParts([page(1, 'INVOICE', 'A-1'), page(2, null, null), page(3, null, 'B-7'), page(4, 'Report', null)])).toEqual([
+      { first: 1, last: 4 },
+    ]);
   });
 
   it('a title low on the page does not start a document', () => {

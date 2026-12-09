@@ -14,7 +14,8 @@ function filesIn(dir: string): string[] {
 }
 
 // github.com/Hopding/pdf-lib: pdf-lib's default "made by" text, which Manila replaces with "Manila" in every scan.
-const ALLOWED = /^https?:\/\/(www\.w3\.org|github\.com\/facebook\/react|github\.com\/Hopding\/pdf-lib$|tanstack\.com|reactrouter\.com|react\.dev|reactjs\.org)/;
+const ALLOWED =
+  /^https?:\/\/(www\.w3\.org|github\.com\/facebook\/react|github\.com\/Hopding\/pdf-lib$|tanstack\.com|reactrouter\.com|react\.dev|reactjs\.org)/;
 
 /** Every outside address in the built files, except the libraries' own help links inside their messages. */
 function outsideAddresses(files: string[]): string[] {
@@ -133,7 +134,10 @@ describe('built web app', () => {
       await productionBuild({
         outDir: dir,
         emptyOutDir: true,
-        rollupOptions: { input: { index: web('index.html'), pageFinder: web('src/scan/findPage.ts') }, preserveEntrySignatures: 'exports-only' },
+        rollupOptions: {
+          input: { index: web('index.html'), pageFinder: web('src/scan/findPage.ts') },
+          preserveEntrySignatures: 'exports-only',
+        },
       });
       const scripts = filesIn(dir).filter((f) => f.endsWith('.js'));
       const entry = scripts.find((f) => /\/pageFinder-[^/]+\.js$/.test(f))!;
@@ -157,7 +161,10 @@ describe('built web app', () => {
       await productionBuild({
         outDir: dir,
         emptyOutDir: true,
-        rollupOptions: { input: { index: web('index.html'), scanner: web('src/scan/scanner.ts') }, preserveEntrySignatures: 'exports-only' },
+        rollupOptions: {
+          input: { index: web('index.html'), scanner: web('src/scan/scanner.ts') },
+          preserveEntrySignatures: 'exports-only',
+        },
       });
       const scripts = filesIn(dir).filter((f) => f.endsWith('.js'));
       const main = mainScript(dir);
@@ -181,7 +188,14 @@ describe('built web app', () => {
     try {
       await productionBuild({ outDir: dir, emptyOutDir: true });
       const files = filesIn(dir).map((f) => f.slice(dir.length + 1));
-      for (const name of ['manifest.webmanifest', 'icons/apple-touch-icon.png', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png', 'icons/favicon.svg']) {
+      for (const name of [
+        'manifest.webmanifest',
+        'icons/apple-touch-icon.png',
+        'icons/icon-192.png',
+        'icons/icon-512.png',
+        'icons/icon-maskable-512.png',
+        'icons/favicon.svg',
+      ]) {
         expect(files, name).toContain(name);
       }
       expect(files.filter((f) => /(^|\/)(sw|service-worker|workbox[^/]*)\.js$/.test(f))).toEqual([]);

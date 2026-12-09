@@ -49,7 +49,9 @@ export function Trash() {
       <div className="page-head">
         <h1>Trash</h1>
         {isAdmin && items.length > 0 && (
-          <button type="button" className="button page-head__action" onClick={() => setDialog({ kind: 'all', count: items.length })}>Empty Trash</button>
+          <button type="button" className="button page-head__action" onClick={() => setDialog({ kind: 'all', count: items.length })}>
+            Empty Trash
+          </button>
         )}
       </div>
       <p className="muted">Documents moved here can be restored to where they came from.</p>
@@ -58,16 +60,37 @@ export function Trash() {
         <section className="message message--note" role="region" aria-label="Trash reminder">
           <p>The Trash has {countText(items.length)}. Clear it now?</p>
           <div className="doc__actions">
-            <button type="button" className="button" onClick={() => setDialog({ kind: 'all', count: items.length })}>Clear it now</button>
-            <button type="button" className="button button--light" disabled={answered.isPending} onClick={() => !answered.isPending && answered.mutate()}>Not now</button>
+            <button type="button" className="button" onClick={() => setDialog({ kind: 'all', count: items.length })}>
+              Clear it now
+            </button>
+            <button
+              type="button"
+              className="button button--light"
+              disabled={answered.isPending}
+              onClick={() => !answered.isPending && answered.mutate()}
+            >
+              Not now
+            </button>
           </div>
-          {answered.error && <p role="alert" className="message message--error">{answered.error.message}</p>}
+          {answered.error && (
+            <p role="alert" className="message message--error">
+              {answered.error.message}
+            </p>
+          )}
         </section>
       )}
 
       {restore.dialog}
-      {restore.error && <p role="alert" className="message message--error">{restore.error.message}</p>}
-      {trash.isError && <p role="alert" className="message message--error">{trash.error.message}</p>}
+      {restore.error && (
+        <p role="alert" className="message message--error">
+          {restore.error.message}
+        </p>
+      )}
+      {trash.isError && (
+        <p role="alert" className="message message--error">
+          {trash.error.message}
+        </p>
+      )}
       {trash.isPending && <p role="status">Loading the Trash…</p>}
       {trash.data && items.length === 0 && <p className="card">The Trash is empty.</p>}
 
@@ -76,14 +99,39 @@ export function Trash() {
           {items.map((item) => (
             <li key={item.id} className="doc" aria-labelledby={`${headings}-${item.id}`}>
               <div className="doc__head">
-                <span id={`${headings}-${item.id}`} className="doc__name">{displayName(item)}</span>
+                <span id={`${headings}-${item.id}`} className="doc__name">
+                  {displayName(item)}
+                </span>
               </div>
               <dl className="facts">
-                <div className="facts__item"><dt>Type</dt><dd>{TYPE_NAMES[item.type]}</dd></div>
-                {item.vendorName && <div className="facts__item"><dt>Vendor</dt><dd>{item.vendorName}</dd></div>}
-                {item.invoiceNumber && <div className="facts__item"><dt>{item.type === 'credit_memo' ? 'Credit memo number' : 'Invoice number'}</dt><dd className="mono">{item.invoiceNumber}</dd></div>}
-                {item.docDate && <div className="facts__item"><dt>Date</dt><dd>{formatDate(item.docDate)}</dd></div>}
-                {item.totalCents !== null && <div className="facts__item"><dt>Amount</dt><dd className="mono">{formatCentsOrNote(item.totalCents)}</dd></div>}
+                <div className="facts__item">
+                  <dt>Type</dt>
+                  <dd>{TYPE_NAMES[item.type]}</dd>
+                </div>
+                {item.vendorName && (
+                  <div className="facts__item">
+                    <dt>Vendor</dt>
+                    <dd>{item.vendorName}</dd>
+                  </div>
+                )}
+                {item.invoiceNumber && (
+                  <div className="facts__item">
+                    <dt>{item.type === 'credit_memo' ? 'Credit memo number' : 'Invoice number'}</dt>
+                    <dd className="mono">{item.invoiceNumber}</dd>
+                  </div>
+                )}
+                {item.docDate && (
+                  <div className="facts__item">
+                    <dt>Date</dt>
+                    <dd>{formatDate(item.docDate)}</dd>
+                  </div>
+                )}
+                {item.totalCents !== null && (
+                  <div className="facts__item">
+                    <dt>Amount</dt>
+                    <dd className="mono">{formatCentsOrNote(item.totalCents)}</dd>
+                  </div>
+                )}
               </dl>
               {item.hold && <HoldNotice hold={item.hold} />}
               <p className="muted">{movedText(item)}</p>
@@ -98,7 +146,12 @@ export function Trash() {
                   Restore
                 </button>
                 {isAdmin && (
-                  <button type="button" className="button button--light" aria-label={`Delete permanently ${displayName(item)}`} onClick={() => setDialog({ kind: 'one', item })}>
+                  <button
+                    type="button"
+                    className="button button--light"
+                    aria-label={`Delete permanently ${displayName(item)}`}
+                    onClick={() => setDialog({ kind: 'one', item })}
+                  >
                     Delete permanently
                   </button>
                 )}

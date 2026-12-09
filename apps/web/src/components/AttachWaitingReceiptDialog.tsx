@@ -77,7 +77,11 @@ export function AttachWaitingReceiptDialog({ receipt, waiting, onClose, onFiled 
         {receipt.totalCents !== null ? formatCents(receipt.totalCents) : 'an unknown amount'}. Tick the bills it paid.
       </p>
       {open.isPending && <p role="status">Loading {vendorName}&apos;s open bills…</p>}
-      {open.isError && <p role="alert" className="message message--error">{open.error.message}</p>}
+      {open.isError && (
+        <p role="alert" className="message message--error">
+          {open.error.message}
+        </p>
+      )}
       {open.data && bills.length === 0 && <p className="muted">{vendorName} has no open bills.</p>}
       <AcceptSuggestions ids={bills.filter((b) => suggested.has(b.id)).map((b) => b.id)} onAccept={accept} disabled={attach.busy} />
       {bills.length > 0 && (
@@ -100,7 +104,12 @@ export function AttachWaitingReceiptDialog({ receipt, waiting, onClose, onFiled 
             {others.map((r) => (
               <li key={r.id}>
                 <label className="check">
-                  <input type="checkbox" checked={ticked.has(r.id)} disabled={attach.busy} onChange={(e) => toggle(r.id, e.target.checked)} />
+                  <input
+                    type="checkbox"
+                    checked={ticked.has(r.id)}
+                    disabled={attach.busy}
+                    onChange={(e) => toggle(r.id, e.target.checked)}
+                  />
                   <span>
                     {r.originalName}
                     {r.docDate ? `, paid ${formatDate(r.docDate)}` : ''}
@@ -119,9 +128,15 @@ export function AttachWaitingReceiptDialog({ receipt, waiting, onClose, onFiled 
             : `Ticked: ${pickedReceipts.length} more ${pickedReceipts.length === 1 ? 'receipt' : 'receipts'}. Now tick the bills they paid.`
           : `Ticked: invoices ${formatCents(invoiceCents)} minus credits ${formatCents(creditCents)} = ${formatCents(invoiceCents - creditCents)}.`}
       </p>
-      {failure && <p role="alert" className="message message--error">{failure.message}</p>}
+      {failure && (
+        <p role="alert" className="message message--error">
+          {failure.message}
+        </p>
+      )}
       <div className="dialog__actions">
-        <button type="button" className="button button--light" disabled={attach.busy} onClick={onClose}>Cancel</button>
+        <button type="button" className="button button--light" disabled={attach.busy} onClick={onClose}>
+          Cancel
+        </button>
         <button
           type="button"
           className="button"

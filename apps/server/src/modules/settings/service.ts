@@ -37,10 +37,7 @@ export async function getSetting<T>(db: Db | Tx, ctx: Pick<Ctx, 'orgId'>, key: s
 /** Every known setting for this organization. A stored value that is not valid for its key counts as unset. */
 export async function getAllSettings(db: Db, ctx: Ctx): Promise<Record<SettingKey, unknown>> {
   if (ctx.user.role !== 'admin') throw new AppError('FORBIDDEN', 'Only an admin can see the settings.');
-  const rows = await db
-    .select({ key: settings.key, value: settings.value })
-    .from(settings)
-    .where(eq(settings.organizationId, ctx.orgId));
+  const rows = await db.select({ key: settings.key, value: settings.value }).from(settings).where(eq(settings.organizationId, ctx.orgId));
   const stored = new Map(rows.map((r) => [r.key, r.value]));
   return Object.fromEntries(
     SETTING_KEYS.map((k) => {

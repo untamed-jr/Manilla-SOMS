@@ -86,7 +86,13 @@ export async function createTestApp(): Promise<{
       const displayName = `Test ${role} ${userCount}`;
       const [user] = await db
         .insert(schema.users)
-        .values({ organizationId: TEST_ORG_ID, username, displayName, passwordHash: await (testPasswordHash ??= hashPassword(password)), role })
+        .values({
+          organizationId: TEST_ORG_ID,
+          username,
+          displayName,
+          passwordHash: await (testPasswordHash ??= hashPassword(password)),
+          role,
+        })
         .returning();
       const res = await app.inject({ method: 'POST', url: '/api/auth/login', payload: { username, password } });
       const cookie = res.cookies.find((c) => c.name === SESSION_COOKIE);
@@ -94,8 +100,7 @@ export async function createTestApp(): Promise<{
       return {
         ctx: { orgId: TEST_ORG_ID, user: { id: user!.id, name: displayName, role } },
         // Always sends this user's session cookie, replacing any cookie header the caller passes.
-        inject: (opts) =>
-          app.inject({ ...opts, headers: { ...opts.headers, cookie: `${SESSION_COOKIE}=${cookie.value}` } }),
+        inject: (opts) => app.inject({ ...opts, headers: { ...opts.headers, cookie: `${SESSION_COOKIE}=${cookie.value}` } }),
       };
     },
     async close() {

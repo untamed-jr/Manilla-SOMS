@@ -158,7 +158,9 @@ test.describe('the iPhone app (full screen)', () => {
     await page.addInitScript(() => Object.defineProperty(navigator, 'standalone', { value: true }));
   });
 
-  test('Back is there on every page except Home and Sign in, fits next to the name and the Menu, and goes to the parent', async ({ page }) => {
+  test('Back is there on every page except Home and Sign in, fits next to the name and the Menu, and goes to the parent', async ({
+    page,
+  }) => {
     const back = page.getByRole('button', { name: 'Back' });
     await page.goto('/login');
     await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
@@ -176,7 +178,9 @@ test.describe('the iPhone app (full screen)', () => {
     await expectPhoneFriendly(page, 'Folder in the app');
 
     // One row: Back, the name and the Menu side by side, none wrapped onto a second line.
-    const [b, name, menu] = await Promise.all([back, page.locator('.app-bar__name'), page.getByRole('button', { name: 'Menu' })].map((l) => l.boundingBox()));
+    const [b, name, menu] = await Promise.all(
+      [back, page.locator('.app-bar__name'), page.getByRole('button', { name: 'Menu' })].map((l) => l.boundingBox()),
+    );
     expect(b!.width).toBeGreaterThanOrEqual(44);
     expect(b!.height).toBeGreaterThanOrEqual(44);
     expect(name!.y).toBe(b!.y);
@@ -208,10 +212,15 @@ test.describe('the iPhone app (full screen)', () => {
     const link = page.getByRole('link', { name: /Print or open/ }).first();
     await expect(link).not.toHaveAttribute('target', /./);
     await expect(link).toHaveAttribute('rel', 'noopener noreferrer');
-    const opened = context.waitForEvent('page', { timeout: 1500 }).then(() => true, () => false);
+    const opened = context.waitForEvent('page', { timeout: 1500 }).then(
+      () => true,
+      () => false,
+    );
     // CI's headless Chromium has no PDF viewer, so it downloads the file and the navigation aborts: wait for the
     // request itself, which is the same window's own navigation in both browsers.
-    const asked = page.waitForRequest((r) => r.isNavigationRequest() && r.frame() === page.mainFrame() && /\/api\/bundles\/[^/]+\/pdf/.test(r.url()));
+    const asked = page.waitForRequest(
+      (r) => r.isNavigationRequest() && r.frame() === page.mainFrame() && /\/api\/bundles\/[^/]+\/pdf/.test(r.url()),
+    );
     await link.tap();
     await asked;
     expect(await opened, 'no new tab').toBe(false);
@@ -242,7 +251,10 @@ test.describe('dialogs on a phone', () => {
       const dialog = await openAdd(page, type);
       await expectSheetFitsPhone(page, 'Add document', `Add document, ${type}`);
       // The last box on the sheet, and the keyboard coming up for it.
-      const last = type === 'Other document' ? dialog.getByLabel('What is it?') : dialog.getByLabel(type === 'Receipt' ? 'Amount' : /^(Total|Amount)$/);
+      const last =
+        type === 'Other document'
+          ? dialog.getByLabel('What is it?')
+          : dialog.getByLabel(type === 'Receipt' ? 'Amount' : /^(Total|Amount)$/);
       await withKeyboard(page, async () => {
         await last.tap();
         await expect(last).toBeFocused();
@@ -300,9 +312,14 @@ test.describe('dialogs on a phone', () => {
 
   test('the keyboards suit each box on a phone', async ({ page }) => {
     const dialog = await openAdd(page, 'Invoice');
-    const attrs = (name: string, exact = false) => dialog.getByLabel(name, { exact }).evaluate((el) => ({
-      inputmode: el.getAttribute('inputmode'), capitalize: el.getAttribute('autocapitalize'), correct: el.getAttribute('autocorrect'), next: el.getAttribute('enterkeyhint'), type: el.getAttribute('type'),
-    }));
+    const attrs = (name: string, exact = false) =>
+      dialog.getByLabel(name, { exact }).evaluate((el) => ({
+        inputmode: el.getAttribute('inputmode'),
+        capitalize: el.getAttribute('autocapitalize'),
+        correct: el.getAttribute('autocorrect'),
+        next: el.getAttribute('enterkeyhint'),
+        type: el.getAttribute('type'),
+      }));
     expect(await attrs('Vendor')).toMatchObject({ capitalize: 'words', correct: 'off', next: 'next' });
     expect(await attrs('Invoice number')).toMatchObject({ capitalize: 'characters', correct: 'off', inputmode: 'text' });
     expect(await attrs('Total', true)).toMatchObject({ inputmode: 'decimal' });
@@ -328,7 +345,10 @@ test.describe('dialogs on a phone', () => {
 
   test('Edit details fits the screen and keeps Save in sight with the keyboard up', async ({ page }) => {
     const three = `${tag()}-1003`;
-    await page.locator('li', { hasText: three }).getByRole('button', { name: /^Edit details/ }).tap();
+    await page
+      .locator('li', { hasText: three })
+      .getByRole('button', { name: /^Edit details/ })
+      .tap();
     const dialog = page.getByRole('dialog', { name: 'Edit details' });
     await expectSheetFitsPhone(page, 'Edit details', 'Edit details');
     await withKeyboard(page, async () => {
@@ -415,13 +435,35 @@ test.describe('lists on a phone', () => {
     await signInOnPhone(page, 'filer');
     // Alder has ten bills, so the list is long; every other vendor has one.
     for (let n = 1; n <= 10; n++) {
-      await post(page, `Long ${n}`, { kind: 'invoice', vendorName: longVendor(0), invoiceNumber: `${tag()}-L${n}`, invoiceDate: '2026-12-18', totalCents: 12500 + n, destination: 'open_bills', confirmNewVendor: true });
+      await post(page, `Long ${n}`, {
+        kind: 'invoice',
+        vendorName: longVendor(0),
+        invoiceNumber: `${tag()}-L${n}`,
+        invoiceDate: '2026-12-18',
+        totalCents: 12500 + n,
+        destination: 'open_bills',
+        confirmNewVendor: true,
+      });
     }
     for (let v = 1; v < LONG_VENDORS.length; v++) {
-      await post(page, `Vendor ${v}`, { kind: 'invoice', vendorName: longVendor(v), invoiceNumber: `${tag()}-V${v}`, invoiceDate: '2026-12-19', totalCents: 9900, destination: 'open_bills', confirmNewVendor: true });
+      await post(page, `Vendor ${v}`, {
+        kind: 'invoice',
+        vendorName: longVendor(v),
+        invoiceNumber: `${tag()}-V${v}`,
+        invoiceDate: '2026-12-19',
+        totalCents: 9900,
+        destination: 'open_bills',
+        confirmNewVendor: true,
+      });
     }
     for (let r = 1; r <= 2; r++) {
-      await post(page, `Waiting ${r}`, { kind: 'receipt', vendorName: longVendor(0), paymentDate: '2027-01-14', totalCents: 5000 * r, confirmNewVendor: true });
+      await post(page, `Waiting ${r}`, {
+        kind: 'receipt',
+        vendorName: longVendor(0),
+        paymentDate: '2027-01-14',
+        totalCents: 5000 * r,
+        confirmNewVendor: true,
+      });
     }
     for (const title of FOLDERS) {
       const res = await page.request.post('/api/folders', { data: { year: 2027, title: `${title} ${tag()}` } });
@@ -466,7 +508,9 @@ test.describe('lists on a phone', () => {
     expect(Math.abs(why.y + why.height - vh)).toBeLessThanOrEqual(1);
     await expectPhoneFriendly(page, 'Open Bills, bills of two vendors ticked');
     await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
-    expect((await page.locator('li.bill').last().boundingBox())!.y + (await page.locator('li.bill').last().boundingBox())!.height).toBeLessThanOrEqual((await bar.boundingBox())!.y + 0.5);
+    expect(
+      (await page.locator('li.bill').last().boundingBox())!.y + (await page.locator('li.bill').last().boundingBox())!.height,
+    ).toBeLessThanOrEqual((await bar.boundingBox())!.y + 0.5);
     await page.locator('li.bill').nth(-2).locator('.bill__tick').tap();
     await expect(bar).toContainText('1 bill ticked');
 
@@ -521,19 +565,22 @@ test.describe('lists on a phone', () => {
     await goTo(page, 'Open Bills', 'Open Bills');
     const strip = page.getByRole('group', { name: 'Vendors' });
     await expect(strip.getByRole('button').first()).toHaveText('All vendors');
-    await expect(strip.getByRole('button')).toHaveCount(LONG_VENDORS.length + 2, { timeout: 5000 }).catch(() => undefined);
+    await expect(strip.getByRole('button'))
+      .toHaveCount(LONG_VENDORS.length + 2, { timeout: 5000 })
+      .catch(() => undefined);
     const buttons = strip.getByRole('button');
     expect(await buttons.count()).toBeGreaterThanOrEqual(LONG_VENDORS.length + 1);
 
-    const measure = () => strip.evaluate((el) => ({
-      wide: el.scrollWidth > el.clientWidth,
-      left: el.scrollLeft,
-      overflowX: getComputedStyle(el).overflowX,
-      snap: getComputedStyle(el).scrollSnapType,
-      pageX: window.scrollX,
-      pageWide: document.documentElement.scrollWidth - window.innerWidth,
-      rowTops: Array.from(el.children).map((c) => Math.round(c.getBoundingClientRect().top)),
-    }));
+    const measure = () =>
+      strip.evaluate((el) => ({
+        wide: el.scrollWidth > el.clientWidth,
+        left: el.scrollLeft,
+        overflowX: getComputedStyle(el).overflowX,
+        snap: getComputedStyle(el).scrollSnapType,
+        pageX: window.scrollX,
+        pageWide: document.documentElement.scrollWidth - window.innerWidth,
+        rowTops: Array.from(el.children).map((c) => Math.round(c.getBoundingClientRect().top)),
+      }));
     const before = await measure();
     expect(before.wide).toBe(true);
     expect(before.overflowX).toBe('auto');
@@ -646,16 +693,17 @@ test.describe('lists on a phone', () => {
     const folder = page.locator('.open-bills-folder');
     await expect(folder).toBeVisible();
     const full = page.viewportSize()!;
-    const coveredDrawers = () => page.evaluate(() => {
-      const bad: string[] = [];
-      for (const a of Array.from(document.querySelectorAll('a.drawer'))) {
-        const r = a.getBoundingClientRect();
-        if (r.bottom < 0 || r.top > window.innerHeight) continue;
-        const top = document.elementFromPoint(r.left + r.width / 2, Math.min(Math.max(r.top + r.height / 2, 0), window.innerHeight - 1));
-        if (top && !a.contains(top)) bad.push(a.textContent ?? '');
-      }
-      return bad;
-    });
+    const coveredDrawers = () =>
+      page.evaluate(() => {
+        const bad: string[] = [];
+        for (const a of Array.from(document.querySelectorAll('a.drawer'))) {
+          const r = a.getBoundingClientRect();
+          if (r.bottom < 0 || r.top > window.innerHeight) continue;
+          const top = document.elementFromPoint(r.left + r.width / 2, Math.min(Math.max(r.top + r.height / 2, 0), window.innerHeight - 1));
+          if (top && !a.contains(top)) bad.push(a.textContent ?? '');
+        }
+        return bad;
+      });
 
     // Keyboard focus stops below the folder by exactly its measured height (plus the gap above it), wrapped text or not.
     // (Tall enough for the folder to stick: on a screen under 481 px high it does not, and the padding is off.)
@@ -708,12 +756,26 @@ test.describe('a bill on hold on a phone', () => {
     await signInOnPhone(page, 'filer');
     const vendor = `Garnet Valley Respiratory Equipment Suppliers Hold ${project()}`;
     const res = await page.request.post('/api/documents', {
-      multipart: { file: await pdf('Held'), meta: JSON.stringify({ kind: 'invoice', vendorName: vendor, invoiceNumber: `${tag()}-HOLD`, invoiceDate: '2026-12-20', totalCents: 31400, destination: 'open_bills', confirmNewVendor: true }) },
+      multipart: {
+        file: await pdf('Held'),
+        meta: JSON.stringify({
+          kind: 'invoice',
+          vendorName: vendor,
+          invoiceNumber: `${tag()}-HOLD`,
+          invoiceDate: '2026-12-20',
+          totalCents: 31400,
+          destination: 'open_bills',
+          confirmNewVendor: true,
+        }),
+      },
     });
     expect(res.ok(), await res.text()).toBe(true);
     const id = (await res.json()).document.id as string;
     const held = await page.request.post(`/api/documents/${id}/hold`, {
-      data: { askedBy: 'Maria in purchasing at the regional supply office', notes: 'A credit of about three hundred dollars is expected from the vendor before this is paid, and a refund is possible too.' },
+      data: {
+        askedBy: 'Maria in purchasing at the regional supply office',
+        notes: 'A credit of about three hundred dollars is expected from the vendor before this is paid, and a refund is possible too.',
+      },
     });
     expect(held.ok(), await held.text()).toBe(true);
 
@@ -723,7 +785,10 @@ test.describe('a bill on hold on a phone', () => {
     await expect(page.getByText('Asked for by Maria in purchasing').first()).toBeVisible();
     await expectPhoneFriendly(page, 'Open Bills with a bill on hold');
 
-    await page.getByRole('button', { name: /^Clear hold/ }).first().tap();
+    await page
+      .getByRole('button', { name: /^Clear hold/ })
+      .first()
+      .tap();
     await expect(page.getByRole('dialog', { name: 'Clear hold' })).toBeVisible();
     await expectPhoneFriendly(page, 'Clear hold question');
   });

@@ -35,7 +35,10 @@ export function ReplaceReceiptDialog({ bundle, receipt, onClose }: Props) {
   const failure = swap.error;
   return (
     <Dialog title="Replace receipt" onClose={onClose} locked={swap.busy}>
-      <p>Choose the right receipt to take the place of {receipt.originalName}{when}. The old one is kept, but no longer attached.</p>
+      <p>
+        Choose the right receipt to take the place of {receipt.originalName}
+        {when}. The old one is kept, but no longer attached.
+      </p>
       <ReceiptFiles uploads={uploads} busy={swap.busy} />
       {failure && (
         <p role="alert" className="message message--error">
@@ -44,8 +47,15 @@ export function ReplaceReceiptDialog({ bundle, receipt, onClose }: Props) {
         </p>
       )}
       <div className="dialog__actions">
-        <button type="button" className="button button--light" disabled={swap.busy} onClick={onClose}>Cancel</button>
-        <button type="button" className="button" disabled={uploads.entries.length === 0 || swap.busy} onClick={() => !swap.busy && swap.start({ bundleId: bundle.id, receiptId: receipt.id })}>
+        <button type="button" className="button button--light" disabled={swap.busy} onClick={onClose}>
+          Cancel
+        </button>
+        <button
+          type="button"
+          className="button"
+          disabled={uploads.entries.length === 0 || swap.busy}
+          onClick={() => !swap.busy && swap.start({ bundleId: bundle.id, receiptId: receipt.id })}
+        >
           {swap.busy ? 'Working…' : 'Replace it'}
         </button>
       </div>

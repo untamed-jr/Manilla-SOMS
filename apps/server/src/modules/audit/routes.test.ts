@@ -41,7 +41,8 @@ function upload(meta: unknown, who: Pick<Who, 'inject'> = filer) {
 }
 const invoice = (vendorName: string, invoiceNumber: string, destination = 'open_bills') =>
   upload({ kind: 'invoice', vendorName, confirmNewVendor: true, invoiceNumber, invoiceDate: '2026-12-18', totalCents: 1000, destination });
-const receipt = (vendorName: string) => upload({ kind: 'receipt', vendorName, confirmNewVendor: true, paymentDate: '2027-01-14', totalCents: 2000 });
+const receipt = (vendorName: string) =>
+  upload({ kind: 'receipt', vendorName, confirmNewVendor: true, paymentDate: '2027-01-14', totalCents: 2000 });
 
 const audit = (who: Pick<Who, 'inject'>, query = '') => who.inject({ method: 'GET', url: `/api/audit${query}` });
 const entriesOf = async (query = '') => {
@@ -56,7 +57,11 @@ async function seed() {
   const b = (await invoice('Palmwood', 'P-2')).json().document;
   const o = (await invoice('Other Co', 'O-1')).json().document;
   const r = (await receipt('Palmwood')).json().document;
-  const bundle = await filer.inject({ method: 'POST', url: '/api/bundles', payload: { invoiceIds: [a.id, b.id], receiptIds: [r.id], confirmCreateFolder: true } });
+  const bundle = await filer.inject({
+    method: 'POST',
+    url: '/api/bundles',
+    payload: { invoiceIds: [a.id, b.id], receiptIds: [r.id], confirmCreateFolder: true },
+  });
   expect(bundle.statusCode).toBe(200);
   const bundleId = bundle.json().bundle.id as string;
   const o2 = (await invoice('Other Co', 'O-2')).json().document;
@@ -123,7 +128,7 @@ describe('GET /api/audit', () => {
     expect(Object.keys(res.json().entries[0])).toEqual(expect.arrayContaining(['before', 'after', 'vendorName']));
   });
 
-  it('filters by vendor: only that vendor\'s entries, and every vendor-related action carries the vendor', async () => {
+  it("filters by vendor: only that vendor's entries, and every vendor-related action carries the vendor", async () => {
     const { palmwoodId, otherId } = await seed();
     const mine = await entriesOf(`?vendorId=${palmwoodId}`);
     expect(mine.length).toBeGreaterThan(0);
@@ -148,7 +153,9 @@ describe('GET /api/audit', () => {
     const folders = (await filer.inject({ method: 'GET', url: '/api/years/2027/folders' })).json() as { id: string; title: string }[];
     const folder = folders.find((f) => f.title === 'Palmwood')!;
     await filer.inject({ method: 'PATCH', url: `/api/documents/${o.id}`, payload: { poNumber: 'PO-1' } });
-    expect((await filer.inject({ method: 'PATCH', url: `/api/folders/${folder.id}`, payload: { title: 'Palmwood Inc' } })).statusCode).toBe(200);
+    expect((await filer.inject({ method: 'PATCH', url: `/api/folders/${folder.id}`, payload: { title: 'Palmwood Inc' } })).statusCode).toBe(
+      200,
+    );
     expect((await filer.inject({ method: 'PATCH', url: `/api/folders/${folder.id}`, payload: { archived: true } })).statusCode).toBe(200);
     expect((await filer.inject({ method: 'POST', url: `/api/bundles/${bundleId}/unfile` })).statusCode).toBe(204);
     const mine = new Set((await entriesOf(`?vendorId=${palmwoodId}`)).map((e) => e.action));
@@ -160,13 +167,24 @@ describe('GET /api/audit', () => {
   it('records the vendor when a receipt is added to or replaced in a bundle, and when a vendor folder is deleted', async () => {
     const { bundleId, palmwoodId } = await seed();
     const later = (await upload({ kind: 'receipt', vendorName: 'Palmwood', paymentDate: '2027-01-20', totalCents: 0 })).json().document;
-    const added = await filer.inject({ method: 'POST', url: `/api/bundles/${bundleId}/receipts`, payload: { receiptId: later.id, invoiceIds: [], confirmMultipleReceipts: true } });
+    const added = await filer.inject({
+      method: 'POST',
+      url: `/api/bundles/${bundleId}/receipts`,
+      payload: { receiptId: later.id, invoiceIds: [], confirmMultipleReceipts: true },
+    });
     expect(added.statusCode).toBe(200);
     const fresh = (await upload({ kind: 'receipt', vendorName: 'Palmwood', paymentDate: '2027-01-21', totalCents: 0 })).json().document;
-    const replaced = await filer.inject({ method: 'PUT', url: `/api/bundles/${bundleId}/receipts/${later.id}`, payload: { newReceiptId: fresh.id } });
+    const replaced = await filer.inject({
+      method: 'PUT',
+      url: `/api/bundles/${bundleId}/receipts/${later.id}`,
+      payload: { newReceiptId: fresh.id },
+    });
     expect(replaced.statusCode).toBe(200);
     await t.db.insert(years).values({ organizationId: TEST_ORG_ID, year: 2024, status: 'open' });
-    const [empty] = await t.db.insert(folders).values({ organizationId: TEST_ORG_ID, year: 2024, title: 'Palmwood', vendorId: palmwoodId }).returning();
+    const [empty] = await t.db
+      .insert(folders)
+      .values({ organizationId: TEST_ORG_ID, year: 2024, title: 'Palmwood', vendorId: palmwoodId })
+      .returning();
     expect((await admin.inject({ method: 'DELETE', url: `/api/folders/${empty!.id}` })).statusCode).toBe(200);
     const mine = await entriesOf(`?vendorId=${palmwoodId}`);
     for (const a of ['bundle.add_receipt', 'bundle.replace_receipt', 'folder.delete']) {
@@ -197,7 +215,7 @@ describe('GET /api/audit', () => {
     expect(all.every((e) => e.vendorId === null && e.vendorName === null)).toBe(true);
   });
 
-  it('never shows another organization\'s entries or vendors', async () => {
+  it("never shows another organization's entries or vendors", async () => {
     await seed();
     const [org] = await t.db.insert(organizations).values({ name: 'Other Co Inc' }).returning();
     const [theirVendor] = await t.db
@@ -237,7 +255,7 @@ describe('GET /api/audit', () => {
 });
 
 describe('GET /api/audit/filters', () => {
-  it('lists this organization\'s users, vendors and the actions that have been recorded', async () => {
+  it("lists this organization's users, vendors and the actions that have been recorded", async () => {
     await seed();
     const res = await admin.inject({ method: 'GET', url: '/api/audit/filters' });
     expect(res.statusCode).toBe(200);

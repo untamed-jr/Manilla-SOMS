@@ -83,5 +83,7 @@ export function pageBox(width: number, height: number): Size {
   const [boxW, boxH] = height >= width ? [LETTER_SHORT, LETTER_LONG] : [LETTER_LONG, LETTER_SHORT];
   const round = (v: number) => Math.round(v * 100) / 100;
   // Whichever side reaches the Letter page first sets the size (multiplying first keeps whole results exact).
-  return boxW * height <= boxH * width ? { width: boxW, height: round((height * boxW) / width) } : { width: round((width * boxH) / height), height: boxH };
+  return boxW * height <= boxH * width
+    ? { width: boxW, height: round((height * boxW) / width) }
+    : { width: round((width * boxH) / height), height: boxH };
 }

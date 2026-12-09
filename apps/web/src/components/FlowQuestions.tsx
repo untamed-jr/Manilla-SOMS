@@ -53,9 +53,21 @@ function Frame({ title, pending, error, back, backLabel, children, actions }: Fr
   return (
     <Dialog title={title} onClose={back} initialFocus={out} locked={pending}>
       <div ref={inside}>{children}</div>
-      {error && <p role="alert" className="message message--error">{error.message}</p>}
+      {error && (
+        <p role="alert" className="message message--error">
+          {error.message}
+        </p>
+      )}
       <div className="dialog__actions">
-        <button ref={out} type="button" className="button button--light" aria-disabled={pending || undefined} onClick={() => !pending && back()}>{backLabel}</button>
+        <button
+          ref={out}
+          type="button"
+          className="button button--light"
+          aria-disabled={pending || undefined}
+          onClick={() => !pending && back()}
+        >
+          {backLabel}
+        </button>
         {actions}
       </div>
     </Dialog>
@@ -63,7 +75,14 @@ function Frame({ title, pending, error, back, backLabel, children, actions }: Fr
 }
 
 const answerButton = (label: string, pending: boolean, onClick: () => void, disabled = false) => (
-  <button key={label} type="button" className="button" disabled={disabled} aria-disabled={pending || undefined} onClick={() => !pending && onClick()}>
+  <button
+    key={label}
+    type="button"
+    className="button"
+    disabled={disabled}
+    aria-disabled={pending || undefined}
+    onClick={() => !pending && onClick()}
+  >
     {pending ? 'Working…' : label}
   </button>
 );
@@ -84,7 +103,10 @@ function VendorQuestion(p: QuestionProps) {
   const names = suggestionsOf(p.asked);
   const ask = names.length === 0 ? 'Create it as a new vendor?' : `Did you mean ${orList(names)}? Or create it as a new vendor?`;
   return (
-    <Frame title="Which vendor?" backLabel="Go back" {...p}
+    <Frame
+      title="Which vendor?"
+      backLabel="Go back"
+      {...p}
       actions={
         <>
           {names.map((name) => answerButton(`Use ${name}`, p.pending, () => p.answer({ vendorName: name })))}
@@ -114,11 +136,16 @@ function FolderMissingQuestion(p: QuestionProps) {
     );
   }
   return (
-    <Frame title="No folder yet" backLabel="Cancel and go back" {...p}
+    <Frame
+      title="No folder yet"
+      backLabel="Cancel and go back"
+      {...p}
       actions={
         <>
           {answerButton('Create the folder', p.pending, () => p.answer({ confirmCreateFolder: true }))}
-          <button type="button" className="button" aria-disabled={p.pending || undefined} onClick={() => !p.pending && setPicking(true)}>Use an existing folder</button>
+          <button type="button" className="button" aria-disabled={p.pending || undefined} onClick={() => !p.pending && setPicking(true)}>
+            Use an existing folder
+          </button>
         </>
       }
     >
@@ -130,17 +157,44 @@ function FolderMissingQuestion(p: QuestionProps) {
 function ArchivedQuestion(p: QuestionProps) {
   const d = detailsOf(p.asked);
   return (
-    <Frame title="Archived folder" backLabel="Go back" {...p} actions={answerButton('Bring it back', p.pending, () => p.answer({ confirmUnarchive: true }))}>
-      <p><strong>{String(d.title ?? '')} ({String(d.year ?? '')})</strong></p>
+    <Frame
+      title="Archived folder"
+      backLabel="Go back"
+      {...p}
+      actions={answerButton('Bring it back', p.pending, () => p.answer({ confirmUnarchive: true }))}
+    >
+      <p>
+        <strong>
+          {String(d.title ?? '')} ({String(d.year ?? '')})
+        </strong>
+      </p>
       <p>{p.asked.message}</p>
     </Frame>
   );
 }
 
 /** A question that is just its sentence, a way out and one button. */
-function PlainQuestion({ title, confirmLabel, backLabel, flag, message, asked, pending, error, answer, back }: QuestionProps & { title: string; confirmLabel: string; backLabel: string; flag: ConfirmFlags }) {
+function PlainQuestion({
+  title,
+  confirmLabel,
+  backLabel,
+  flag,
+  message,
+  asked,
+  pending,
+  error,
+  answer,
+  back,
+}: QuestionProps & { title: string; confirmLabel: string; backLabel: string; flag: ConfirmFlags }) {
   return (
-    <Frame title={title} backLabel={backLabel} pending={pending} error={error} back={back} actions={answerButton(confirmLabel, pending, () => answer(flag))}>
+    <Frame
+      title={title}
+      backLabel={backLabel}
+      pending={pending}
+      error={error}
+      back={back}
+      actions={answerButton(confirmLabel, pending, () => answer(flag))}
+    >
       <p>{message ?? asked.message}</p>
     </Frame>
   );
@@ -156,7 +210,16 @@ function FileWithAmountQuestion(p: QuestionProps) {
   const [text, setText] = useState('');
   if (step === 'sure') {
     return (
-      <Frame title="File directly?" backLabel="Go back" {...p} actions={<button type="button" className="button" onClick={() => setStep('why')}>Yes, file it</button>}>
+      <Frame
+        title="File directly?"
+        backLabel="Go back"
+        {...p}
+        actions={
+          <button type="button" className="button" onClick={() => setStep('why')}>
+            Yes, file it
+          </button>
+        }
+      >
         <p>{p.asked.message}</p>
       </Frame>
     );
@@ -164,16 +227,29 @@ function FileWithAmountQuestion(p: QuestionProps) {
   const reason = text.trim();
   const ready = choice === 'card_refund' || (choice === 'other' && reason !== '');
   return (
-    <Frame title="Why?" backLabel="Go back" {...p}
-      actions={answerButton('File it', p.pending, () => {
-        if (choice === 'card_refund') p.answer({ confirmFileWithAmount: true, noPaymentReason: { code: 'card_refund' } });
-        else if (choice === 'other') p.answer({ confirmFileWithAmount: true, noPaymentReason: { code: 'other', text: reason } });
-      }, !ready)}
+    <Frame
+      title="Why?"
+      backLabel="Go back"
+      {...p}
+      actions={answerButton(
+        'File it',
+        p.pending,
+        () => {
+          if (choice === 'card_refund') p.answer({ confirmFileWithAmount: true, noPaymentReason: { code: 'card_refund' } });
+          else if (choice === 'other') p.answer({ confirmFileWithAmount: true, noPaymentReason: { code: 'other', text: reason } });
+        },
+        !ready,
+      )}
     >
       <fieldset className="choice">
         <legend>Why is there no payment?</legend>
         <label className="check">
-          <input type="radio" name="no-payment-reason" checked={choice === 'card_refund'} onChange={() => !p.pending && setChoice('card_refund')} />
+          <input
+            type="radio"
+            name="no-payment-reason"
+            checked={choice === 'card_refund'}
+            onChange={() => !p.pending && setChoice('card_refund')}
+          />
           <span>A refund was issued to our credit card</span>
         </label>
         <label className="check">
@@ -184,7 +260,16 @@ function FileWithAmountQuestion(p: QuestionProps) {
       {choice === 'other' && (
         <label className="field">
           <span>Reason</span>
-          <input type="text" required maxLength={120} autoComplete="off" autoCapitalize="sentences" value={text} readOnly={p.pending} onChange={(e) => setText(e.target.value)} />
+          <input
+            type="text"
+            required
+            maxLength={120}
+            autoComplete="off"
+            autoCapitalize="sentences"
+            value={text}
+            readOnly={p.pending}
+            onChange={(e) => setText(e.target.value)}
+          />
         </label>
       )}
     </Frame>
@@ -203,10 +288,34 @@ export function Question(p: QuestionProps) {
     case 'FILE_WITH_AMOUNT':
       return <FileWithAmountQuestion {...p} />;
     case 'AMOUNT_MISMATCH':
-      return <PlainQuestion {...p} title="Amounts do not match" confirmLabel="Attach anyway" backLabel="Go back" flag={{ confirmAmountMismatch: true }} />;
+      return (
+        <PlainQuestion
+          {...p}
+          title="Amounts do not match"
+          confirmLabel="Attach anyway"
+          backLabel="Go back"
+          flag={{ confirmAmountMismatch: true }}
+        />
+      );
     case 'DUPLICATE_INVOICE':
-      return <PlainQuestion {...p} title="Possible duplicate" confirmLabel="File it anyway" backLabel="Cancel" flag={{ confirmDuplicate: true }} />;
+      return (
+        <PlainQuestion
+          {...p}
+          title="Possible duplicate"
+          confirmLabel="File it anyway"
+          backLabel="Cancel"
+          flag={{ confirmDuplicate: true }}
+        />
+      );
     case 'MULTIPLE_RECEIPTS':
-      return <PlainQuestion {...p} title="More than one receipt" confirmLabel="Yes, include them" backLabel="Cancel" flag={{ confirmMultipleReceipts: true }} />;
+      return (
+        <PlainQuestion
+          {...p}
+          title="More than one receipt"
+          confirmLabel="Yes, include them"
+          backLabel="Cancel"
+          flag={{ confirmMultipleReceipts: true }}
+        />
+      );
   }
 }

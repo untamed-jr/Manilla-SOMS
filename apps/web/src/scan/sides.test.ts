@@ -9,7 +9,8 @@ const near = (a: Point, b: Point, tolerance: number) => Math.hypot(a.x - b.x, a.
 const KEYS = ['tl', 'tr', 'br', 'bl'] as const;
 const expectCorners = (found: Corners | null, truth: Corners, tolerance: number) => {
   expect(found).not.toBeNull();
-  for (const k of KEYS) expect(near(found![k], truth[k], tolerance), `${k}: ${JSON.stringify(found![k])} vs ${JSON.stringify(truth[k])}`).toBe(true);
+  for (const k of KEYS)
+    expect(near(found![k], truth[k], tolerance), `${k}: ${JSON.stringify(found![k])} vs ${JSON.stringify(truth[k])}`).toBe(true);
 };
 const edgesOf = (corners: Corners, width = 200, height = 160, bow = 0): EdgeMap =>
   canny(gaussianBlur5(drawScene({ width, height, corners, page: 225, background: 50, bow }).gray));
@@ -39,7 +40,8 @@ describe('edgeSupport', () => {
 
   it('counts only edges that run along the side, not edges that cross it', () => {
     // Upright stripes 4 pixels apart: edges everywhere along a level line, but all of them cross it.
-    const width = 80, height = 40;
+    const width = 80,
+      height = 40;
     const gray = { width, height, data: new Uint8Array(width * height).map((_, i) => ((i % width) % 8 < 4 ? 40 : 200)) };
     const map = canny(gaussianBlur5(gray));
     const level = { tl: { x: 10, y: 10 }, tr: { x: 70, y: 10 }, br: { x: 70, y: 30 }, bl: { x: 10, y: 30 } };

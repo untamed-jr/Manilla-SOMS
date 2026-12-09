@@ -173,7 +173,12 @@ describe('Open Bills page', () => {
     expect(screen.queryByRole('button', { name: /^Palmwood/ })).not.toBeInTheDocument();
 
     expect(sent.cabinet.uploads).toHaveLength(1);
-    expect(sent.cabinet.uploads[0]!.meta).toEqual({ kind: 'receipt', vendorName: 'Palmwood', paymentDate: '2027-01-14', totalCents: 521050 });
+    expect(sent.cabinet.uploads[0]!.meta).toEqual({
+      kind: 'receipt',
+      vendorName: 'Palmwood',
+      paymentDate: '2027-01-14',
+      totalCents: 521050,
+    });
     expect(sent.bills.bundleRequests).toHaveLength(1);
     const body = sent.bills.bundleRequests[0]!.body;
     expect(body.invoiceIds).toHaveLength(2);
@@ -372,7 +377,9 @@ describe('Add document: an invoice on the Open Bills page', () => {
   };
 
   it('files directly into the year of the invoice date, so it never shows in Open Bills', async () => {
-    const { sent, user } = await open({ folders: [...folders(), { id: 'palmwood-2025', year: 2025, title: 'Palmwood', vendorId: 'vendor-palmwood' }] });
+    const { sent, user } = await open({
+      folders: [...folders(), { id: 'palmwood-2025', year: 2025, title: 'Palmwood', vendorId: 'vendor-palmwood' }],
+    });
     await fillInvoice(user, { vendor: 'Palmwood', number: 'CM-1', date: '2025-12-31', total: '0.00' });
     await user.click(dialog().getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
@@ -466,7 +473,7 @@ describe('credit memos in Open Bills', () => {
     { vendorName: 'Palmwood', invoiceNumber: 'CM-7', type: 'credit_memo', docDate: '2027-01-02', poNumber: 'PO-5', totalCents: -12500 },
   ];
 
-  it('lists a credit memo on top of its vendor\'s invoices, marked, with its amount below zero and a tick box', async () => {
+  it("lists a credit memo on top of its vendor's invoices, marked, with its amount below zero and a tick box", async () => {
     await openPage('filer', { openBills: withCredit() });
     const rows = within(screen.getByRole('region', { name: 'Palmwood' })).getAllByRole('listitem');
     expect(rows).toHaveLength(3);
@@ -520,7 +527,7 @@ describe('credit memos in Open Bills', () => {
     await screen.findByText('Showing 2 of 2 open bills');
   });
 
-  it('asks the amount question with the server\'s sentence and attaches only on Attach anyway', async () => {
+  it("asks the amount question with the server's sentence and attaches only on Attach anyway", async () => {
     const { sent, user } = await openPage('filer', { openBills: withCredit() });
     await user.click(screen.getByRole('checkbox', { name: 'Select credit memo CM-7 from Palmwood' }));
     await tick(user, 'INV-100', 'Palmwood');
@@ -528,7 +535,8 @@ describe('credit memos in Open Bills', () => {
     await fillReceipt(user, 'receipt.pdf', '2027-01-14', '4,210.00');
     await user.click(dialog().getByRole('button', { name: 'Attach and file' }));
 
-    const sentence = 'The receipt says $4,210.00, but the bills you ticked come to $4,085.00 (invoices $4,210.00 minus credits $125.00). Attach anyway?';
+    const sentence =
+      'The receipt says $4,210.00, but the bills you ticked come to $4,085.00 (invoices $4,210.00 minus credits $125.00). Attach anyway?';
     expect(await screen.findByRole('heading', { name: 'Amounts do not match' })).toBeInTheDocument();
     expect(dialog().getByText(sentence)).toBeInTheDocument();
     expect(sent.bills.bundleRequests).toHaveLength(1);
@@ -604,7 +612,9 @@ describe('credit memos in Open Bills', () => {
     await fillReceipt(user, 'second.pdf', '2027-01-20', '100.00');
     await user.click(dialog().getByRole('button', { name: 'Attach and file' }));
     await user.click(await screen.findByRole('button', { name: 'Yes, include them' }));
-    expect(await screen.findByText('The receipts add up to $200.00, but the bills you ticked come to $4,210.00. Attach anyway?')).toBeInTheDocument();
+    expect(
+      await screen.findByText('The receipts add up to $200.00, but the bills you ticked come to $4,210.00. Attach anyway?'),
+    ).toBeInTheDocument();
     expect(sent.bills.bundleRequests[1]!.body).toMatchObject({ confirmMultipleReceipts: true });
     expect(sent.bills.bundleRequests[1]!.body).not.toHaveProperty('confirmAmountMismatch');
     await user.click(dialog().getByRole('button', { name: 'Attach anyway' }));
@@ -627,13 +637,16 @@ describe('credit memos in Open Bills', () => {
     }
   });
 
-  it('refuses amounts outside the server\'s ranges in the fake, so tests cannot pass on a bad amount', async () => {
+  it("refuses amounts outside the server's ranges in the fake, so tests cannot pass on a bad amount", async () => {
     await openPage('filer', { openBills: withCredit() });
     const send = (meta: Record<string, unknown>) => {
       const form = new FormData();
       form.append('file', pdf('x.pdf'));
       form.append('meta', JSON.stringify(meta));
-      return api.postForm('/api/documents', form).then(() => 'ok', (e: { code?: string }) => e.code);
+      return api.postForm('/api/documents', form).then(
+        () => 'ok',
+        (e: { code?: string }) => e.code,
+      );
     };
     const inv = { kind: 'invoice', vendorName: 'Palmwood', invoiceDate: '2027-01-02', destination: 'open_bills' };
     const cm = { kind: 'credit_memo', vendorName: 'Palmwood', creditMemoDate: '2027-01-02', destination: 'open_bills' };
@@ -642,7 +655,9 @@ describe('credit memos in Open Bills', () => {
     expect(await send({ ...inv, invoiceNumber: 'C', totalCents: -1 })).toBe('VALIDATION');
     expect(await send({ ...inv, invoiceNumber: 'D', totalCents: 0 })).toBe('ok');
     expect(await send({ kind: 'receipt', vendorName: 'Palmwood', paymentDate: '2027-01-02', totalCents: -1 })).toBe('VALIDATION');
-    expect(await send({ kind: 'receipt', vendorName: 'Palmwood', paymentDate: '2027-01-02', totalCents: 2_147_483_648 })).toBe('VALIDATION');
+    expect(await send({ kind: 'receipt', vendorName: 'Palmwood', paymentDate: '2027-01-02', totalCents: 2_147_483_648 })).toBe(
+      'VALIDATION',
+    );
     expect(await send({ ...cm, creditMemoNumber: 'E', totalCents: -2_147_483_648 })).toBe('ok');
     expect(await send({ ...cm, creditMemoNumber: 'F', totalCents: -2_147_483_649 })).toBe('VALIDATION');
     expect(await send({ ...cm, creditMemoNumber: 'G', totalCents: 0 })).toBe('VALIDATION');

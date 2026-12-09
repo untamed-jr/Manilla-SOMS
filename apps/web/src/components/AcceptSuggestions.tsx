@@ -5,7 +5,9 @@ export function AcceptSuggestions({ ids, onAccept, disabled }: { ids: string[]; 
   if (ids.length === 0) return null;
   return (
     <p>
-      <button type="button" className="button button--light" disabled={disabled} onClick={() => onAccept(ids)}>{ACCEPT_SUGGESTIONS_LABEL}</button>
+      <button type="button" className="button button--light" disabled={disabled} onClick={() => onAccept(ids)}>
+        {ACCEPT_SUGGESTIONS_LABEL}
+      </button>
     </p>
   );
 }

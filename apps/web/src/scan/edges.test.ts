@@ -10,7 +10,8 @@ const at = (img: { width: number }, x: number, y: number) => y * img.width + x;
 /** Distance from a point to the outline of an upright rectangle. */
 const toOutline = (x: number, y: number, x0: number, y0: number, x1: number, y1: number) => {
   const inside = x >= x0 && x <= x1 && y >= y0 && y <= y1;
-  const dx = Math.max(x0 - x, 0, x - x1), dy = Math.max(y0 - y, 0, y - y1);
+  const dx = Math.max(x0 - x, 0, x - x1),
+    dy = Math.max(y0 - y, 0, y - y1);
   return inside ? Math.min(x - x0, x1 - x, y - y0, y1 - y) : Math.hypot(dx, dy);
 };
 

@@ -144,9 +144,12 @@ describe('formatMoneyText (what a money box shows after the person leaves it)', 
     expect(formatMoneyText('   ')).toBe('   ');
   });
 
-  it.each(['abc', '1e3', '1.234', '12,34', '-5', '$-5', '99999999999', '21474836.48', '1.2.3', '4,210.505'])('leaves %s exactly as typed', (typed) => {
-    expect(formatMoneyText(typed)).toBe(typed);
-  });
+  it.each(['abc', '1e3', '1.234', '12,34', '-5', '$-5', '99999999999', '21474836.48', '1.2.3', '4,210.505'])(
+    'leaves %s exactly as typed',
+    (typed) => {
+      expect(formatMoneyText(typed)).toBe(typed);
+    },
+  );
 
   it('never goes through floating point: amounts that floating point gets wrong keep every cent', () => {
     expect(formatMoneyText('21474836.47')).toBe('21,474,836.47');

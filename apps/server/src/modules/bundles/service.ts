@@ -79,10 +79,7 @@ async function nameBundle(tx: Tx, ctx: Ctx, bundleId: string): Promise<string> {
     .select({ vendorName: vendors.name, paidOn: min(documents.docDate) })
     .from(bundles)
     .innerJoin(vendors, and(eq(vendors.id, bundles.vendorId), eq(vendors.organizationId, ctx.orgId)))
-    .leftJoin(
-      documents,
-      and(eq(documents.bundleId, bundles.id), eq(documents.organizationId, ctx.orgId), eq(documents.type, 'receipt')),
-    )
+    .leftJoin(documents, and(eq(documents.bundleId, bundles.id), eq(documents.organizationId, ctx.orgId), eq(documents.type, 'receipt')))
     .where(and(eq(bundles.id, bundleId), eq(bundles.organizationId, ctx.orgId)))
     .groupBy(vendors.name);
   if (!b) return 'another bundle';
@@ -160,11 +157,15 @@ function checkAmounts(m: Members, where: 'ticked' | 'bundle', confirmed: boolean
   const amounts = bundleAmounts(centsOf(m.receipts), centsOf(m.invoices), centsOf(m.credits));
   if (!amounts.matches && !confirmed) {
     const { receiptCents, invoicesCents, creditsCents } = amounts;
-    throw new AppError('AMOUNT_MISMATCH', amountMismatchMessage({ receiptCount: m.receipts.length, receiptCents, invoicesCents, creditsCents }, where), {
-      receiptCents,
-      invoicesCents,
-      creditsCents,
-    });
+    throw new AppError(
+      'AMOUNT_MISMATCH',
+      amountMismatchMessage({ receiptCount: m.receipts.length, receiptCents, invoicesCents, creditsCents }, where),
+      {
+        receiptCents,
+        invoicesCents,
+        creditsCents,
+      },
+    );
   }
 }
 
@@ -280,7 +281,11 @@ export async function addReceipt(tx: Tx, ctx: Ctx, bundleId: string, input: AddR
   const locked = await lockDocuments(tx, ctx, [input.receiptId, ...invoiceIds, ...creditMemoIds], bundleId);
   const before = await loadBundle(tx, ctx, bundleId);
   const receipt = locked.get(input.receiptId)!;
-  const fresh: Members = { receipts: [receipt], credits: creditMemoIds.map((id) => locked.get(id)!), invoices: invoiceIds.map((id) => locked.get(id)!) };
+  const fresh: Members = {
+    receipts: [receipt],
+    credits: creditMemoIds.map((id) => locked.get(id)!),
+    invoices: invoiceIds.map((id) => locked.get(id)!),
+  };
   await checkNewMembers(tx, ctx, fresh);
   oneVendor([...fresh.invoices, ...fresh.credits, receipt], bundle.vendorId);
   const has = (type: DocRow['type']) => [...locked.values()].filter((d) => d.bundleId === bundleId && d.type === type);

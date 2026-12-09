@@ -166,7 +166,7 @@ describe('sign-in slowdown: usernames', () => {
     expect((await wrong('pat')).statusCode).toBe(429); // 5 in total
   });
 
-  it('forgets a username\'s wrong passwords after a successful sign-in', async () => {
+  it("forgets a username's wrong passwords after a successful sign-in", async () => {
     await addUser('pat');
     await wrongTries('pat', 4);
     expect((await login('pat', GOOD)).statusCode).toBe(200);
@@ -214,8 +214,13 @@ describe('sign-in slowdown: unknown usernames', () => {
     const log = vi.fn();
     const { login: loginService } = await import('./service.ts');
     await addUser('pat');
-    for (let i = 0; i < 4; i++) await expect(loginService(t.db, { username: 'Nobody', password: 'secret-guess-1' }, '10.0.0.5', undefined, log)).rejects.toMatchObject({ code: 'UNAUTHENTICATED' });
-    await expect(loginService(t.db, { username: 'Nobody', password: 'secret-guess-1' }, '10.0.0.5', undefined, log)).rejects.toMatchObject({ code: 'TOO_MANY_ATTEMPTS' });
+    for (let i = 0; i < 4; i++)
+      await expect(
+        loginService(t.db, { username: 'Nobody', password: 'secret-guess-1' }, '10.0.0.5', undefined, log),
+      ).rejects.toMatchObject({ code: 'UNAUTHENTICATED' });
+    await expect(loginService(t.db, { username: 'Nobody', password: 'secret-guess-1' }, '10.0.0.5', undefined, log)).rejects.toMatchObject({
+      code: 'TOO_MANY_ATTEMPTS',
+    });
     expect(await t.db.select().from(auditEntries)).toHaveLength(0);
     // Every try with an unknown username is logged (5), and the wait that the last one starts has its own line.
     expect(log).toHaveBeenCalledTimes(6);
@@ -254,7 +259,8 @@ describe('sign-in slowdown: network addresses', () => {
     const { login: loginService } = await import('./service.ts');
     await addUser('pat');
     const log = vi.fn();
-    for (let i = 0; i < 20; i++) await loginService(t.db, { username: `g${i}`, password: 'secret-guess-2' }, '10.0.0.7', undefined, log).catch(() => undefined);
+    for (let i = 0; i < 20; i++)
+      await loginService(t.db, { username: `g${i}`, password: 'secret-guess-2' }, '10.0.0.7', undefined, log).catch(() => undefined);
     expect(await t.db.select().from(auditEntries)).toHaveLength(0);
     expect(log.mock.calls.filter((c) => /network address/.test(c[1]))).toHaveLength(1);
     expect(JSON.stringify(log.mock.calls)).toContain('10.0.0.7');
@@ -317,7 +323,9 @@ describe('sign-in slowdown: audit trail', () => {
     await wrongTries('pat', 2);
     expect((await login('pat', GOOD)).statusCode).toBe(200);
     expect((await login('pat', GOOD)).statusCode).toBe(200);
-    const rows = (await t.db.select().from(auditEntries).where(eq(auditEntries.action, 'auth.login'))).sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
+    const rows = (await t.db.select().from(auditEntries).where(eq(auditEntries.action, 'auth.login'))).sort(
+      (a, b) => a.createdAt.getTime() - b.createdAt.getTime(),
+    );
     const noted = rows.find((r) => r.summary === 'Pat Example signed in after 2 wrong passwords');
     expect(noted?.after).toEqual({ failedTries: 2 });
     expect(noted?.userId).toBe(u.id);
@@ -347,21 +355,26 @@ describe('sign-in slowdown: counting', () => {
     expect(rows.map((r) => `${r.kind}:${r.failures}`).sort()).toEqual(['address:2', 'username:2']);
   });
 
-  it('does not make one organization wait because of another\'s counters', async () => {
+  it("does not make one organization wait because of another's counters", async () => {
     const [other] = await t.db.insert(organizations).values({ name: 'Other Co' }).returning();
     for (let i = 0; i < 20; i++) await recordWrongPassword(t.db, other!.id, 'pat', '10.0.0.1', new Date());
     await expect(assertNotWaiting(t.db, other!.id, 'pat', '10.0.0.1', new Date())).rejects.toMatchObject({ code: 'TOO_MANY_ATTEMPTS' });
     await expect(assertNotWaiting(t.db, TEST_ORG_ID, 'pat', '10.0.0.1', new Date())).resolves.toBeUndefined();
   });
 
-  it('keeps the counters of one organization apart from another\'s', async () => {
+  it("keeps the counters of one organization apart from another's", async () => {
     const [other] = await t.db.insert(organizations).values({ name: 'Other Co' }).returning();
     const now = new Date();
     await recordWrongPassword(t.db, other!.id, 'pat', '10.0.0.1', now);
     await recordWrongPassword(t.db, other!.id, 'pat', '10.0.0.1', now);
     for (let i = 0; i < 3; i++) await recordWrongPassword(t.db, TEST_ORG_ID, 'pat', '10.0.0.1', now);
     const count = async (org: string, kind: 'username' | 'address') =>
-      (await t.db.select().from(signInThrottles).where(and(eq(signInThrottles.organizationId, org), eq(signInThrottles.kind, kind))))[0]!.failures;
+      (
+        await t.db
+          .select()
+          .from(signInThrottles)
+          .where(and(eq(signInThrottles.organizationId, org), eq(signInThrottles.kind, kind)))
+      )[0]!.failures;
     expect(await count(other!.id, 'username')).toBe(2);
     expect(await count(TEST_ORG_ID, 'username')).toBe(3);
     expect(await count(other!.id, 'address')).toBe(2);
@@ -381,7 +394,7 @@ describe('Reset sign-in attempts (admin)', () => {
     }
   });
 
-  it('clears one person\'s count and wait, writes an audit entry, and leaves others alone', async () => {
+  it("clears one person's count and wait, writes an audit entry, and leaves others alone", async () => {
     const admin = await t.as('admin');
     const pat = await addUser('pat');
     await addUser('sam');
@@ -435,7 +448,8 @@ describe('Reset sign-in attempts (admin)', () => {
   it('shows signInPausedUntil in the user list only while a wait is on', async () => {
     const admin = await t.as('admin');
     const pat = await addUser('pat');
-    const list = async () => (await admin.inject({ method: 'GET', url: '/api/users' })).json().users as { id: string; signInPausedUntil: string | null }[];
+    const list = async () =>
+      (await admin.inject({ method: 'GET', url: '/api/users' })).json().users as { id: string; signInPausedUntil: string | null }[];
     const pausedOf = async () => (await list()).find((u) => u.id === pat.id)!.signInPausedUntil;
     expect(await pausedOf()).toBeNull();
     await wrongTries('pat', 4);
@@ -496,7 +510,7 @@ describe('sign-in slowdown: a burst of simultaneous tries', () => {
 });
 
 describe('sign-in slowdown: housekeeping and scoping', () => {
-  it('never lets another person\'s wrong try remove a wait that is still on', async () => {
+  it("never lets another person's wrong try remove a wait that is still on", async () => {
     await addUser('pat');
     await addUser('sam');
     await wrongTries('pat', 5);
@@ -517,7 +531,7 @@ describe('sign-in slowdown: housekeeping and scoping', () => {
     expect(keys).toEqual(['address:127.0.0.1', 'username:pat']);
   });
 
-  it('lists only this organization\'s paused usernames', async () => {
+  it("lists only this organization's paused usernames", async () => {
     const [other] = await t.db.insert(organizations).values({ name: 'Other Co' }).returning();
     for (let i = 0; i < 5; i++) await recordWrongPassword(t.db, other!.id, 'pat', '10.0.0.1', new Date());
     expect((await waitingUsernames(t.db, TEST_ORG_ID, ['pat'], new Date())).size).toBe(0);
@@ -570,7 +584,10 @@ describe('the sign-in lock', () => {
     let finish!: () => void;
     const stuck = withSignInLock('10.9.9.9', 'stuck', () => new Promise<string>((resolve) => (finish = () => resolve('done'))), 50);
     const queued = withSignInLock('10.9.9.9', 'other', async () => 'never runs', 50);
-    await expect(queued).rejects.toMatchObject({ code: 'SERVICE_BUSY', message: 'Sign-in is busy right now. Please try again in a moment.' });
+    await expect(queued).rejects.toMatchObject({
+      code: 'SERVICE_BUSY',
+      message: 'Sign-in is busy right now. Please try again in a moment.',
+    });
     // Tries for other addresses and usernames were never held up.
     await expect(withSignInLock('10.9.9.8', 'free', async () => 'ok', 50)).resolves.toBe('ok');
     finish();
@@ -584,7 +601,16 @@ describe('the sign-in lock', () => {
     await expect(withSignInLock('10.9.8.1', 'second', async () => 'never runs', 50)).rejects.toMatchObject({ code: 'SERVICE_BUSY' });
     let ran = false;
     // The queued try has left, but the stuck one is still running: a later try must not run alongside it.
-    await expect(withSignInLock('10.9.8.1', 'third', async () => { ran = true; }, 50)).rejects.toMatchObject({ code: 'SERVICE_BUSY' });
+    await expect(
+      withSignInLock(
+        '10.9.8.1',
+        'third',
+        async () => {
+          ran = true;
+        },
+        50,
+      ),
+    ).rejects.toMatchObject({ code: 'SERVICE_BUSY' });
     expect(ran).toBe(false);
     finish();
     await expect(stuck).resolves.toBe('done');
@@ -593,7 +619,19 @@ describe('the sign-in lock', () => {
 
   it('does not give up on a try that is merely queued behind quick work', async () => {
     const order: number[] = [];
-    await Promise.all([1, 2, 3].map((n) => withSignInLock('10.9.9.7', 'same', async () => { await new Promise((r) => setTimeout(r, 20)); order.push(n); }, 1000)));
+    await Promise.all(
+      [1, 2, 3].map((n) =>
+        withSignInLock(
+          '10.9.9.7',
+          'same',
+          async () => {
+            await new Promise((r) => setTimeout(r, 20));
+            order.push(n);
+          },
+          1000,
+        ),
+      ),
+    );
     expect(order).toEqual([1, 2, 3]);
   });
 });

@@ -25,9 +25,7 @@ describe('database schema', () => {
   it('refuses to change audit entries', async () => {
     const db = await createTestDb();
     const [row] = await db.insert(auditEntries).values(sampleAudit()).returning();
-    await expect(
-      db.update(auditEntries).set({ summary: 'x' }).where(eq(auditEntries.id, row!.id)),
-    ).rejects.toThrow();
+    await expect(db.update(auditEntries).set({ summary: 'x' }).where(eq(auditEntries.id, row!.id))).rejects.toThrow();
     await expect(db.delete(auditEntries).where(eq(auditEntries.id, row!.id))).rejects.toThrow();
   });
 
@@ -41,10 +39,7 @@ describe('database schema', () => {
 
   it('allows only one vendor folder per vendor per year', async () => {
     const db = await createTestDb();
-    const [vendor] = await db
-      .insert(vendors)
-      .values({ organizationId: TEST_ORG_ID, name: 'Palmwood', nameKey: 'palmwood' })
-      .returning();
+    const [vendor] = await db.insert(vendors).values({ organizationId: TEST_ORG_ID, name: 'Palmwood', nameKey: 'palmwood' }).returning();
     const folder = { organizationId: TEST_ORG_ID, year: 2026, title: 'Palmwood', vendorId: vendor!.id };
     await db.insert(folders).values(folder);
     await expect(db.insert(folders).values(folder)).rejects.toThrow();

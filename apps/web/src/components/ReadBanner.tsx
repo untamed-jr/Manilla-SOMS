@@ -19,9 +19,24 @@ type SplitOffer = { onSplit: () => void; onKeep: () => void };
  */
 export function ReadBanner({ state, reading, filled, offer }: ReadingState & { filled: boolean; offer?: SplitOffer }) {
   if (state === 'off') return null;
-  if (state === 'reading' || reading === null) return <p role="status" className="muted">{READING_MESSAGE}</p>;
-  if (reading.status === 'busy') return <p role="status" className="muted">{READ_BUSY_MESSAGE}</p>;
-  if (reading.status === 'nothing') return <p role="status" className="muted">{READ_NOTHING_MESSAGE}</p>;
+  if (state === 'reading' || reading === null)
+    return (
+      <p role="status" className="muted">
+        {READING_MESSAGE}
+      </p>
+    );
+  if (reading.status === 'busy')
+    return (
+      <p role="status" className="muted">
+        {READ_BUSY_MESSAGE}
+      </p>
+    );
+  if (reading.status === 'nothing')
+    return (
+      <p role="status" className="muted">
+        {READ_NOTHING_MESSAGE}
+      </p>
+    );
   if (offer && reading.parts && reading.parts.length > 1) {
     return (
       <>
@@ -29,8 +44,12 @@ export function ReadBanner({ state, reading, filled, offer }: ReadingState & { f
           {splitOfferMessage(reading.parts.map((p) => ({ first: p.first, last: p.last, type: p.type, number: p.fields.number })))}
         </p>
         <div className="dialog__actions">
-          <button type="button" className="button button--light" onClick={offer.onKeep}>{KEEP_AS_ONE_LABEL}</button>
-          <button type="button" className="button" onClick={offer.onSplit}>{makeSeparateLabel(reading.parts.length)}</button>
+          <button type="button" className="button button--light" onClick={offer.onKeep}>
+            {KEEP_AS_ONE_LABEL}
+          </button>
+          <button type="button" className="button" onClick={offer.onSplit}>
+            {makeSeparateLabel(reading.parts.length)}
+          </button>
         </div>
       </>
     );
@@ -40,7 +59,12 @@ export function ReadBanner({ state, reading, filled, offer }: ReadingState & { f
   return (
     <p role="status" className="muted">
       {READ_FILLED_MESSAGE}
-      {reading.fromPicture && <> <span>{READ_FROM_PICTURE_MESSAGE}</span></>}
+      {reading.fromPicture && (
+        <>
+          {' '}
+          <span>{READ_FROM_PICTURE_MESSAGE}</span>
+        </>
+      )}
     </p>
   );
 }

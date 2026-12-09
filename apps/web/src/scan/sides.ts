@@ -60,14 +60,17 @@ export function segmentEvidence(a: Point, b: Point, map: EdgeMap, band: Band = {
   const { width: w, height: h, edges, direction } = map;
   const len = Math.hypot(b.x - a.x, b.y - a.y);
   const n = Math.max(2, Math.ceil(len));
-  const nx = -(b.y - a.y) / len, ny = (b.x - a.x) / len;
+  const nx = -(b.y - a.y) / len,
+    ny = (b.x - a.x) / len;
   const normal = normalDirection(a, b);
   /** The offset across the side of an edge pixel running along it, in the 3 by 3 pixels at (px, py) + d n, if any. */
   const edgeAt = (px: number, py: number, d: number): number | null => {
-    const cx = Math.floor(px + d * nx), cy = Math.floor(py + d * ny);
+    const cx = Math.floor(px + d * nx),
+      cy = Math.floor(py + d * ny);
     for (let dy = -1; dy <= 1; dy++) {
       for (let dx = -1; dx <= 1; dx++) {
-        const x = cx + dx, y = cy + dy;
+        const x = cx + dx,
+          y = cy + dy;
         if (x < 0 || y < 0 || x >= w || y >= h) continue;
         const i = y * w + x;
         if (edges[i] && alongSide(direction[i]!, normal)) return (x + 0.5 - px) * nx + (y + 0.5 - py) * ny;
@@ -75,11 +78,14 @@ export function segmentEvidence(a: Point, b: Point, map: EdgeMap, band: Band = {
     }
     return null;
   };
-  let hits = 0, counted = 0, offset = 0;
+  let hits = 0,
+    counted = 0,
+    offset = 0;
   const steps: number[] = [];
   for (let k = 0; k < n; k++) {
     const t = (k + 0.5) / n;
-    const px = a.x + (b.x - a.x) * t, py = a.y + (b.y - a.y) * t;
+    const px = a.x + (b.x - a.x) * t,
+      py = a.y + (b.y - a.y) * t;
     if (px < band.x || py < band.y || px > w - band.x || py > h - band.y) continue;
     counted++;
     // Outlines run clockwise on the screen, so a positive offset is into the outline and a negative one out of it.
@@ -101,7 +107,8 @@ export function segmentEvidence(a: Point, b: Point, map: EdgeMap, band: Band = {
 
 /** The grey level of the pixel at (x, y), or null beyond the picture. */
 function shadeAt(gray: GrayImage, x: number, y: number): number | null {
-  const ix = Math.floor(x), iy = Math.floor(y);
+  const ix = Math.floor(x),
+    iy = Math.floor(y);
   return ix < 0 || iy < 0 || ix >= gray.width || iy >= gray.height ? null : gray.data[iy * gray.width + ix]!;
 }
 
@@ -121,10 +128,13 @@ type Line = { p: Point; u: Point };
 function edgePointsNear(a: Point, b: Point, map: EdgeMap, reach: number): Point[] {
   const { width: w, height: h, edges, magnitude, direction } = map;
   const len = Math.hypot(b.x - a.x, b.y - a.y);
-  const ux = (b.x - a.x) / len, uy = (b.y - a.y) / len;
+  const ux = (b.x - a.x) / len,
+    uy = (b.y - a.y) / len;
   const normal = normalDirection(a, b);
-  const x0 = Math.max(1, Math.floor(Math.min(a.x, b.x) - reach)), x1 = Math.min(w - 2, Math.ceil(Math.max(a.x, b.x) + reach));
-  const y0 = Math.max(1, Math.floor(Math.min(a.y, b.y) - reach)), y1 = Math.min(h - 2, Math.ceil(Math.max(a.y, b.y) + reach));
+  const x0 = Math.max(1, Math.floor(Math.min(a.x, b.x) - reach)),
+    x1 = Math.min(w - 2, Math.ceil(Math.max(a.x, b.x) + reach));
+  const y0 = Math.max(1, Math.floor(Math.min(a.y, b.y) - reach)),
+    y1 = Math.min(h - 2, Math.ceil(Math.max(a.y, b.y) + reach));
   const out: Point[] = [];
   for (let y = y0; y <= y1; y++) {
     for (let x = x0; x <= x1; x++) {
@@ -132,7 +142,9 @@ function edgePointsNear(a: Point, b: Point, map: EdgeMap, reach: number): Point[
       if (!edges[i] || !alongSide(direction[i]!, normal)) continue;
       const s = sectorOf(direction[i]!);
       const step = STEP_Y[s] * w + STEP_X[s];
-      const m0 = magnitude[i]!, before = magnitude[i - step]!, after = magnitude[i + step]!;
+      const m0 = magnitude[i]!,
+        before = magnitude[i - step]!,
+        after = magnitude[i + step]!;
       const curve = before - 2 * m0 + after;
       const off = curve < 0 ? Math.max(-0.5, Math.min(0.5, (0.5 * (before - after)) / curve)) : 0;
       const p = { x: x + 0.5 + off * STEP_X[s], y: y + 0.5 + off * STEP_Y[s] };
@@ -146,13 +158,17 @@ function edgePointsNear(a: Point, b: Point, map: EdgeMap, reach: number): Point[
 
 /** The straight line closest to the points (least squares, measured square to the line). */
 function fitLine(points: Point[]): Line {
-  let mx = 0, my = 0;
-  for (const p of points) (mx += p.x), (my += p.y);
+  let mx = 0,
+    my = 0;
+  for (const p of points) ((mx += p.x), (my += p.y));
   mx /= points.length;
   my /= points.length;
-  let sxx = 0, sxy = 0, syy = 0;
+  let sxx = 0,
+    sxy = 0,
+    syy = 0;
   for (const p of points) {
-    const dx = p.x - mx, dy = p.y - my;
+    const dx = p.x - mx,
+      dy = p.y - my;
     sxx += dx * dx;
     sxy += dx * dy;
     syy += dy * dy;

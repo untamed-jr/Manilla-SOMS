@@ -10,7 +10,17 @@ const MAX_NOTES = 500;
 const MAX_SETTLED = 500;
 
 /** DO NOT PAY: who asked (required) and notes (optional). The server checks the same rules again. */
-export function SetHoldDialog({ document: d, name, onClose, onSaved }: { document: DocumentDto; name: string; onClose: () => void; onSaved: (message: string) => void }) {
+export function SetHoldDialog({
+  document: d,
+  name,
+  onClose,
+  onSaved,
+}: {
+  document: DocumentDto;
+  name: string;
+  onClose: () => void;
+  onSaved: (message: string) => void;
+}) {
   const refresh = useRefreshCabinet();
   const ids = useId();
   const [askedBy, setAskedBy] = useState('');
@@ -32,21 +42,66 @@ export function SetHoldDialog({ document: d, name, onClose, onSaved }: { documen
   return (
     <Dialog title="DO NOT PAY" onClose={onClose} locked={save.isPending}>
       <p>Mark {name} DO NOT PAY. It stays in Open Bills and cannot be bundled with a receipt until the hold is cleared.</p>
-      <form onSubmit={(e) => { e.preventDefault(); if (!save.isPending) save.mutate(); }} noValidate>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (!save.isPending) save.mutate();
+        }}
+        noValidate
+      >
         <div className="field">
-          <label htmlFor={`${ids}-who-box`}><span>Who asked for this?</span></label>
-          <input id={`${ids}-who-box`} type="text" required maxLength={MAX_WHO} autoComplete="off" autoCapitalize="words" aria-describedby={`${ids}-who`} value={askedBy} disabled={save.isPending} onChange={(e) => { save.reset(); setAskedBy(e.target.value); }} />
-          <small id={`${ids}-who`} className="muted">For example Maria in purchasing, or the vendor.</small>
+          <label htmlFor={`${ids}-who-box`}>
+            <span>Who asked for this?</span>
+          </label>
+          <input
+            id={`${ids}-who-box`}
+            type="text"
+            required
+            maxLength={MAX_WHO}
+            autoComplete="off"
+            autoCapitalize="words"
+            aria-describedby={`${ids}-who`}
+            value={askedBy}
+            disabled={save.isPending}
+            onChange={(e) => {
+              save.reset();
+              setAskedBy(e.target.value);
+            }}
+          />
+          <small id={`${ids}-who`} className="muted">
+            For example Maria in purchasing, or the vendor.
+          </small>
         </div>
         <div className="field">
-          <label htmlFor={`${ids}-notes-box`}><span>Notes (optional)</span></label>
-          <textarea id={`${ids}-notes-box`} rows={3} maxLength={MAX_NOTES} autoComplete="off" aria-describedby={`${ids}-notes`} value={notes} disabled={save.isPending} onChange={(e) => setNotes(e.target.value)} />
-          <small id={`${ids}-notes`} className="muted">The reason, or a credit or refund expected.</small>
+          <label htmlFor={`${ids}-notes-box`}>
+            <span>Notes (optional)</span>
+          </label>
+          <textarea
+            id={`${ids}-notes-box`}
+            rows={3}
+            maxLength={MAX_NOTES}
+            autoComplete="off"
+            aria-describedby={`${ids}-notes`}
+            value={notes}
+            disabled={save.isPending}
+            onChange={(e) => setNotes(e.target.value)}
+          />
+          <small id={`${ids}-notes`} className="muted">
+            The reason, or a credit or refund expected.
+          </small>
         </div>
-        {shown && <p role="alert" className="message message--error">{shown}</p>}
+        {shown && (
+          <p role="alert" className="message message--error">
+            {shown}
+          </p>
+        )}
         <div className="dialog__actions">
-          <button type="button" className="button button--light" disabled={save.isPending} onClick={onClose}>Cancel</button>
-          <button type="submit" className="button" disabled={save.isPending}>{save.isPending ? 'Working…' : 'Mark DO NOT PAY'}</button>
+          <button type="button" className="button button--light" disabled={save.isPending} onClick={onClose}>
+            Cancel
+          </button>
+          <button type="submit" className="button" disabled={save.isPending}>
+            {save.isPending ? 'Working…' : 'Mark DO NOT PAY'}
+          </button>
         </div>
       </form>
     </Dialog>
@@ -78,15 +133,41 @@ export function HowSettledDialog({ title, intro, label, confirmLabel, onSubmit, 
   return (
     <Dialog title={title} onClose={onClose} locked={save.isPending}>
       <p>{intro}</p>
-      <form onSubmit={(e) => { e.preventDefault(); if (!save.isPending) save.mutate(); }} noValidate>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (!save.isPending) save.mutate();
+        }}
+        noValidate
+      >
         <label className="field">
           <span>{label}</span>
-          <input type="text" required maxLength={MAX_SETTLED} autoComplete="off" autoCapitalize="sentences" value={text} disabled={save.isPending} onChange={(e) => { save.reset(); setText(e.target.value); }} />
+          <input
+            type="text"
+            required
+            maxLength={MAX_SETTLED}
+            autoComplete="off"
+            autoCapitalize="sentences"
+            value={text}
+            disabled={save.isPending}
+            onChange={(e) => {
+              save.reset();
+              setText(e.target.value);
+            }}
+          />
         </label>
-        {shown && <p role="alert" className="message message--error">{shown}</p>}
+        {shown && (
+          <p role="alert" className="message message--error">
+            {shown}
+          </p>
+        )}
         <div className="dialog__actions">
-          <button type="button" className="button button--light" disabled={save.isPending} onClick={onClose}>Cancel</button>
-          <button type="submit" className="button" disabled={save.isPending}>{save.isPending ? 'Working…' : confirmLabel}</button>
+          <button type="button" className="button button--light" disabled={save.isPending} onClick={onClose}>
+            Cancel
+          </button>
+          <button type="submit" className="button" disabled={save.isPending}>
+            {save.isPending ? 'Working…' : confirmLabel}
+          </button>
         </div>
       </form>
     </Dialog>

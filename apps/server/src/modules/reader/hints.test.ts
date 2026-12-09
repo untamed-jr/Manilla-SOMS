@@ -58,33 +58,60 @@ describe('learnHints', () => {
   });
 
   it('counts a corrected value that is not in the words as corrected but not learned', () => {
-    const out = learnHints(reading(pagesOf(['Invoice No', 20, 60], ['CR-2044', 200, 60]), { number: 'CR-2044' }), { ...SAVED, number: 'ZZ-1', date: null, totalCents: null });
+    const out = learnHints(reading(pagesOf(['Invoice No', 20, 60], ['CR-2044', 200, 60]), { number: 'CR-2044' }), {
+      ...SAVED,
+      number: 'ZZ-1',
+      date: null,
+      totalCents: null,
+    });
     expect(out.corrected).toEqual(['number']);
     expect(out.learned).toEqual([]);
     expect(out.hints).toEqual([]);
   });
 
   it('never keeps a label with a run of 4 digits, or one longer than 40 characters', () => {
-    const digits = learnHints(reading(pagesOf(['Account 12345 ref', 20, 60], ['CR-2044', 200, 60])), { ...SAVED, date: null, totalCents: null });
+    const digits = learnHints(reading(pagesOf(['Account 12345 ref', 20, 60], ['CR-2044', 200, 60])), {
+      ...SAVED,
+      date: null,
+      totalCents: null,
+    });
     expect(digits.hints).toEqual([]);
-    const long = learnHints(reading(pagesOf(['Please quote this number on every payment you make', 20, 60], ['CR-2044', 400, 60])), { ...SAVED, date: null, totalCents: null });
+    const long = learnHints(reading(pagesOf(['Please quote this number on every payment you make', 20, 60], ['CR-2044', 400, 60])), {
+      ...SAVED,
+      date: null,
+      totalCents: null,
+    });
     expect(long.hints).toEqual([]);
     const ok = learnHints(reading(pagesOf(['Ref 123', 20, 60], ['CR-2044', 200, 60])), { ...SAVED, date: null, totalCents: null });
     expect(ok.hints).toHaveLength(1);
   });
 
   it('learns a credit memo total from the printed amount, whatever its sign', () => {
-    const out = learnHints(reading(pagesOf(['Credit Amount', 20, 60], ['$25.00', 200, 60])), { ...SAVED, type: 'credit_memo', number: null, date: null, totalCents: -2500 });
+    const out = learnHints(reading(pagesOf(['Credit Amount', 20, 60], ['$25.00', 200, 60])), {
+      ...SAVED,
+      type: 'credit_memo',
+      number: null,
+      date: null,
+      totalCents: -2500,
+    });
     expect(out.hints).toEqual([{ docType: 'credit_memo', field: 'total', anchor: 'creditamount', relation: 'right' }]);
   });
 
   it('a receipt learns only its date and amount', () => {
-    const out = learnHints(reading(pagesOf(['Paid On', 20, 60], ['3/9/2027', 200, 60], ['Paid', 20, 80], ['$412.00', 200, 80])), { ...SAVED, type: 'receipt', number: 'IGNORED', poNumber: 'X-1' });
+    const out = learnHints(reading(pagesOf(['Paid On', 20, 60], ['3/9/2027', 200, 60], ['Paid', 20, 80], ['$412.00', 200, 80])), {
+      ...SAVED,
+      type: 'receipt',
+      number: 'IGNORED',
+      poNumber: 'X-1',
+    });
     expect(out.hints.map((h) => h.field).sort()).toEqual(['date', 'total']);
   });
 
   it('remembers up to 3 web and email domains when the vendor was not read, and none when it was', () => {
-    const pages = pagesOf(['Pay at www.Harbor-Mobility.example or ap@harbor-mobility.example', 20, 700], ['a.example b.example c.example d.example', 20, 720]);
+    const pages = pagesOf(
+      ['Pay at www.Harbor-Mobility.example or ap@harbor-mobility.example', 20, 700],
+      ['a.example b.example c.example d.example', 20, 720],
+    );
     const unread = learnHints(reading(pages, { vendorName: null }), SAVED);
     expect(unread.markers).toEqual(['harbor-mobility.example', 'a.example', 'b.example']);
     expect(unread.learned).toContain('vendor');
@@ -95,12 +122,12 @@ describe('learnHints', () => {
 describe('web addresses learned for a vendor', () => {
   const printed = pagesOf(['Pay at www.alder.example', 20, 40], ['Bill to Maple Clinic billing@maple-clinic.example', 20, 80]);
 
-  it('never remembers the organization\'s own address, so a logo-only invoice is not tied to a vendor by it', () => {
+  it("never remembers the organization's own address, so a logo-only invoice is not tied to a vendor by it", () => {
     const unread = learnHints(reading(printed, { vendorName: null }), SAVED, 'Maple Clinic Inc.');
     expect(unread.markers).toEqual(['alder.example']);
   });
 
-  it('when the person changes the vendor Manila filled, the document\'s addresses are learned for the corrected vendor too, so an address now seen for two vendors fills neither', () => {
+  it("when the person changes the vendor Manila filled, the document's addresses are learned for the corrected vendor too, so an address now seen for two vendors fills neither", () => {
     // Manila read vendor v1 (by an address); the person saved the document for vendor v2.
     const out = learnHints(reading(printed), { ...SAVED, vendorId: 'v2' }, 'Other Company');
     expect(out.markers).toEqual(['alder.example', 'maple-clinic.example']);

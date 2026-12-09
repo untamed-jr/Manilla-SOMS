@@ -12,7 +12,9 @@ import { makeUser, useFakeApi, type FakeOptions, type TestYear } from '../test/s
 // The real scanner draws on a canvas and the real PDF maker needs real JPEGs; both are checked in the browser journeys.
 vi.mock('../scan/scanner.ts', async () => {
   const { standInPage } = await import('../test/addDocument.ts');
-  return { preparePhoto: async (file: File, choice?: { use?: 'page' | 'whole' }) => ({ ...standInPage(file), use: choice?.use ?? 'page' }) };
+  return {
+    preparePhoto: async (file: File, choice?: { use?: 'page' | 'whole' }) => ({ ...standInPage(file), use: choice?.use ?? 'page' }),
+  };
 });
 vi.mock('../scan/makePdf.ts', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../scan/makePdf.ts')>()),
@@ -62,7 +64,15 @@ describe('Add document: Invoice', () => {
     expect(sent.cabinet.uploads).toEqual([
       {
         name: 'invoice.pdf',
-        meta: { kind: 'invoice', vendorName: 'Palmwood', invoiceNumber: 'INV-400', invoiceDate: '2026-12-31', poNumber: 'PO-4', totalCents: 421050, destination: 'open_bills' },
+        meta: {
+          kind: 'invoice',
+          vendorName: 'Palmwood',
+          invoiceNumber: 'INV-400',
+          invoiceDate: '2026-12-31',
+          poNumber: 'PO-4',
+          totalCents: 421050,
+          destination: 'open_bills',
+        },
       },
     ]);
     expect(screen.getByText('Added to Open Bills.')).toBeInTheDocument();
@@ -71,7 +81,8 @@ describe('Add document: Invoice', () => {
   it('shows no details until the person has chosen what they are adding, and saves nothing until then', async () => {
     const { user } = await openOpenBills();
     expect(dialog().getByRole('heading', { name: 'Add document' })).toBeInTheDocument();
-    for (const name of ['Invoice', 'Receipt', 'Credit memo', 'Other document']) expect(dialog().getByRole('radio', { name })).not.toBeChecked();
+    for (const name of ['Invoice', 'Receipt', 'Credit memo', 'Other document'])
+      expect(dialog().getByRole('radio', { name })).not.toBeChecked();
     expect(dialog().queryByLabelText('Vendor')).not.toBeInTheDocument();
     await user.upload(dialog().getByLabelText('Choose a file'), pdf());
     expect(dialog().getByRole('button', { name: 'Save' })).toBeDisabled();
@@ -188,7 +199,15 @@ describe('Add document: Credit memo', () => {
     expect(sent.cabinet.uploads).toEqual([
       {
         name: 'credit-memo.pdf',
-        meta: { kind: 'credit_memo', vendorName: 'Marlowe', creditMemoNumber: 'CM-9', creditMemoDate: '2026-12-30', poNumber: 'PO-3', totalCents: cents, destination: 'open_bills' },
+        meta: {
+          kind: 'credit_memo',
+          vendorName: 'Marlowe',
+          creditMemoNumber: 'CM-9',
+          creditMemoDate: '2026-12-30',
+          poNumber: 'PO-3',
+          totalCents: cents,
+          destination: 'open_bills',
+        },
       },
     ]);
   });
@@ -209,10 +228,15 @@ describe('Add document: Credit memo', () => {
     await fillCreditMemo(user, { vendor: 'Marlowe', number: 'cm-1', date: '2026-12-30', total: '50.00' });
     await saveDocument(user);
     expect(await screen.findByRole('heading', { name: 'Possible duplicate' })).toBeInTheDocument();
-    expect(dialog().getByText('This vendor already has a credit memo with that number. Continue only if it is really a different credit memo.')).toBeInTheDocument();
+    expect(
+      dialog().getByText('This vendor already has a credit memo with that number. Continue only if it is really a different credit memo.'),
+    ).toBeInTheDocument();
     await user.click(dialog().getByRole('button', { name: 'File it anyway' }));
     await gone();
-    expect(sent.cabinet.uploads.map((u) => u.meta)).toMatchObject([{ creditMemoNumber: 'cm-1' }, { creditMemoNumber: 'cm-1', confirmDuplicate: true }]);
+    expect(sent.cabinet.uploads.map((u) => u.meta)).toMatchObject([
+      { creditMemoNumber: 'cm-1' },
+      { creditMemoNumber: 'cm-1', confirmDuplicate: true },
+    ]);
   });
 
   it('asks why before filing away a credit memo directly', async () => {
@@ -227,7 +251,12 @@ describe('Add document: Credit memo', () => {
     await user.click(dialog().getByRole('button', { name: 'File it' }));
     await gone();
     expect(meta(sent, 0)).not.toHaveProperty('confirmFileWithAmount');
-    expect(meta(sent, 1)).toMatchObject({ totalCents: -25000, destination: 'direct', confirmFileWithAmount: true, noPaymentReason: { code: 'card_refund' } });
+    expect(meta(sent, 1)).toMatchObject({
+      totalCents: -25000,
+      destination: 'direct',
+      confirmFileWithAmount: true,
+      noPaymentReason: { code: 'card_refund' },
+    });
   });
 });
 
@@ -243,7 +272,9 @@ describe('Add document: Receipt', () => {
     await user.type(dialog().getByLabelText('Amount'), '4,210.00');
     await saveDocument(user);
     await gone();
-    expect(sent.cabinet.uploads).toEqual([{ name: 'wire.pdf', meta: { kind: 'receipt', vendorName: 'Palmwood', paymentDate: '2027-01-14', totalCents: 421000 } }]);
+    expect(sent.cabinet.uploads).toEqual([
+      { name: 'wire.pdf', meta: { kind: 'receipt', vendorName: 'Palmwood', paymentDate: '2027-01-14', totalCents: 421000 } },
+    ]);
     expect(screen.getByText('The receipt was saved. It is listed under Receipts waiting to be attached.')).toBeInTheDocument();
   });
 
@@ -273,7 +304,9 @@ describe('Add document: Other document', () => {
     const what = dialog().getByLabelText('What is it?');
     expect(what).toBeRequired();
     expect(what).toHaveAttribute('maxlength', '80');
-    expect(Array.from(document.querySelectorAll('datalist option')).map((o) => o.getAttribute('value'))).toEqual(expect.arrayContaining(['W-9', 'Contract', 'Statement', 'Misc']));
+    expect(Array.from(document.querySelectorAll('datalist option')).map((o) => o.getAttribute('value'))).toEqual(
+      expect.arrayContaining(['W-9', 'Contract', 'Statement', 'Misc']),
+    );
     expect(dialog().getByRole('button', { name: 'Save' })).toBeDisabled();
     await user.type(what, '   ');
     await user.selectOptions(await dialog().findByLabelText('Which folder?'), 'Folder 2');
@@ -293,7 +326,7 @@ describe('Add document: Other document', () => {
     expect(dialog().getByRole('button', { name: 'Save' })).toBeDisabled();
   });
 
-  it('lists the newest open year first and that year\'s folders in natural order', async () => {
+  it("lists the newest open year first and that year's folders in natural order", async () => {
     const years: TestYear[] = [
       { year: 2028, status: 'closed', folderCount: 0 },
       { year: 2027, status: 'open', folderCount: 4 },
@@ -302,16 +335,29 @@ describe('Add document: Other document', () => {
     const { user } = await openOpenBills({ years });
     await pickOther(user);
     const yearBox = await dialog().findByLabelText('Year');
-    expect(within(yearBox).getAllByRole('option').map((o) => o.textContent)).toEqual(['2027', '2026']);
+    expect(
+      within(yearBox)
+        .getAllByRole('option')
+        .map((o) => o.textContent),
+    ).toEqual(['2027', '2026']);
     expect(yearBox).toHaveValue('2027');
-    const folderOptions = async () => within(await dialog().findByLabelText('Which folder?')).getAllByRole('option').map((o) => o.textContent);
+    const folderOptions = async () =>
+      within(await dialog().findByLabelText('Which folder?'))
+        .getAllByRole('option')
+        .map((o) => o.textContent);
     await waitFor(async () => expect(await folderOptions()).toEqual(['Choose a folder', 'Folder 2', 'Folder 10', 'Marlowe', 'Palmwood']));
     await user.selectOptions(yearBox, '2026');
     await waitFor(async () => expect(await folderOptions()).toEqual(['Choose a folder', 'Old Co']));
   });
 
   it('says so when the year has no folders', async () => {
-    const { user } = await openOpenBills({ folders: [{ id: 'old-2026', year: 2026, title: 'Old Co' }], years: [{ year: 2027, status: 'open', folderCount: 0 }, { year: 2026, status: 'open', folderCount: 1 }] });
+    const { user } = await openOpenBills({
+      folders: [{ id: 'old-2026', year: 2026, title: 'Old Co' }],
+      years: [
+        { year: 2027, status: 'open', folderCount: 0 },
+        { year: 2026, status: 'open', folderCount: 1 },
+      ],
+    });
     await pickOther(user);
     expect(await dialog().findByText('There are no folders in 2027 yet. Make one in the drawer first.')).toBeInTheDocument();
   });
@@ -483,7 +529,6 @@ describe('Add document: switching the type keeps the amount sensible', () => {
   });
 });
 
-
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const note = (text: string) => screen.findByText(text);
 
@@ -571,7 +616,12 @@ describe('Add document: Scan pages', () => {
     expect(sent.cabinet.uploads).toHaveLength(1);
     expect(sent.cabinet.uploads[0]!.name).toMatch(/^Scan \d{4}-\d\d-\d\d \d\d\.\d\d\.pdf$/);
     expect(sent.cabinet.uploads[0]!.meta).toEqual({
-      kind: 'invoice', vendorName: 'Palmwood', invoiceNumber: 'INV-600', invoiceDate: '2026-12-31', totalCents: 1000, destination: 'open_bills',
+      kind: 'invoice',
+      vendorName: 'Palmwood',
+      invoiceNumber: 'INV-600',
+      invoiceDate: '2026-12-31',
+      totalCents: 1000,
+      destination: 'open_bills',
     });
     expect(sent.cabinet.origins[0]).toEqual({ uploadKey: expect.stringMatching(UUID), source: 'scan', scanPart: undefined });
   });
@@ -614,7 +664,11 @@ describe('Add document: Scan pages', () => {
     expect(sent.cabinet.uploads.length).toBeGreaterThanOrEqual(2);
     expect(new Set(sent.cabinet.origins.map((o) => o.uploadKey)).size).toBe(1);
     expect(sent.cabinet.origins.every((o) => o.source === 'scan')).toBe(true);
-    expect(sent.cabinet.uploads.at(-1)!.meta).toMatchObject({ kind: 'credit_memo', destination: 'direct', noPaymentReason: { code: 'card_refund' } });
+    expect(sent.cabinet.uploads.at(-1)!.meta).toMatchObject({
+      kind: 'credit_memo',
+      destination: 'direct',
+      noPaymentReason: { code: 'card_refund' },
+    });
   });
 
   it('makes new PDFs and a new key when the pages are used again', async () => {
@@ -678,11 +732,17 @@ describe('Add document: Scan pages', () => {
         { kind: 'misc', folderId: 'f-w2', label: 'Statement' },
         { kind: 'misc', folderId: 'f-w2', label: 'Statement' },
       ]);
-      expect(sent.cabinet.origins.map((o) => [o.source, o.scanPart])).toEqual([['scan', { index: 1, of: 2 }], ['scan', { index: 2, of: 2 }]]);
+      expect(sent.cabinet.origins.map((o) => [o.source, o.scanPart])).toEqual([
+        ['scan', { index: 1, of: 2 }],
+        ['scan', { index: 2, of: 2 }],
+      ]);
       expect(sent.cabinet.origins[0]!.uploadKey).toMatch(UUID);
       expect(sent.cabinet.origins[1]!.uploadKey).toMatch(UUID);
       expect(sent.cabinet.origins[1]!.uploadKey).not.toBe(sent.cabinet.origins[0]!.uploadKey);
-      expect(sent.cabinet.uploads.map((u) => u.name)).toEqual([expect.stringMatching(/, part 1 of 2\.pdf$/), expect.stringMatching(/, part 2 of 2\.pdf$/)]);
+      expect(sent.cabinet.uploads.map((u) => u.name)).toEqual([
+        expect.stringMatching(/, part 1 of 2\.pdf$/),
+        expect.stringMatching(/, part 2 of 2\.pdf$/),
+      ]);
       expect(await note('Saved as Part 1 and Part 2.')).toBeInTheDocument();
     }, 30_000);
 

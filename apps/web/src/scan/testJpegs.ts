@@ -37,7 +37,8 @@ type Entry = { tag: number; type: number; count: number; value: number };
 export function exif(order: 'II' | 'MM', entries: Entry[], opts: { firstAt?: number; magic?: number } = {}): Uint8Array {
   const le = order === 'II';
   const u16 = (v: number) => (le ? [v & 0xff, v >> 8] : [v >> 8, v & 0xff]);
-  const u32 = (v: number) => (le ? [v & 0xff, (v >> 8) & 0xff, (v >> 16) & 0xff, v >>> 24] : [v >>> 24, (v >> 16) & 0xff, (v >> 8) & 0xff, v & 0xff]);
+  const u32 = (v: number) =>
+    le ? [v & 0xff, (v >> 8) & 0xff, (v >> 16) & 0xff, v >>> 24] : [v >>> 24, (v >> 16) & 0xff, (v >> 8) & 0xff, v & 0xff];
   const firstAt = opts.firstAt ?? 8;
   const tiff = [
     ...latin1(order),

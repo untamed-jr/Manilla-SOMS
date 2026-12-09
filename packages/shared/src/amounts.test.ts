@@ -3,8 +3,18 @@ import { bundleAmounts } from './amounts.ts';
 
 describe('bundleAmounts', () => {
   it('compares the receipts with the invoices minus the credits, by their size', () => {
-    expect(bundleAmounts([421050], [450050], [-50000])).toEqual({ receiptCents: 421050, invoicesCents: 450050, creditsCents: 50000, matches: false });
-    expect(bundleAmounts([400050], [450050], [-50000])).toEqual({ receiptCents: 400050, invoicesCents: 450050, creditsCents: 50000, matches: true });
+    expect(bundleAmounts([421050], [450050], [-50000])).toEqual({
+      receiptCents: 421050,
+      invoicesCents: 450050,
+      creditsCents: 50000,
+      matches: false,
+    });
+    expect(bundleAmounts([400050], [450050], [-50000])).toEqual({
+      receiptCents: 400050,
+      invoicesCents: 450050,
+      creditsCents: 50000,
+      matches: true,
+    });
   });
 
   it('adds several receipts, invoices and credits before comparing', () => {
@@ -38,7 +48,11 @@ describe('bundleAmounts', () => {
   it('works at the limits of the database column without losing a cent', () => {
     const max = 2_147_483_647;
     const many = Array.from({ length: 500 }, () => max);
-    expect(bundleAmounts(many, many, [-2_147_483_648])).toMatchObject({ receiptCents: 500 * max, invoicesCents: 500 * max, creditsCents: 2_147_483_648 });
+    expect(bundleAmounts(many, many, [-2_147_483_648])).toMatchObject({
+      receiptCents: 500 * max,
+      invoicesCents: 500 * max,
+      creditsCents: 2_147_483_648,
+    });
   });
 
   it('refuses an amount that is not whole cents', () => {

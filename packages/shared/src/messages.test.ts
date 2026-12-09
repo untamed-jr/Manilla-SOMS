@@ -74,7 +74,9 @@ describe('multipleReceiptsMessage', () => {
 
 describe('duplicateMessage', () => {
   it('says invoice or credit memo', () => {
-    expect(duplicateMessage('invoice')).toBe('This vendor already has an invoice with that number. Continue only if it is really a different invoice.');
+    expect(duplicateMessage('invoice')).toBe(
+      'This vendor already has an invoice with that number. Continue only if it is really a different invoice.',
+    );
     expect(duplicateMessage('credit_memo')).toBe(
       'This vendor already has a credit memo with that number. Continue only if it is really a different credit memo.',
     );
@@ -142,7 +144,9 @@ describe('scan and upload sentences', () => {
     expect(m.SCAN_PARTS_OTHER_ONLY_MESSAGE).toBe(
       'An invoice, credit memo or receipt can have at most 50 pages. Remove pages with Change pages, or choose Other document to save this scan as Part 1 and Part 2.',
     );
-    expect(m.UPLOAD_KEY_REUSED_MESSAGE).toBe('This upload was already used for a different file. Close the window and add the document again.');
+    expect(m.UPLOAD_KEY_REUSED_MESSAGE).toBe(
+      'This upload was already used for a different file. Close the window and add the document again.',
+    );
   });
 });
 
@@ -170,10 +174,21 @@ describe('split sentences', () => {
   });
 
   it('says what was left unsaved when the window closes part way', () => {
-    expect(splitStoppedMessage(1, [{ first: 1, last: 2 }, { first: 3, last: 4 }])).toBe(
+    expect(
+      splitStoppedMessage(1, [
+        { first: 1, last: 2 },
+        { first: 3, last: 4 },
+      ]),
+    ).toBe(
       'Document 1 of 2 was saved. Pages 3 to 4 were not saved as a document; they stay in the original, which you can open from document 1.',
     );
-    expect(splitStoppedMessage(2, [{ first: 1, last: 1 }, { first: 2, last: 2 }, { first: 3, last: 3 }])).toBe(
+    expect(
+      splitStoppedMessage(2, [
+        { first: 1, last: 1 },
+        { first: 2, last: 2 },
+        { first: 3, last: 3 },
+      ]),
+    ).toBe(
       'Documents 1 to 2 of 3 were saved. Page 3 was not saved as a document; it stays in the original, which you can open from document 1.',
     );
   });

@@ -60,13 +60,19 @@ test('a bill goes from upload to a filed bundle', async ({ page }) => {
   // The 2027 drawer, the Palmwood folder, one Paid bundle with two invoices.
   await page.getByRole('link', { name: /^2027/ }).click();
   await page.getByRole('link', { name: /^Palmwood/ }).click();
-  const bundles = page.getByRole('list', { name: 'Items in this folder' }).getByRole('listitem').filter({ has: page.getByText('Paid', { exact: true }) });
+  const bundles = page
+    .getByRole('list', { name: 'Items in this folder' })
+    .getByRole('listitem')
+    .filter({ has: page.getByText('Paid', { exact: true }) });
   await expect(bundles).toHaveCount(1);
   await expect(bundles.first()).toContainText('2 invoices');
   await expect(bundles.first()).toContainText('Receipt Jan 14, 2027');
 
   // The combined PDF: receipt first, then the two invoices, one page each.
-  const [download] = await Promise.all([page.waitForEvent('download'), bundles.first().getByRole('link', { name: 'Download bundle' }).click()]);
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    bundles.first().getByRole('link', { name: 'Download bundle' }).click(),
+  ]);
   const bytes = await (await import('node:fs/promises')).readFile((await download.path())!);
   expect(bytes.subarray(0, 5).toString()).toBe('%PDF-');
   expect((await PDFDocument.load(bytes)).getPageCount()).toBe(3);

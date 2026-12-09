@@ -50,13 +50,62 @@ export function App() {
         <main id="main" ref={main} tabIndex={-1} className="main">
           <Routes>
             <Route path="/login" element={<Login />} />
-            <Route path="/" element={<RequireRole><Home /></RequireRole>} />
-            <Route path="/years/:year" element={<RequireRole><Drawer /></RequireRole>} />
-            <Route path="/folders/:id" element={<RequireRole><Folder /></RequireRole>} />
-            <Route path="/open-bills" element={<RequireRole><OpenBills /></RequireRole>} />
-            <Route path="/trash" element={<RequireRole roles={['admin', 'filer']}><Trash /></RequireRole>} />
-            <Route path="/users" element={<RequireRole roles={['admin']}><Users /></RequireRole>} />
-            <Route path="/audit" element={<RequireRole roles={['admin']}><Audit /></RequireRole>} />
+            <Route
+              path="/"
+              element={
+                <RequireRole>
+                  <Home />
+                </RequireRole>
+              }
+            />
+            <Route
+              path="/years/:year"
+              element={
+                <RequireRole>
+                  <Drawer />
+                </RequireRole>
+              }
+            />
+            <Route
+              path="/folders/:id"
+              element={
+                <RequireRole>
+                  <Folder />
+                </RequireRole>
+              }
+            />
+            <Route
+              path="/open-bills"
+              element={
+                <RequireRole>
+                  <OpenBills />
+                </RequireRole>
+              }
+            />
+            <Route
+              path="/trash"
+              element={
+                <RequireRole roles={['admin', 'filer']}>
+                  <Trash />
+                </RequireRole>
+              }
+            />
+            <Route
+              path="/users"
+              element={
+                <RequireRole roles={['admin']}>
+                  <Users />
+                </RequireRole>
+              }
+            />
+            <Route
+              path="/audit"
+              element={
+                <RequireRole roles={['admin']}>
+                  <Audit />
+                </RequireRole>
+              }
+            />
             <Route path="*" element={<NotFound />} />
           </Routes>
         </main>

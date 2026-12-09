@@ -26,11 +26,29 @@ function palmwood(): FakeFolder {
         receipts: [{ id: 'receipt-1', originalName: 'wire-receipt.pdf', docDate: '2026-04-20', totalCents: 123456 }],
         invoices: [
           { id: 'invoice-1', originalName: 'inv-100.pdf', invoiceNumber: 'INV-100', docDate: '2026-02-01', totalCents: 23456 },
-          { id: 'invoice-2', originalName: 'inv-200.pdf', invoiceNumber: 'INV-200', docDate: '2026-03-02', poNumber: 'PO-9', totalCents: 100000 },
+          {
+            id: 'invoice-2',
+            originalName: 'inv-200.pdf',
+            invoiceNumber: 'INV-200',
+            docDate: '2026-03-02',
+            poNumber: 'PO-9',
+            totalCents: 100000,
+          },
         ],
       }),
       documentItem(
-        { id: 'direct-invoice', type: 'invoice', vendorName: 'Palmwood', invoiceNumber: 'INV-300', docDate: '2026-03-15', poNumber: 'PO-77', totalCents: 5, noPayment: true, originalName: 'inv-300.pdf', folderId: FOLDER_ID },
+        {
+          id: 'direct-invoice',
+          type: 'invoice',
+          vendorName: 'Palmwood',
+          invoiceNumber: 'INV-300',
+          docDate: '2026-03-15',
+          poNumber: 'PO-77',
+          totalCents: 5,
+          noPayment: true,
+          originalName: 'inv-300.pdf',
+          folderId: FOLDER_ID,
+        },
         '2026-03-15',
       ),
       documentItem({ id: 'w9', permanent: true, originalName: 'w9.pdf', docDate: '2026-01-10', folderId: FOLDER_ID }, '2026-01-10'),
@@ -78,7 +96,7 @@ describe('Folder page', () => {
     expect(rows[3]).not.toHaveTextContent(/Paid|No payment|Permanent/);
   });
 
-  it('shows a document\'s type, vendor, invoice number, date, PO and amount, with money in dollars', async () => {
+  it("shows a document's type, vendor, invoice number, date, PO and amount, with money in dollars", async () => {
     await openFolder('filer');
     const r = row('inv-300.pdf');
     expect(r.getByText('Invoice')).toBeInTheDocument();
@@ -90,7 +108,7 @@ describe('Folder page', () => {
     expect(r.getByText('$0.05').className).toContain('mono');
   });
 
-  it('opens a document\'s original in a new tab', async () => {
+  it("opens a document's original in a new tab", async () => {
     await openFolder('viewer');
     const link = row('meeting-notes.pdf').getByRole('link', { name: /meeting-notes\.pdf/ });
     expect(link).toHaveAttribute('href', '/api/documents/note/file');
@@ -157,7 +175,12 @@ describe('Folder page', () => {
     await user.click(r.getByRole('button', { name: /Palmwood/ }));
     const list = within(r.getByRole('list', { name: 'Receipts, credit memos and invoices in this bundle' }));
     const links = list.getAllByRole('link').map((a) => a.getAttribute('href'));
-    expect(links).toEqual(['/api/documents/receipt-1/file', '/api/documents/credit-1/file', '/api/documents/invoice-1/file', '/api/documents/invoice-2/file']);
+    expect(links).toEqual([
+      '/api/documents/receipt-1/file',
+      '/api/documents/credit-1/file',
+      '/api/documents/invoice-1/file',
+      '/api/documents/invoice-2/file',
+    ]);
     expect(list.getByText('Credit memo')).toBeInTheDocument();
     expect(list.getByText('-$500.00')).toHaveAttribute('aria-hidden', 'true');
     expect(list.getByText('credit of $500.00')).toHaveClass('sr-only');
@@ -305,7 +328,7 @@ describe('Folder page', () => {
       expect(within(box).getByText('stray.pdf')).toBeInTheDocument();
     });
 
-    it('takes a file dropped on the dialog\'s drop area', async () => {
+    it("takes a file dropped on the dialog's drop area", async () => {
       const { user } = await openFolder('filer');
       await user.click(screen.getByRole('button', { name: 'Add document' }));
       const box = within(await screen.findByRole('dialog'));
@@ -320,10 +343,38 @@ describe('Folder page', () => {
     function mixed(): FakeFolder {
       const f = palmwood();
       f.items!.unshift(
-        documentItem({ id: 'cm', type: 'credit_memo', vendorName: 'Palmwood', invoiceNumber: 'CM-7', docDate: '2026-05-02', totalCents: -25000, noPayment: true, noPaymentReason: { code: 'card_refund' }, originalName: 'cm-7.pdf', folderId: FOLDER_ID }, '2026-05-02'),
+        documentItem(
+          {
+            id: 'cm',
+            type: 'credit_memo',
+            vendorName: 'Palmwood',
+            invoiceNumber: 'CM-7',
+            docDate: '2026-05-02',
+            totalCents: -25000,
+            noPayment: true,
+            noPaymentReason: { code: 'card_refund' },
+            originalName: 'cm-7.pdf',
+            folderId: FOLDER_ID,
+          },
+          '2026-05-02',
+        ),
         documentItem({ id: 'lease', label: 'Lease 2026', originalName: 'scan0042.pdf', folderId: FOLDER_ID }, '2026-04-01'),
         documentItem({ id: 'old', originalName: 'old-scan.pdf', folderId: FOLDER_ID }, '2026-04-01'),
-        documentItem({ id: 'zero', type: 'invoice', vendorName: 'Palmwood', invoiceNumber: 'INV-400', docDate: '2026-04-02', totalCents: 12000, noPayment: true, noPaymentReason: { code: 'other', text: 'Vendor error' }, originalName: 'inv-400.pdf', folderId: FOLDER_ID }, '2026-04-02'),
+        documentItem(
+          {
+            id: 'zero',
+            type: 'invoice',
+            vendorName: 'Palmwood',
+            invoiceNumber: 'INV-400',
+            docDate: '2026-04-02',
+            totalCents: 12000,
+            noPayment: true,
+            noPaymentReason: { code: 'other', text: 'Vendor error' },
+            originalName: 'inv-400.pdf',
+            folderId: FOLDER_ID,
+          },
+          '2026-04-02',
+        ),
       );
       return f;
     }
@@ -373,7 +424,9 @@ describe('Folder page', () => {
       const { sent, user } = await openFolder('filer');
       await user.click(row('Paid').getByRole('button', { name: 'Unfile' }));
       const box = within(await screen.findByRole('dialog'));
-      expect(box.getByText('Unfile this bundle? Its invoices go back to Open Bills and its receipt goes to Receipts waiting.')).toBeInTheDocument();
+      expect(
+        box.getByText('Unfile this bundle? Its invoices go back to Open Bills and its receipt goes to Receipts waiting.'),
+      ).toBeInTheDocument();
       await user.click(box.getByRole('button', { name: 'Cancel' }));
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
       expect(sent.cabinet.unfiled).toEqual([]);
@@ -385,7 +438,10 @@ describe('Folder page', () => {
       folder.items![0] = bundleItem({
         id: BUNDLE_ID,
         folderId: FOLDER_ID,
-        receipts: [{ docDate: '2026-04-20', totalCents: 1000 }, { docDate: '2026-04-21', totalCents: 500 }],
+        receipts: [
+          { docDate: '2026-04-20', totalCents: 1000 },
+          { docDate: '2026-04-21', totalCents: 500 },
+        ],
         creditMemos: [{ invoiceNumber: 'CM-1', docDate: '2026-04-01', totalCents: -500 }],
         invoices: [{ invoiceNumber: 'INV-1', docDate: '2026-04-01', totalCents: 2000 }],
       });
@@ -491,7 +547,9 @@ describe('Folder page', () => {
     it('Cancel at the second question sends nothing, the tag stays, and asking again starts from the first question', async () => {
       const { sent, user } = await openFolder('admin');
       await user.click(row('w9.pdf').getByRole('checkbox', { name: 'Permanent' }));
-      await user.click(within(await screen.findByRole('dialog', { name: 'Remove the Permanent tag?' })).getByRole('button', { name: 'Continue' }));
+      await user.click(
+        within(await screen.findByRole('dialog', { name: 'Remove the Permanent tag?' })).getByRole('button', { name: 'Continue' }),
+      );
       await user.click(within(await screen.findByRole('dialog', { name: 'Are you sure?' })).getByRole('button', { name: 'Cancel' }));
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
       expect(sent.cabinet.permanentPosted).toEqual([]);
@@ -509,7 +567,10 @@ describe('Folder page', () => {
       await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Continue' }));
       await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Remove the tag' }));
       await waitFor(() => expect(row('w9.pdf').queryByText('Permanent', { selector: '.tag' })).not.toBeInTheDocument());
-      expect(sent.cabinet.permanentPosted.map((p) => p.body)).toEqual([{ permanent: true }, { permanent: false, confirmRemovePermanent: true }]);
+      expect(sent.cabinet.permanentPosted.map((p) => p.body)).toEqual([
+        { permanent: true },
+        { permanent: false, confirmRemovePermanent: true },
+      ]);
     });
 
     it('shows the server message when it refuses and keeps the second question open', async () => {

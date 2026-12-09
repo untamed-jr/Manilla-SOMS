@@ -5,7 +5,9 @@ import type { FastifyServerOptions } from 'fastify';
  * Request bodies are never logged, and the cookie, Authorization and Set-Cookie headers are blanked if they are ever
  * logged, so a sign-in session can never leak into a log file.
  */
-export function loggerOptions(level: string | undefined = process.env.LOG_LEVEL): Exclude<FastifyServerOptions['logger'], boolean | undefined> {
+export function loggerOptions(
+  level: string | undefined = process.env.LOG_LEVEL,
+): Exclude<FastifyServerOptions['logger'], boolean | undefined> {
   return {
     level: level?.trim() || 'info',
     redact: {

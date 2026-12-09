@@ -8,7 +8,9 @@ import { chromium, devices, webkit } from '@playwright/test';
 const [out, ...steps] = process.argv.slice(2);
 const demo = resolve('apps/web/dist-demo/index.html');
 if (!out || !existsSync(demo)) {
-  console.error(out ? 'The demo is not built. Run: pnpm --filter @manila/web build:demo' : 'Usage: node scripts/phone-shot.mjs <out.jpg> [step ...]');
+  console.error(
+    out ? 'The demo is not built. Run: pnpm --filter @manila/web build:demo' : 'Usage: node scripts/phone-shot.mjs <out.jpg> [step ...]',
+  );
   process.exit(2);
 }
 const engine = process.env.PHONE_ENGINE === 'webkit' ? webkit : chromium;
@@ -22,7 +24,10 @@ try {
   await page.getByRole('button', { name: /sign in/i }).click();
   await page.getByRole('heading', { name: 'Your filing cabinet' }).waitFor();
   for (const step of steps) {
-    if (step === 'open-bills') await page.evaluate(() => { location.hash = '#/open-bills'; });
+    if (step === 'open-bills')
+      await page.evaluate(() => {
+        location.hash = '#/open-bills';
+      });
     else if (step === 'add-document') await page.getByRole('button', { name: 'Add document' }).first().click();
     else if (step === 'scan') await page.getByRole('button', { name: /scan with camera/i }).click();
     else if (step === 'sample-page') await page.getByRole('button', { name: /use a sample page/i }).click();

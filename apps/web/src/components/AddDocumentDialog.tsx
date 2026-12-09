@@ -113,7 +113,9 @@ export function AddDocumentDialog({ initial = {}, onClose, onAdded }: Props) {
   const refresh = useRefreshCabinet();
   // What will be sent: a chosen file, or the PDFs made from scanned pages. Each has its own upload key, made when it was
   // chosen or made (never at Save), so every Save and every answer to a question sends the same bytes with the same key.
-  const [uploads, setUploads] = useState<(UploadPart & { pages?: number })[]>(() => (initial.file ? [{ file: initial.file, uploadKey: newUploadKey() }] : []));
+  const [uploads, setUploads] = useState<(UploadPart & { pages?: number })[]>(() =>
+    initial.file ? [{ file: initial.file, uploadKey: newUploadKey() }] : [],
+  );
   const [scanned, setScanned] = useState(false);
   const [pages, setPages] = useState<ScanPage[]>([]);
   const [step, setStep] = useState<'details' | 'scan'>('details');
@@ -158,7 +160,9 @@ export function AddDocumentDialog({ initial = {}, onClose, onAdded }: Props) {
   const [readStopped, setReadStopped] = useState(false);
   // Whether the reading put anything on screen, so the banner never claims more than it did.
   const [readFilled, setReadFilled] = useState(false);
-  const reader = useReading(file === null || inParts || initial.folder !== undefined || readStopped ? null : { file, source: scanned ? 'scan' : 'upload' });
+  const reader = useReading(
+    file === null || inParts || initial.folder !== undefined || readStopped ? null : { file, source: scanned ? 'scan' : 'upload' },
+  );
   const reading = reader.reading;
   // A PDF holding several documents (spec 5.1): null until the person answers the offer, then kept as one or split.
   const [split, setSplit] = useState<'kept' | Splitting | null>(null);
@@ -166,7 +170,16 @@ export function AddDocumentDialog({ initial = {}, onClose, onAdded }: Props) {
   const offered = split === null && reading?.status === 'read' && reading.parts !== null && reading.parts.length > 1;
   // While a part is checked, its own reading fills the boxes; while the offer is open, nothing is filled.
   const partReading = useMemo<Reading | null>(
-    () => (parting ? { status: 'read', type: parting.parts[parting.index]!.type, fields: parting.parts[parting.index]!.fields, fromPicture: parting.fromPicture, parts: null } : null),
+    () =>
+      parting
+        ? {
+            status: 'read',
+            type: parting.parts[parting.index]!.type,
+            fields: parting.parts[parting.index]!.fields,
+            fromPicture: parting.fromPicture,
+            parts: null,
+          }
+        : null,
     [parting],
   );
   const applied = parting ? partReading : offered ? null : reading;
@@ -181,7 +194,11 @@ export function AddDocumentDialog({ initial = {}, onClose, onAdded }: Props) {
     }
     const filled = fillFrom(fields, chosen, applied.fields, touched);
     // A read total of 0.00 on an invoice pre-selects File directly, as typing it would.
-    setFields(filled.filled.includes('amount') ? withAmount(filled.fields, chosen === 'invoice' ? 'invoice' : null, filled.fields.amount) : filled.fields);
+    setFields(
+      filled.filled.includes('amount')
+        ? withAmount(filled.fields, chosen === 'invoice' ? 'invoice' : null, filled.fields.amount)
+        : filled.fields,
+    );
     setReadBoxes(new Set(filled.filled));
     setReadFilled(filled.filled.length > 0 || (type === null && applied.type !== null));
     // fields, type and touched are read as they are when the reading arrives, which is what "not touched yet" means.
@@ -196,9 +213,19 @@ export function AddDocumentDialog({ initial = {}, onClose, onAdded }: Props) {
     setReadBoxes((now) => new Set([...now].filter((box) => !changed.includes(box))));
   };
 
-  const vendors = useQuery({ queryKey: ['vendors'], queryFn: async () => (await api.get<{ vendors: { id: string; name: string }[] }>('/api/vendors')).vendors });
-  const years = useQuery({ queryKey: ['years'], queryFn: () => api.get<YearSummary[]>('/api/years'), enabled: type === 'misc' && !initial.folder });
-  const openYears = (years.data ?? []).filter((y) => y.status === 'open').map((y) => y.year).sort((a, b) => b - a);
+  const vendors = useQuery({
+    queryKey: ['vendors'],
+    queryFn: async () => (await api.get<{ vendors: { id: string; name: string }[] }>('/api/vendors')).vendors,
+  });
+  const years = useQuery({
+    queryKey: ['years'],
+    queryFn: () => api.get<YearSummary[]>('/api/years'),
+    enabled: type === 'misc' && !initial.folder,
+  });
+  const openYears = (years.data ?? [])
+    .filter((y) => y.status === 'open')
+    .map((y) => y.year)
+    .sort((a, b) => b - a);
   const year = fields.year ?? openYears[0] ?? null;
   const folders = useQuery({
     queryKey: ['folders', 'add-document', year],
@@ -241,24 +268,33 @@ export function AddDocumentDialog({ initial = {}, onClose, onAdded }: Props) {
   };
   // What each part of a split said when it was saved, so the closing sentence tells where every document went.
   const partSaid = useRef<string[]>([]);
-  const save = useConfirmFlow(send, (message) => {
-    // A part that is not the last moves on to the next part, which starts empty and is filled from its own reading.
-    if (parting && parting.index < parting.parts.length - 1) {
-      partSaid.current.push(message);
-      setSplit({ ...parting, index: parting.index + 1 });
-      setType(null);
-      setTypeFromReading(false);
-      setFields(EMPTY_FIELDS);
-      setTouched(new Set());
-      setReadBoxes(new Set());
-      setReadFilled(false);
-      return;
-    }
-    onAdded?.(parting ? `Saved as ${parting.parts.length} separate documents. ${[...partSaid.current, message].map((m, i) => `Document ${i + 1} of ${parting.parts.length}: ${m}`).join(' ')}` : message);
-    onClose();
-  }, {
-    messages: type === 'invoice' ? { DUPLICATE_INVOICE: `This vendor already has invoice # ${fields.number.trim()}. File it anyway?` } : {},
-  });
+  const save = useConfirmFlow(
+    send,
+    (message) => {
+      // A part that is not the last moves on to the next part, which starts empty and is filled from its own reading.
+      if (parting && parting.index < parting.parts.length - 1) {
+        partSaid.current.push(message);
+        setSplit({ ...parting, index: parting.index + 1 });
+        setType(null);
+        setTypeFromReading(false);
+        setFields(EMPTY_FIELDS);
+        setTouched(new Set());
+        setReadBoxes(new Set());
+        setReadFilled(false);
+        return;
+      }
+      onAdded?.(
+        parting
+          ? `Saved as ${parting.parts.length} separate documents. ${[...partSaid.current, message].map((m, i) => `Document ${i + 1} of ${parting.parts.length}: ${m}`).join(' ')}`
+          : message,
+      );
+      onClose();
+    },
+    {
+      messages:
+        type === 'invoice' ? { DUPLICATE_INVOICE: `This vendor already has invoice # ${fields.number.trim()}. File it anyway?` } : {},
+    },
+  );
 
   const choose = (next: DocType) => {
     setType(next);
@@ -268,7 +304,12 @@ export function AddDocumentDialog({ initial = {}, onClose, onAdded }: Props) {
     const leavingCredit = type === 'credit_memo' && next !== 'credit_memo';
     setFields((now) => withAmount(now, next, leavingCredit ? now.amount.replace(/^\s*-\s*/, '') : now.amount));
   };
-  const ready = file !== null && type !== null && !save.busy && !(inParts && type !== 'misc') && (type !== 'misc' || (fields.label.trim() !== '' && (initial.folder !== undefined || fields.folder !== null)));
+  const ready =
+    file !== null &&
+    type !== null &&
+    !save.busy &&
+    !(inParts && type !== 'misc') &&
+    (type !== 'misc' || (fields.label.trim() !== '' && (initial.folder !== undefined || fields.folder !== null)));
 
   if (save.dialog) return save.dialog;
   if (step === 'scan') {
@@ -295,16 +336,28 @@ export function AddDocumentDialog({ initial = {}, onClose, onAdded }: Props) {
       </Dialog>
     );
   }
-  const names = inParts && type === 'misc' && fields.label.trim() !== '' ? [1, 2].map((index) => `"${partLabel(fields.label, { index, of: 2 })}"`).join(' and ') : null;
+  const names =
+    inParts && type === 'misc' && fields.label.trim() !== ''
+      ? [1, 2].map((index) => `"${partLabel(fields.label, { index, of: 2 })}"`).join(' and ')
+      : null;
   return (
-    <Dialog title={parting ? splitHeading(parting.index, parting.parts) : 'Add document'} onClose={close} locked={save.busy} onFileDrop={(dropped) => !save.busy && !parting && chooseFile(dropped)}>
+    <Dialog
+      title={parting ? splitHeading(parting.index, parting.parts) : 'Add document'}
+      onClose={close}
+      locked={save.busy}
+      onFileDrop={(dropped) => !save.busy && !parting && chooseFile(dropped)}
+    >
       {/* A form only so a phone's keyboard offers Next between the boxes; Enter does nothing, and Save stays a plain button. */}
       <form onSubmit={(e) => e.preventDefault()} noValidate>
         <FileDrop
           file={file}
           onFile={chooseFile}
           disabled={save.busy || parting !== null}
-          scan={{ offered: canScanWithCamera(), summary: scanned ? scanSummary(uploads as ScanUpload[]) : null, onScan: () => setStep('scan') }}
+          scan={{
+            offered: canScanWithCamera(),
+            summary: scanned ? scanSummary(uploads as ScanUpload[]) : null,
+            onScan: () => setStep('scan'),
+          }}
         />
         <fieldset className="choice">
           <legend>What are you adding?</legend>
@@ -322,12 +375,22 @@ export function AddDocumentDialog({ initial = {}, onClose, onAdded }: Props) {
             offered && reading?.status === 'read' && reading.parts
               ? {
                   onKeep: () => setSplit('kept'),
-                  onSplit: () => setSplit({ parts: reading.parts!, keys: reading.parts!.map(() => newUploadKey()), index: 0, fromPicture: reading.fromPicture }),
+                  onSplit: () =>
+                    setSplit({
+                      parts: reading.parts!,
+                      keys: reading.parts!.map(() => newUploadKey()),
+                      index: 0,
+                      fromPicture: reading.fromPicture,
+                    }),
                 }
               : undefined
           }
         />
-        {inParts && type !== null && type !== 'misc' && <p role="alert" className="message message--error">{SCAN_PARTS_OTHER_ONLY_MESSAGE}</p>}
+        {inParts && type !== null && type !== 'misc' && (
+          <p role="alert" className="message message--error">
+            {SCAN_PARTS_OTHER_ONLY_MESSAGE}
+          </p>
+        )}
         {type && (
           <DocumentFields
             type={type}
@@ -345,26 +408,53 @@ export function AddDocumentDialog({ initial = {}, onClose, onAdded }: Props) {
           />
         )}
       </form>
-      {save.error && <p role="alert" className="message message--error">{save.error.message}</p>}
+      {save.error && (
+        <p role="alert" className="message message--error">
+          {save.error.message}
+        </p>
+      )}
       {/* Nothing is saved yet, so a refused split still has a way out: add the file as one document. */}
       {save.error && parting && parting.index === 0 && (
         <p>
-          <button type="button" className="button button--light" disabled={save.busy} onClick={() => { save.clearError(); setSplit('kept'); }}>Keep as one document</button>
+          <button
+            type="button"
+            className="button button--light"
+            disabled={save.busy}
+            onClick={() => {
+              save.clearError();
+              setSplit('kept');
+            }}
+          >
+            Keep as one document
+          </button>
         </p>
       )}
       <div className="dialog__actions">
-        <button type="button" className="button button--light" disabled={save.busy} onClick={close}>Cancel</button>
-        <button type="button" className="button" disabled={!ready} onClick={() => {
-          if (!type || !ready) return;
-          if (parting) {
-            // The reading is already done and its parts are kept; each part goes with its own pages and key.
-            const { first, last } = parting.parts[parting.index]!;
-            save.start({ uploads: [{ file: file!, uploadKey: parting.keys[parting.index]! }], scanned, type, fields, split: { first, last } });
-            return;
-          }
-          setReadStopped(true);
-          save.start({ uploads, scanned, type, fields });
-        }}>
+        <button type="button" className="button button--light" disabled={save.busy} onClick={close}>
+          Cancel
+        </button>
+        <button
+          type="button"
+          className="button"
+          disabled={!ready}
+          onClick={() => {
+            if (!type || !ready) return;
+            if (parting) {
+              // The reading is already done and its parts are kept; each part goes with its own pages and key.
+              const { first, last } = parting.parts[parting.index]!;
+              save.start({
+                uploads: [{ file: file!, uploadKey: parting.keys[parting.index]! }],
+                scanned,
+                type,
+                fields,
+                split: { first, last },
+              });
+              return;
+            }
+            setReadStopped(true);
+            save.start({ uploads, scanned, type, fields });
+          }}
+        >
           {save.busy ? 'Saving…' : 'Save'}
         </button>
       </div>
@@ -379,6 +469,7 @@ function saidAbout({ type, fields }: Snapshot, document: DocumentDto, fixed: Fol
     const folder = fixed ?? fields.folder;
     return folder ? `Added to the ${folder.title} folder for ${folder.year}.` : 'Added to the folder.';
   }
-  if (document.location === 'folder') return `Filed in the ${document.vendorName} folder for ${Number((document.docDate ?? '').slice(0, 4))}, marked No payment.`;
+  if (document.location === 'folder')
+    return `Filed in the ${document.vendorName} folder for ${Number((document.docDate ?? '').slice(0, 4))}, marked No payment.`;
   return 'Added to Open Bills.';
 }

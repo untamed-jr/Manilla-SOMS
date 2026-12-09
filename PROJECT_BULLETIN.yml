@@ -2,8 +2,8 @@ schema_version: 1
 project_id: 'manilla'
 repository: 'untamed-jr/manilla'
 name: 'Manila'
-status: "needs-you"
-waiting_on: "Decide how phone photos sent as inline pictures in an email should be treated (recommended: keep them as fileable attachments); then continue the work from the second account."
+status: 'needs-you'
+waiting_on: 'Decide how phone photos sent as inline pictures in an email should be treated (recommended: keep them as fileable attachments); then continue the work from the second account.'
 phase: 'coding'
 version: '0.4.1'
 deployment: 'none'

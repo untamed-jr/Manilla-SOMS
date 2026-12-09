@@ -85,6 +85,13 @@
       "when": 1796768345623,
       "tag": "0011_hold_on_open_bills",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1796853780912,
+      "tag": "0012_mail",
+      "breakpoints": true
     }
   ]
 }

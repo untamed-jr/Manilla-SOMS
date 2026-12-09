@@ -49,9 +49,13 @@ class StandIn extends EventEmitter {
       ...this.message,
     };
   }
-  async download() {
-    return { content: Readable.from([Buffer.from('hello')]) };
+  async fetchOne() {
+    return (await this.fetch().next()).value;
   }
+  async download(_uid?: string, part?: string) {
+    return { content: Readable.from([Buffer.from(this.parts[part ?? ''] ?? 'hello')]) };
+  }
+  parts: Record<string, string> = {};
 }
 
 const as = (c: StandIn) => c as unknown as ImapFlow;
@@ -108,5 +112,48 @@ describe('ImapConnector with stand-in clients', () => {
     expect(newer.close).not.toHaveBeenCalled();
     newer.emit('error', new Error('now'));
     expect(newer.close).toHaveBeenCalled();
+  });
+
+  it('opens an HTML email with its own pictures: the HTML comes back as sent, the pictures are not attachments', async () => {
+    const client = new StandIn(undefined, {
+      bodyStructure: {
+        type: 'multipart/related',
+        childNodes: [
+          {
+            type: 'multipart/alternative',
+            childNodes: [
+              { type: 'text/plain', part: '1.1' },
+              { type: 'text/html', part: '1.2' },
+            ],
+          },
+          {
+            type: 'image/png',
+            part: '2',
+            id: '<logo@x.example>',
+            disposition: 'inline',
+            dispositionParameters: { filename: 'logo.png' },
+            size: 40,
+          },
+          { type: 'application/pdf', part: '3', disposition: 'attachment', dispositionParameters: { filename: 'inv.pdf' }, size: 100 },
+        ],
+      },
+    });
+    client.parts = { '1.1': 'Plain words', '1.2': '<p>Rich <b>words</b></p><img src="cid:logo@x.example">' };
+    const m = await connectorWith(client).open({ folder: 'INBOX', uidValidity: '1', uid: 1 });
+    expect(m).toMatchObject({
+      text: 'Plain words',
+      html: '<p>Rich <b>words</b></p><img src="cid:logo@x.example">',
+      inline: [{ cid: 'logo@x.example', part: '2', mime: 'image/png' }],
+    });
+    expect(m!.attachments.map((a) => a.filename)).toEqual(['inv.pdf']);
+    // the picture is read like an attachment, by its part
+    expect(await connectorWith(client).attachment({ folder: 'INBOX', uidValidity: '1', uid: 1 }, '2')).toMatchObject({
+      filename: 'logo.png',
+    });
+  });
+
+  it('gives no html for a plain-text email', async () => {
+    const m = await connectorWith(new StandIn()).open({ folder: 'INBOX', uidValidity: '1', uid: 1 });
+    expect(m).toMatchObject({ text: 'hello', html: null, inline: [] });
   });
 });

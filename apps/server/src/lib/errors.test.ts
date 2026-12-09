@@ -34,6 +34,8 @@ describe('error mapping', () => {
       BILL_ON_HOLD: 409,
       TOO_MANY_ATTEMPTS: 429,
       SERVICE_BUSY: 503,
+      MAILBOX_UNAVAILABLE: 503,
+      EMAIL_ALREADY_FILED: 409,
       INTERNAL: 500,
     };
     expect(Object.keys(expected).sort()).toEqual([...ERROR_CODES].sort());

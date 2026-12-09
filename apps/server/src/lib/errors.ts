@@ -23,6 +23,7 @@ const STATUS: Partial<Record<ErrorCode, number>> = {
   FILE_TOO_LARGE: 413,
   TOO_MANY_ATTEMPTS: 429,
   SERVICE_BUSY: 503,
+  MAILBOX_UNAVAILABLE: 503,
   INTERNAL: 500,
 };
 
@@ -41,6 +42,7 @@ export function registerErrorHandler(app: FastifyInstance): void {
       const retry = (error.details as { retryAfterSeconds?: unknown } | undefined)?.retryAfterSeconds;
       if (error.code === 'TOO_MANY_ATTEMPTS' && typeof retry === 'number') reply.header('Retry-After', String(retry));
       if (error.code === 'SERVICE_BUSY') reply.header('Retry-After', '5');
+      if (error.code === 'MAILBOX_UNAVAILABLE') reply.header('Retry-After', '30');
       return reply
         .status(httpStatus(error.code))
         .send({ error: { code: error.code, message: error.message, details: error.details ?? null } });

@@ -7,6 +7,7 @@ import {
   type MailAttachment,
   type MailConnector,
   type MailFolder,
+  type MailInlineImage,
   type MailMessage,
   type MailRef,
   type MailSummary,
@@ -80,15 +81,37 @@ function filenameOf(n: MessageStructureObject): string | null {
 }
 
 function attachmentsOf(structure: MessageStructureObject | undefined): MailAttachment[] {
+  return (
+    leaves(structure)
+      // A picture the HTML names by Content-ID is part of the email's look (inlineOf), not something to file.
+      .filter((n) => n.disposition === 'attachment' || (filenameOf(n) && !(n.id && n.type.startsWith('image/'))))
+      .map((n) => ({
+        part: n.part ?? '1',
+        filename: filenameOf(n) ?? 'attachment',
+        mime: n.type,
+        // The structure holds the encoded size; base64 is about a third bigger than the file.
+        size: n.encoding?.toLowerCase() === 'base64' ? Math.floor(((n.size ?? 0) * 3) / 4) : (n.size ?? 0),
+      }))
+  );
+}
+
+/** Pictures the HTML can name as cid:..., found by their Content-ID. */
+function inlineOf(structure: MessageStructureObject | undefined): (MailInlineImage & { filename: string })[] {
   return leaves(structure)
-    .filter((n) => n.disposition === 'attachment' || filenameOf(n))
+    .filter((n) => n.id && n.type.startsWith('image/'))
     .map((n) => ({
+      cid: n.id!.replace(/^<|>$/g, ''),
       part: n.part ?? '1',
-      filename: filenameOf(n) ?? 'attachment',
       mime: n.type,
-      // The structure holds the encoded size; base64 is about a third bigger than the file.
+      filename: filenameOf(n) ?? 'image',
       size: n.encoding?.toLowerCase() === 'base64' ? Math.floor(((n.size ?? 0) * 3) / 4) : (n.size ?? 0),
     }));
+}
+
+/** The first HTML leaf that is not an attachment. */
+function htmlPart(structure: MessageStructureObject | undefined): string | null {
+  const n = leaves(structure).find((x) => x.type === 'text/html' && x.disposition !== 'attachment' && !filenameOf(x));
+  return n ? (n.part ?? '1') : null;
 }
 
 /** The first plain-text leaf, else the first HTML leaf, that is not an attachment. */
@@ -233,11 +256,15 @@ export class ImapConnector implements MailConnector {
     body: { part: string; html: boolean },
     max: number,
   ): Promise<{ text: string; cut: boolean }> {
-    const d = await c.download(String(uid), body.part, { uid: true, maxBytes: max });
+    const got = await this.raw(c, uid, body.part, max);
+    return { text: body.html ? htmlToPlain(got.text) : got.text, cut: got.cut };
+  }
+
+  private async raw(c: ImapFlow, uid: number, part: string, max: number): Promise<{ text: string; cut: boolean }> {
+    const d = await c.download(String(uid), part, { uid: true, maxBytes: max });
     if (!d.content) return { text: '', cut: false };
     const { bytes, cut } = await readAll(d.content, max);
-    const raw = bytes.toString('utf8');
-    return { text: body.html ? htmlToPlain(raw) : raw, cut };
+    return { text: bytes.toString('utf8'), cut };
   }
 
   async list(folder: string, o: { offset: number; limit: number; search?: string }) {
@@ -307,7 +334,17 @@ export class ImapConnector implements MailConnector {
       // An HTML part is read up to 2 MB, because tags make it much longer than its text.
       const got = body ? await this.text(c, ref.uid, body, 2 * 1024 * 1024) : { text: '', cut: false };
       const { text, cut } = cutText(got.text);
-      return { ...s, preview: text.slice(0, PREVIEW_CHARS), text, textCut: cut || got.cut };
+      const hp = htmlPart(m.bodyStructure);
+      const rawHtml = hp ? await this.raw(c, ref.uid, hp, 2 * 1024 * 1024) : null;
+      const inline = inlineOf(m.bodyStructure).map(({ cid, part, mime, size }) => ({ cid, part, mime, size }));
+      return {
+        ...s,
+        preview: text.slice(0, PREVIEW_CHARS),
+        text,
+        textCut: cut || got.cut || !!rawHtml?.cut,
+        html: rawHtml?.text ?? null,
+        inline,
+      };
     });
   }
 
@@ -317,7 +354,7 @@ export class ImapConnector implements MailConnector {
       { write: false, uidValidity: ref.uidValidity, missing: null },
       async (c) => {
         const m = await c.fetchOne(String(ref.uid), { uid: true, bodyStructure: true }, { uid: true });
-        const found = m && attachmentsOf(m.bodyStructure).find((a) => a.part === part);
+        const found = m && [...attachmentsOf(m.bodyStructure), ...inlineOf(m.bodyStructure)].find((a) => a.part === part);
         if (!found) return null;
         if (found.size > MAX_UPLOAD_BYTES) return 'too_large';
         const d = await c.download(String(ref.uid), part, { uid: true, maxBytes: MAX_UPLOAD_BYTES + 1 });

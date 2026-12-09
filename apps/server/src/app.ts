@@ -11,6 +11,7 @@ import { registerAudit } from './modules/audit/routes.ts';
 import { registerAuth } from './modules/auth/routes.ts';
 import { registerBundles } from './modules/bundles/routes.ts';
 import { registerDocuments } from './modules/documents/routes.ts';
+import { registerInbox, type MailSetup } from './modules/inbox/routes.ts';
 import { registerFolders } from './modules/folders/routes.ts';
 import { registerOpenBills } from './modules/open-bills/routes.ts';
 import { registerReader } from './modules/reader/routes.ts';
@@ -28,6 +29,8 @@ export async function buildApp(opts: {
   webDir?: string;
   /** Fastify logger settings; left out (no logging) in tests. */
   logger?: FastifyServerOptions['logger'];
+  /** The shared mailbox of this installation (one per installation, not per organization). Left out: the tray says it is not set up. */
+  mail?: MailSetup;
 }): Promise<FastifyInstance> {
   const app = Fastify({ logger: opts.logger ?? false });
   registerErrorHandler(app);
@@ -42,6 +45,7 @@ export async function buildApp(opts: {
   registerOpenBills(app, opts.db);
   registerBundles(app, opts.db, opts.dataDir);
   registerSettings(app, opts.db);
+  registerInbox(app, opts.db, opts.mail ?? { connector: null });
   registerTrash(app, opts.db, opts.dataDir);
   app.get('/api/health', async () => ({ ok: true, version: displayVersion(rootPackage.version) }));
   // Last, so the web app never shadows an /api route. Left out when there is no built web app (tests, development).

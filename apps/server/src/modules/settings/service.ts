@@ -1,4 +1,4 @@
-import { and, eq } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { calendarDate } from '@manila/shared';
 import type { Db, Tx } from '../../db/client.ts';
@@ -16,6 +16,12 @@ const KNOWN = {
     schema: calendarDate.nullable(),
     fallback: null,
   },
+  /** Move an email to the filed folder after it is filed from the tray (spec 6.2). */
+  mail_auto_move: { schema: z.boolean(), fallback: true },
+  /** The mailbox folder a filed email moves to. */
+  mail_filed_folder: { schema: z.string().min(1).max(200), fallback: 'RECEIVED' },
+  /** Where "Forward to rehab" sends an invoice (spec 6.4); null until an admin types it. */
+  rehab_forward_address: { schema: z.email().max(254).nullable(), fallback: null },
 } as const;
 
 export type SettingKey = keyof typeof KNOWN;
@@ -62,10 +68,12 @@ export async function setSetting(tx: Tx, ctx: Ctx, key: string, value: unknown):
   const stored = KNOWN[key].schema.safeParse(existing?.value);
   const before = stored.success ? stored.data : KNOWN[key].fallback;
 
+  // A JSON null must be written as JSON, not as a missing value (the column is NOT NULL).
+  const jsonValue = parsed.data === null ? sql`'null'::jsonb` : parsed.data;
   const [row] = await tx
     .insert(settings)
-    .values({ organizationId: ctx.orgId, key, value: parsed.data })
-    .onConflictDoUpdate({ target: [settings.organizationId, settings.key], set: { value: parsed.data } })
+    .values({ organizationId: ctx.orgId, key, value: jsonValue })
+    .onConflictDoUpdate({ target: [settings.organizationId, settings.key], set: { value: jsonValue } })
     .returning({ id: settings.id });
   await recordAudit(tx, ctx, {
     action: 'setting.update',

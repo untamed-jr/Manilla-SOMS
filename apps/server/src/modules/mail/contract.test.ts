@@ -50,7 +50,10 @@ async function raw(e: SeedEmail): Promise<Buffer> {
     date: e.date ? new Date(e.date) : undefined,
     messageId: e.messageId,
     headers: e.bulk ? { 'List-Unsubscribe': '<mailto:unsubscribe@example.com>' } : undefined,
-    attachments: e.attachments?.map((a) => ({ filename: a.filename, contentType: a.mime, content: a.bytes })),
+    attachments: [
+      ...(e.attachments ?? []).map((a) => ({ filename: a.filename, contentType: a.mime, content: a.bytes })),
+      ...(e.inlineImages ?? []).map((i) => ({ filename: `${i.cid}.png`, contentType: i.mime, content: i.bytes, cid: i.cid })),
+    ],
   });
   // nodemailer always adds a Message-ID; an email without one is made by taking that header out again.
   return e.noMessageId ? Buffer.from(r.message.toString().replace(/^Message-ID:.*\r?\n(?:[ \t].*\r?\n)*/im, '')) : (r.message as Buffer);
@@ -195,6 +198,33 @@ describe.each(backends)('mail connector contract: %s', (_name, make) => {
     expect((await first(b)).seen).toBe(false);
     expect(await b.connector.markSeen(m.ref)).toBe(true);
     expect((await first(b)).seen).toBe(true);
+  });
+
+  it('opens an HTML email with its HTML as sent and its own pictures readable, and lists only real attachments', async () => {
+    const b = await box();
+    const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4]);
+    await b.seed('INBOX', {
+      from: 'a@cedar.example',
+      subject: 'Rich',
+      text: 'Plain words',
+      html: '<p>Rich <b>words</b></p><img src="cid:logo@cedar.example">',
+      inlineImages: [{ cid: 'logo@cedar.example', mime: 'image/png', bytes: png }],
+      attachments: [{ filename: 'inv.pdf', mime: 'application/pdf', bytes: Buffer.from('%PDF-1.4 x') }],
+    });
+    const m = await b.connector.open((await first(b)).ref);
+    expect(m!.html).toContain('<b>words</b>');
+    expect(m!.inline).toHaveLength(1);
+    expect(m!.inline[0]).toMatchObject({ cid: 'logo@cedar.example', mime: 'image/png' });
+    expect(m!.attachments.map((a) => a.filename)).toEqual(['inv.pdf']);
+    const got = await b.connector.attachment(m!.ref, m!.inline[0]!.part);
+    expect(Buffer.compare((got as { bytes: Buffer }).bytes, png)).toBe(0);
+    expect((await b.connector.open(m!.ref))!.seen).toBe(false);
+  });
+
+  it('gives no html for a plain-text email', async () => {
+    const b = await box();
+    await b.seed('INBOX', { from: 'a@cedar.example', subject: 'Plain', text: 'Just words' });
+    expect(await b.connector.open((await first(b)).ref)).toMatchObject({ text: 'Just words', html: null, inline: [] });
   });
 
   it('cuts a 10 MB body', async () => {

@@ -7,6 +7,7 @@ import { PGlite } from '@electric-sql/pglite';
 import { drizzle } from 'drizzle-orm/pglite';
 import { migrate } from 'drizzle-orm/pglite/migrator';
 import { buildApp } from '../app.ts';
+import type { MailSetup } from '../modules/inbox/routes.ts';
 import type { InjectOptions, LightMyRequestResponse } from 'fastify';
 import type { Role } from '@manila/shared';
 import type { Ctx } from '../lib/context.ts';
@@ -64,7 +65,7 @@ export async function createTestDb(): Promise<Db> {
 // Hashing is deliberately slow, so the fixed test password is hashed once per process.
 let testPasswordHash: Promise<string> | undefined;
 
-export async function createTestApp(): Promise<{
+export async function createTestApp(opts: { mail?: MailSetup } = {}): Promise<{
   app: FastifyInstance;
   db: Db;
   dataDir: string;
@@ -74,7 +75,7 @@ export async function createTestApp(): Promise<{
 }> {
   const dataDir = await mkdtemp(join(tmpdir(), 'manila-test-'));
   const db = await createTestDb();
-  const app = await buildApp({ db, dataDir });
+  const app = await buildApp({ db, dataDir, mail: opts.mail });
   let userCount = 0;
   return {
     app,

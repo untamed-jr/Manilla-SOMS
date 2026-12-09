@@ -50,6 +50,16 @@ Migration `0009_vendor_reading_hints` is additive.
 
 Migration `0010_split_documents` is additive: existing rows keep the three columns null.
 
+## Plan 4 tables
+
+| Table | Columns | Notes |
+|---|---|---|
+| `mail_items` | `message_key` (1 to 300 characters), `sender` (lower case), `folder`, `uid_validity`, `uid` (where the email was when last acted on), `label` (a person's label: `invoice`/`receipt`/`other`/`junk`/`ask`, null until changed), `move_to`, `move_when` (`now`/`attached`), `move_by`, `move_by_name`, `move_attempts`, `move_next_try_at` | Only what Manila must remember about an email; its text and attachments stay in the mailbox. Unique on (`organization_id`, `message_key`). The four `move_*` columns are all set (a move is owed) or all null (database CHECK). |
+| `mail_filings` | `mail_item_id`, `part` (an IMAP part id, or `body`), `split_first`, `split_last`, `document_id` (references `documents`, `on delete cascade`), `created_by` | One row per attachment filed as a document. Not unique: a document moved to the Trash frees its attachment to be filed again. |
+| `sender_hints` | `sender`, `manila_label`, `person_label`, `updated_by`, `updated_at` | A person's correction of a label, remembered per sender. Unique on (`organization_id`, `sender`, `manila_label`). |
+
+Settings added in code: `mail_auto_move` (true), `mail_filed_folder` (`RECEIVED`), `rehab_forward_address` (null).
+
 ## Tables later plans add
 
 | Plan | Table | Holds |

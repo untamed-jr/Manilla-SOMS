@@ -1,15 +1,7 @@
-import type { MailRef } from '@manila/shared';
+import type { MailAttachment, MailFolder, MailRef } from '@manila/shared';
 
-export type { MailRef };
+export type { MailAttachment, MailFolder, MailRef };
 
-export type MailFolder = {
-  path: string;
-  name: string;
-  special: 'inbox' | 'sent' | 'trash' | 'junk' | 'drafts' | null;
-  total: number;
-  unseen: number;
-};
-export type MailAttachment = { part: string; filename: string; mime: string; size: number };
 export type MailSummary = {
   ref: MailRef;
   key: string;
@@ -22,7 +14,10 @@ export type MailSummary = {
   preview: string;
   attachments: MailAttachment[];
 };
-export type MailMessage = MailSummary & { text: string; textCut: boolean };
+/** A picture inside the email that its HTML names as `cid:<cid>`. Read like an attachment (`attachment(ref, part)`), never listed as one. */
+export type MailInlineImage = { cid: string; part: string; mime: string; size: number };
+/** `html` is the email's HTML part exactly as sent (null when it has none); it is untrusted and must be cleaned before anyone shows it. */
+export type MailMessage = MailSummary & { text: string; textCut: boolean; html: string | null; inline: MailInlineImage[] };
 export type OutgoingMail = {
   to: string;
   subject: string;

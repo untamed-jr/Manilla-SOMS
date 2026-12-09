@@ -27,6 +27,8 @@ export type SeedEmail = {
   bulk?: boolean;
   seen?: boolean;
   attachments?: { filename: string; mime: string; bytes: Buffer }[];
+  /** Pictures inside the email, named in its HTML as `cid:<cid>`. */
+  inlineImages?: { cid: string; mime: string; bytes: Buffer }[];
 };
 
 type Stored = SeedEmail & { uid: number; key: string };
@@ -140,13 +142,15 @@ export class FakeMailbox implements MailConnector {
     const hit = this.locate(ref);
     if (!hit) return null;
     const { text, cut } = cutText(this.plain(hit.e));
-    return { ...this.summary(hit.f, hit.e), text, textCut: cut };
+    const first = (hit.e.attachments ?? []).length + 2;
+    const inline = (hit.e.inlineImages ?? []).map((i, n) => ({ cid: i.cid, part: String(first + n), mime: i.mime, size: i.bytes.length }));
+    return { ...this.summary(hit.f, hit.e), text, textCut: cut, html: hit.e.html ?? null, inline };
   }
 
   async attachment(ref: MailRef, part: string) {
     this.up();
     const hit = this.locate(ref);
-    const a = hit?.e.attachments?.[Number(part) - 2];
+    const a = [...(hit?.e.attachments ?? []), ...(hit?.e.inlineImages ?? []).map((i) => ({ ...i, filename: i.cid }))][Number(part) - 2];
     if (!a) return null;
     return a.bytes.length > MAX_UPLOAD_BYTES ? ('too_large' as const) : { filename: a.filename, mime: a.mime, bytes: Buffer.from(a.bytes) };
   }

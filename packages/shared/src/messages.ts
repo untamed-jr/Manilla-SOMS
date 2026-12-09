@@ -161,3 +161,16 @@ export function splitStoppedMessage(saved: number, parts: { first: number; last:
 // Suggested invoices for a receipt (Plan 3, spec 5.4). Suggestions are never ticked for the person.
 export const SUGGESTED_TAG = 'Suggested';
 export const ACCEPT_SUGGESTIONS_LABEL = 'Accept suggestions';
+
+// The Inbox tray (Plan 4, spec 6).
+export const MAILBOX_UNAVAILABLE_MESSAGE =
+  'The mailbox cannot be reached right now. Open Bills, the cabinet and uploads keep working. Try again in a moment.';
+export const MAILBOX_NOT_SET_UP_MESSAGE = "The mailbox is not set up yet. Whoever runs the server adds its login to the server's settings.";
+export const MAILBOX_INCOMPLETE_MESSAGE = 'The mailbox settings on the server are incomplete. Whoever runs the server should check them.';
+export const EMAIL_MOVED_MESSAGE = 'That email has moved. Refresh the tray.';
+export const EMAIL_ALREADY_FILED_MESSAGE = 'This email was already filed.';
+export const ATTACHMENT_TOO_LARGE_MESSAGE = 'This attachment is too large to file.';
+export const WAITING_TO_MOVE_TAG = 'Already filed, waiting to move';
+export const FILED_TAG = 'Filed';
+export const RECEIPT_WAITING_TAG = 'Receipt saved, waiting to be attached';
+export const TEXT_CUT_MESSAGE = 'The rest of this email is not shown.';

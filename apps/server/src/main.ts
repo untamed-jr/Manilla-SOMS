@@ -2,6 +2,9 @@ import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { buildApp } from './app.ts';
 import { loggerOptions } from './lib/logging.ts';
+import { ImapConnector } from './modules/mail/imap.ts';
+import { mailConfigFromEnv } from './modules/mail/config.ts';
+import type { MailSetup } from './modules/inbox/routes.ts';
 import { migrateDatabase, openDatabase } from './db/migrate.ts';
 
 const port = Number(process.env.PORT ?? 3000);
@@ -24,6 +27,17 @@ try {
   stop('The database could not be brought up to date. Check that it is running and that DATABASE_URL is right.', error);
 }
 
+// The mailbox login comes from the server's settings. Missing or incomplete settings never stop Manila (spec 6.6):
+// the tray says so, and the error names only the missing variable, never a value.
+let mail: MailSetup = { connector: null };
+try {
+  const config = mailConfigFromEnv(process.env);
+  if (config) mail = { connector: new ImapConnector(config), address: config.address };
+} catch (error) {
+  console.error((error as Error).message);
+  mail = { connector: null, incomplete: true };
+}
+
 // The built screens are served when they exist (after `pnpm --filter @manila/web build`).
 const webDir = process.env.MANILA_WEB_DIR ?? fileURLToPath(new URL('../../web/dist', import.meta.url));
 const app = await buildApp({
@@ -31,8 +45,10 @@ const app = await buildApp({
   dataDir,
   webDir: existsSync(webDir) ? webDir : undefined,
   logger: loggerOptions(process.env.LOG_LEVEL),
+  mail,
 });
 app.addHook('onClose', async () => {
+  await mail.connector?.close().catch(() => {});
   await database.close();
 });
 

@@ -20,6 +20,8 @@ export const ERROR_CODES = [
   'BILL_ON_HOLD',
   'TOO_MANY_ATTEMPTS',
   'SERVICE_BUSY',
+  'MAILBOX_UNAVAILABLE',
+  'EMAIL_ALREADY_FILED',
   'INTERNAL',
 ] as const;
 

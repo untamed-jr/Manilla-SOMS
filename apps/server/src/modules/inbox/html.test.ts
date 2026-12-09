@@ -75,6 +75,43 @@ describe('cleanEmailHtml: hostile mail is neutralised', () => {
     expect(out).not.toMatch(/<(script|style|iframe|object|embed|form|input|svg|meta|base|link)\b/i);
   });
 
+  it('drops on* handlers from elements that stay in the page (a picture from the email, a paragraph)', () => {
+    const png = 'data:image/png;base64,iVBORw0KGgo=';
+    const out = body(
+      '<p onclick="steal()" onmouseover="steal()">kept</p><img src="cid:logo" onerror="alert(1)" onload="alert(2)" alt="Logo">',
+      {
+        inline: { logo: png },
+      },
+    );
+    expect(out).toContain('<p>kept</p>'); // the element itself survives, so the handlers were really removed from it
+    expect(out).toContain(`src="${png}"`);
+    expect(out).not.toMatch(/onclick|onmouseover|onerror|onload|steal|alert/i);
+  });
+
+  it('refuses url() in a style value on a property that is allowed, however it is written', () => {
+    for (const value of [
+      'url(evil)', // only characters the value pattern allows, so the url rule itself must refuse it
+      'URL( "evil" )',
+      'url(https://evil.example/x.png)',
+      'URL( "https://evil.example/x.png" )',
+      '\\75rl(https://evil.example/x.png)',
+      'u\\72l(https://evil.example/x.png)',
+      '1px solid url(https://evil.example/x.png)',
+    ]) {
+      for (const prop of ['background-color', 'border']) {
+        const out = body(`<p style="${prop}:${value};color:red">kept</p>`);
+        expect(out, `${prop}:${value}`).not.toMatch(/evil|url|\\/i);
+        expect(out).toMatch(/^<p( style="[^"]*")?>kept<\/p>$/); // the element stays; only the bad style is gone
+      }
+    }
+  });
+
+  it('still keeps an allowed value on those same properties', () => {
+    expect(body('<p style="background-color:#eeeeee;border:1px solid #cccccc">x</p>')).toMatch(
+      /background-color:#eeeeee.*border:1px solid #cccccc/,
+    );
+  });
+
   it("never lets the page itself load anything but the email's own pictures", () => {
     const r = clean('<p>x</p>');
     expect(r.csp).toContain("default-src 'none'");

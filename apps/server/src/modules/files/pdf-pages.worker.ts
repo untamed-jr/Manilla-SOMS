@@ -12,6 +12,9 @@ const { input, maxPages, scanObjects } = workerData as {
   scanObjects: number | null;
 };
 
+// Libraries are loaded: tell the guard, so the time spent loading them is not counted against the file (see pdf-guard.ts).
+parentPort!.postMessage({ ready: true });
+
 /** Thrown from inside the parser to stop reading a scan that is not shaped like Manila's own. */
 class NotManilasScan extends Error {}
 let notAScan = false;

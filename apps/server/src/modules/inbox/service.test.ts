@@ -1,11 +1,12 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { and, eq } from 'drizzle-orm';
 import { EMAIL_MOVED_MESSAGE, MAILBOX_INCOMPLETE_MESSAGE, MAILBOX_NOT_SET_UP_MESSAGE, MAILBOX_UNAVAILABLE_MESSAGE } from '@manila/shared';
 import { documents, mailFilings, mailItems, organizations, senderHints, users, vendors } from '../../db/schema.ts';
 import { createTestApp, TEST_ORG_ID } from '../../test/helpers.ts';
 import { FakeMailbox, type SeedEmail } from '../mail/test/fake-mailbox.ts';
 import { MailUnavailable } from '../mail/connector.ts';
-import { viaMailbox } from './service.ts';
+import type { Ctx } from '../../lib/context.ts';
+import { openEmail, viaMailbox } from './service.ts';
 import type { MailSetup } from './routes.ts';
 
 const SLOW = 30_000;
@@ -391,6 +392,72 @@ describe('opening an email', () => {
     expect(html.srcdoc).not.toMatch(/svg|alert|data:image/);
   });
 
+  describe('the pictures inside the email', () => {
+    const PNG = (n: number) => Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(n, 7)]);
+    const ctx: Ctx = { orgId: TEST_ORG_ID, user: { id: 'u', name: 'U', role: 'filer' } };
+    const setup = () => ({ connector: fake, address: 'accounting@example.com' });
+    const withPictures = (bytes: Buffer[]): SeedEmail => ({
+      from: 'a@x.example',
+      subject: 'Pictures',
+      html: bytes.map((_, i) => `<img src="cid:p${i}">`).join(''),
+      inlineImages: bytes.map((b, i) => ({ cid: `p${i}`, mime: 'image/png', bytes: b })),
+    });
+
+    it('reads them all in one mailbox call, never one call per picture', async () => {
+      const ref = fake.addEmail('INBOX', withPictures([PNG(10), PNG(11), PNG(12)]));
+      const one = vi.spyOn(fake, 'attachment');
+      const many = vi.spyOn(fake, 'attachments');
+      const res = await openEmail(t.db, ctx, setup(), ref, false);
+      expect(res.html!.srcdoc.match(/data:image\/png;base64,/g)).toHaveLength(3);
+      expect(one).not.toHaveBeenCalled();
+      expect(many).toHaveBeenCalledTimes(1);
+    });
+
+    it('never downloads a picture over 2 MB (the size comes from the structure), and asks for no more than 2 MB', async () => {
+      const ref = fake.addEmail('INBOX', withPictures([PNG(10), PNG(2 * 1024 * 1024 + 1)]));
+      const many = vi.spyOn(fake, 'attachments');
+      const res = await openEmail(t.db, ctx, setup(), ref, false);
+      expect(res.html!.srcdoc.match(/data:image\/png;base64,/g)).toHaveLength(1);
+      const [, parts, maxBytes] = many.mock.calls[0]!;
+      expect(parts).toHaveLength(1);
+      expect(maxBytes).toBeLessThanOrEqual(2 * 1024 * 1024);
+    });
+
+    it('asks for no pictures when the email names none', async () => {
+      const ref = fake.addEmail('INBOX', { ...withPictures([PNG(10)]), html: '<p>no pictures here</p>' });
+      const many = vi.spyOn(fake, 'attachments');
+      await openEmail(t.db, ctx, setup(), ref, false);
+      expect(many).not.toHaveBeenCalled();
+    });
+
+    it('answers the one mailbox message when the pictures never arrive, within one limit for the whole request', async () => {
+      const ref = fake.addEmail('INBOX', withPictures([PNG(10)]));
+      vi.spyOn(fake, 'attachments').mockImplementation(() => new Promise(() => {}));
+      const started = Date.now();
+      await expect(openEmail(t.db, ctx, setup(), ref, false, 300)).rejects.toMatchObject({ code: 'MAILBOX_UNAVAILABLE' });
+      expect(Date.now() - started).toBeLessThan(1500);
+    });
+
+    it('counts the time of opening the email against the same limit as the pictures', async () => {
+      const ref = fake.addEmail('INBOX', withPictures([PNG(10)]));
+      const realOpen = fake.open.bind(fake);
+      vi.spyOn(fake, 'open').mockImplementation(async (r) => {
+        await new Promise((ok) => setTimeout(ok, 250));
+        return realOpen(r);
+      });
+      vi.spyOn(fake, 'attachments').mockImplementation(() => new Promise(() => {}));
+      const started = Date.now();
+      await expect(openEmail(t.db, ctx, setup(), ref, false, 400)).rejects.toMatchObject({ code: 'MAILBOX_UNAVAILABLE' });
+      expect(Date.now() - started).toBeLessThan(700); // 250 + the 150 left, not 250 + 400
+    });
+
+    it('answers the one mailbox message when the mailbox is unreachable', async () => {
+      const ref = fake.addEmail('INBOX', withPictures([PNG(10)]));
+      fake.unreachable = true;
+      await expect(openEmail(t.db, ctx, setup(), ref, false)).rejects.toMatchObject({ code: 'MAILBOX_UNAVAILABLE' });
+    });
+  });
+
   it('a stale reference answers 404 with the moved message', async () => {
     const ref = fake.addEmail('INBOX', { from: 'a@x.example', subject: 's', text: 't' });
     fake.changeUidValidity('INBOX', '9999');
@@ -461,6 +528,13 @@ describe('attachments are untrusted', () => {
     const res = await get({ filename: 'scan.png', mime: 'image/png', bytes: png });
     expect(res.headers['content-type']).toBe('image/png');
     expect(res.headers['content-disposition']).toMatch(/^inline;/);
+  });
+
+  it('cuts a very long name by whole characters, so an emoji at the cut cannot break the header', async () => {
+    const res = await get({ filename: `${'a'.repeat(199)}\u{1F600}.pdf`, mime: 'application/pdf', bytes: PDF });
+    expect(res.statusCode).toBe(200);
+    expect(String(res.headers['content-disposition'])).toMatch(/^inline;/);
+    expect(String(res.headers['content-disposition'])).toContain('%F0%9F%98%80'); // the emoji is whole, not cut in half
   });
 
   it('keeps the file name safe in the header', async () => {

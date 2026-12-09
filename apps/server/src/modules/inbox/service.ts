@@ -133,26 +133,51 @@ export async function listEmails(
   return { total, page: input.page, pageSize: INBOX_PAGE_SIZE, emails: await trayEmails(db, ctx, messages) };
 }
 
-/** The pictures attached inside the email that its HTML uses, as data: addresses. Only real pictures, size-limited. */
-async function inlinePictures(mail: MailConnector, m: MailMessage, html: string): Promise<Map<string, string>> {
+/**
+ * The pictures attached inside the email that its HTML uses, as data: addresses. Only real pictures, size-limited:
+ * the size comes from the email's structure (nothing over the limit is downloaded), and all wanted pictures are read in one mailbox call.
+ */
+async function inlinePictures(mail: MailConnector, m: MailMessage, html: string, ms: number): Promise<Map<string, string>> {
   const out = new Map<string, string>();
-  const wanted = m.inline.filter((i) => html.toLowerCase().includes(`cid:${i.cid.toLowerCase()}`)).slice(0, INLINE_PICTURES_MAX);
+  const lower = html.toLowerCase();
+  const wanted = m.inline
+    .filter((i) => i.size <= INLINE_PICTURE_MAX && lower.includes(`cid:${i.cid.toLowerCase()}`))
+    .slice(0, INLINE_PICTURES_MAX);
+  if (!wanted.length) return out;
+  const got = await viaMailbox(
+    () =>
+      mail.attachments(
+        m.ref,
+        wanted.map((i) => i.part),
+        INLINE_PICTURE_MAX,
+      ),
+    ms,
+  );
   for (const i of wanted) {
-    if (i.size > INLINE_PICTURE_MAX) continue;
-    const got = await viaMailbox(() => mail.attachment(m.ref, i.part));
-    if (!got || got === 'too_large' || got.bytes.length > INLINE_PICTURE_MAX) continue;
-    const mime = pictureMime(got.bytes);
-    if (mime) out.set(i.cid.toLowerCase(), `data:${mime};base64,${got.bytes.toString('base64')}`);
+    const part = got.get(i.part);
+    if (!part || part === 'too_large' || part.bytes.length > INLINE_PICTURE_MAX) continue;
+    const mime = pictureMime(part.bytes);
+    if (mime) out.set(i.cid.toLowerCase(), `data:${mime};base64,${part.bytes.toString('base64')}`);
   }
   return out;
 }
 
-export async function openEmail(db: Db, ctx: Ctx, setup: MailSetup, ref: MailRef, showPictures: boolean): Promise<TrayEmailOpen> {
+/** `limitMs` is one limit for the whole request (opening the email and reading its pictures together). */
+export async function openEmail(
+  db: Db,
+  ctx: Ctx,
+  setup: MailSetup,
+  ref: MailRef,
+  showPictures: boolean,
+  limitMs = MAILBOX_LIMIT_MS,
+): Promise<TrayEmailOpen> {
   const mail = connectorOf(setup);
-  const m = await viaMailbox(() => mail.open(ref));
+  const started = Date.now();
+  const m = await viaMailbox(() => mail.open(ref), limitMs);
   if (!m) throw new AppError('NOT_FOUND', EMAIL_MOVED_MESSAGE);
   const [tray] = await trayEmails(db, ctx, [m]);
-  const html = m.html ? cleanEmailHtml(m.html, { showPictures, inline: await inlinePictures(mail, m, m.html) }) : null;
+  const left = Math.max(1, limitMs - (Date.now() - started));
+  const html = m.html ? cleanEmailHtml(m.html, { showPictures, inline: await inlinePictures(mail, m, m.html, left) }) : null;
   return { ...tray!, text: m.text, textCut: m.textCut, html };
 }
 
@@ -166,5 +191,5 @@ export async function openAttachment(
   const got = await viaMailbox(() => mail.attachment(ref, part));
   if (got === 'too_large') throw new AppError('FILE_TOO_LARGE', ATTACHMENT_TOO_LARGE_MESSAGE);
   if (!got) throw new AppError('NOT_FOUND', EMAIL_MOVED_MESSAGE);
-  return { bytes: got.bytes, filename: got.filename.slice(0, 200) || 'attachment', inline: sniffMime(got.bytes) };
+  return { bytes: got.bytes, filename: Array.from(got.filename).slice(0, 200).join('') || 'attachment', inline: sniffMime(got.bytes) };
 }

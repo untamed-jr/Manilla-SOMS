@@ -221,6 +221,32 @@ describe.each(backends)('mail connector contract: %s', (_name, make) => {
     expect((await b.connector.open(m!.ref))!.seen).toBe(false);
   });
 
+  it('reads several parts of one email in one call, leaves out a part that is not there, and refuses one over the limit', async () => {
+    const b = await box();
+    const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 9, 8, 7]);
+    const big = Buffer.from(Array.from({ length: 4000 }, (_, i) => (i * 31) % 256));
+    await b.seed('INBOX', {
+      from: 'a@cedar.example',
+      subject: 'Many',
+      text: 'x',
+      html: '<img src="cid:a@cedar.example"><img src="cid:b@cedar.example">',
+      inlineImages: [
+        { cid: 'a@cedar.example', mime: 'image/png', bytes: png },
+        { cid: 'b@cedar.example', mime: 'image/png', bytes: big },
+      ],
+    });
+    const m = (await b.connector.open((await first(b)).ref))!;
+    const [pa, pb] = m.inline.map((i) => i.part);
+    const got = await b.connector.attachments(m.ref, [pa!, pb!, '99'], 1000);
+    expect(Buffer.compare((got.get(pa!) as { bytes: Buffer }).bytes, png)).toBe(0);
+    expect(got.get(pb!)).toBe('too_large');
+    expect(got.has('99')).toBe(false);
+    const all = await b.connector.attachments(m.ref, [pb!], 100_000);
+    expect(Buffer.compare((all.get(pb!) as { bytes: Buffer }).bytes, big)).toBe(0);
+    expect((await b.connector.attachments({ ...m.ref, uidValidity: '1' }, [pa!], 1000)).size).toBe(0);
+    expect((await b.connector.open(m.ref))!.seen).toBe(false);
+  });
+
   it('gives no html for a plain-text email', async () => {
     const b = await box();
     await b.seed('INBOX', { from: 'a@cedar.example', subject: 'Plain', text: 'Just words' });

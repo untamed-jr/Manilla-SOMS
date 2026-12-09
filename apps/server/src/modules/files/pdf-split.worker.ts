@@ -8,6 +8,9 @@ import { countTreePages } from './pdf-tree.ts';
 
 const { input, first, last } = workerData as { input: Uint8Array; first: number; last: number };
 
+// Libraries are loaded: tell the guard, so the time spent loading them is not counted against the file (see pdf-guard.ts).
+parentPort!.postMessage({ ready: true });
+
 /** A link or annotation that jumps to somewhere inside the PDF (a destination or a GoTo action). */
 function jumpsInside(annot: PDFDict | undefined): boolean {
   if (!annot) return false;

@@ -18,6 +18,8 @@ export type MailSummary = {
 export type MailInlineImage = { cid: string; part: string; mime: string; size: number };
 /** `html` is the email's HTML part exactly as sent (null when it has none); it is untrusted and must be cleaned before anyone shows it. */
 export type MailMessage = MailSummary & { text: string; textCut: boolean; html: string | null; inline: MailInlineImage[] };
+/** A body part read as a file: its name, type and decoded bytes. */
+export type MailPart = { filename: string; mime: string; bytes: Buffer };
 export type OutgoingMail = {
   to: string;
   subject: string;
@@ -36,6 +38,11 @@ export interface MailConnector {
   list(folder: string, o: { offset: number; limit: number; search?: string }): Promise<{ total: number; messages: MailSummary[] }>;
   open(ref: MailRef): Promise<MailMessage | null>;
   attachment(ref: MailRef, part: string): Promise<{ filename: string; mime: string; bytes: Buffer } | 'too_large' | null>;
+  /**
+   * Several parts of one email in one mailbox session. A part that is not there (or an email that is gone) is left out of the answer;
+   * one bigger than `maxBytes` answers `too_large`, decided from the email's structure before anything is downloaded.
+   */
+  attachments(ref: MailRef, parts: string[], maxBytes: number): Promise<Map<string, MailPart | 'too_large'>>;
   find(folder: string, key: string): Promise<MailRef | null>;
   /** Person-triggered: marks the email read (Manila does this only when it files the email). */
   markSeen(ref: MailRef): Promise<boolean>;

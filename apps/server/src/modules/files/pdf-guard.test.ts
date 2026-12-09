@@ -257,6 +257,31 @@ describe('runPdfWorker: the time of each step', () => {
     });
   });
 
+  it(
+    'does not count the time a worker takes to start (loading its libraries) against the first step, when it says ready',
+    SLOW,
+    async () => {
+      // Starting takes 700 ms here, more than the 300 ms step limit: a slow machine's start-up must not look like a slow file.
+      const opts = { ...limits, stepMs: 300, awaitReady: true };
+      expect(await runPdfWorker(timed, { bootMs: 700, delaysMs: [100] }, opts)).toEqual({ done: 'finished' });
+    },
+  );
+
+  it('still stops the first step at its own time once the worker is ready, and a worker that never gets ready', SLOW, async () => {
+    const opts = { ...limits, stepMs: 300, awaitReady: true };
+    expect(await runPdfWorker(timed, { bootMs: 50, delaysMs: [], never: true }, opts)).toEqual({ stopped: 'timeout', step: 0 });
+    const t0 = performance.now();
+    expect(await runPdfWorker(timed, { neverReady: true }, { ...opts, bootMs: 600 })).toEqual({ stopped: 'timeout', step: 0 });
+    expect(performance.now() - t0).toBeLessThan(2000);
+  });
+
+  it('keeps timing from the start for a worker that does not say ready (the old behaviour)', SLOW, async () => {
+    expect(await runPdfWorker(timed, { bootMs: 700, delaysMs: [100] }, { ...limits, stepMs: 300 })).toEqual({
+      stopped: 'timeout',
+      step: 0,
+    });
+  });
+
   it('stops a job whose steps are each fast but together take too long (totalMs)', SLOW, async () => {
     const t0 = performance.now();
     const steps = { delaysMs: [400, 400, 400, 400, 400, 400] };

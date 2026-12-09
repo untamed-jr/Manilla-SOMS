@@ -16,6 +16,8 @@ const PICTURE_PAGE_CHARS = 20;
 
 const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs');
 const root = dirname(createRequire(import.meta.url).resolve('pdfjs-dist/package.json'));
+// PDF.js is loaded: tell the guard, so the time spent loading it is not counted against the file (see files/pdf-guard.ts).
+parentPort!.postMessage({ ready: true });
 
 type Item = { str: string; transform: number[]; width: number };
 type Word = { page: number; x: number; y: number; w: number; h: number; text: string };

@@ -9,11 +9,13 @@ import {
   type MailFolder,
   type MailInlineImage,
   type MailMessage,
+  type MailPart,
   type MailRef,
   type MailSummary,
   type MailUnavailableKind,
   type OutgoingMail,
 } from './connector.ts';
+import { decodeTransfer } from './decode.ts';
 import { messageKey } from './message-key.ts';
 import { receivedAt } from './received-at.ts';
 import { cutText, htmlToPlain, MAX_TEXT_CHARS, PREVIEW_CHARS } from './text.ts';
@@ -67,6 +69,14 @@ async function readAll(stream: AsyncIterable<Buffer>, max: number): Promise<{ by
   }
   const all = Buffer.concat(parts);
   return all.length > max ? { bytes: all.subarray(0, max), cut: true } : { bytes: all, cut: false };
+}
+
+/** The most encoded bytes a part of `max` decoded bytes can take (base64 is a third bigger, plus a line break every 76 characters). */
+function encodedCap(max: number, encoding: string | undefined): number {
+  const e = (encoding ?? '').toLowerCase();
+  if (e === 'base64') return Math.ceil((max * 4 * 78) / (3 * 76)) + 16;
+  if (e === 'quoted-printable') return max * 3 + 16;
+  return max;
 }
 
 function leaves(node: MessageStructureObject | undefined, out: MessageStructureObject[] = []): MessageStructureObject[] {
@@ -348,19 +358,48 @@ export class ImapConnector implements MailConnector {
     });
   }
 
-  async attachment(ref: MailRef, part: string) {
-    return this.inFolder<{ filename: string; mime: string; bytes: Buffer } | 'too_large' | null>(
+  async attachment(ref: MailRef, part: string): Promise<MailPart | 'too_large' | null> {
+    return (await this.attachments(ref, [part], MAX_UPLOAD_BYTES)).get(part) ?? null;
+  }
+
+  async attachments(ref: MailRef, parts: string[], maxBytes: number): Promise<Map<string, MailPart | 'too_large'>> {
+    return this.inFolder<Map<string, MailPart | 'too_large'>>(
       ref.folder,
-      { write: false, uidValidity: ref.uidValidity, missing: null },
+      { write: false, uidValidity: ref.uidValidity, missing: new Map() },
       async (c) => {
+        const out = new Map<string, MailPart | 'too_large'>();
         const m = await c.fetchOne(String(ref.uid), { uid: true, bodyStructure: true }, { uid: true });
-        const found = m && [...attachmentsOf(m.bodyStructure), ...inlineOf(m.bodyStructure)].find((a) => a.part === part);
-        if (!found) return null;
-        if (found.size > MAX_UPLOAD_BYTES) return 'too_large';
-        const d = await c.download(String(ref.uid), part, { uid: true, maxBytes: MAX_UPLOAD_BYTES + 1 });
-        if (!d.content) return null;
-        const { bytes, cut } = await readAll(d.content, MAX_UPLOAD_BYTES);
-        return cut ? 'too_large' : { filename: found.filename, mime: found.mime, bytes };
+        if (!m) return out;
+        const known = [...attachmentsOf(m.bodyStructure), ...inlineOf(m.bodyStructure)];
+        const wanted: { part: string; filename: string; mime: string; encoding: string | undefined; cap: number }[] = [];
+        for (const part of new Set(parts)) {
+          const found = known.find((a) => a.part === part);
+          if (!found) continue;
+          if (found.size > maxBytes) {
+            out.set(part, 'too_large'); // decided from the structure: nothing is downloaded
+            continue;
+          }
+          const encoding = leaves(m.bodyStructure).find((n) => (n.part ?? '1') === part)?.encoding;
+          wanted.push({ part, filename: found.filename, mime: found.mime, encoding, cap: encodedCap(maxBytes, encoding) });
+        }
+        if (!wanted.length) return out;
+        // The parts are read as sent (not decoded by the library, which can be told the wrong encoding) and decoded here.
+        const got = await c.fetchOne(
+          String(ref.uid),
+          { uid: true, bodyParts: wanted.map((w) => ({ key: w.part, start: 0, maxLength: w.cap + 1 })) },
+          { uid: true },
+        );
+        for (const w of wanted) {
+          const rawBytes = got && got.bodyParts?.get(w.part);
+          if (!rawBytes) continue;
+          if (rawBytes.length > w.cap) {
+            out.set(w.part, 'too_large');
+            continue;
+          }
+          const bytes = decodeTransfer(rawBytes, w.encoding);
+          out.set(w.part, bytes.length > maxBytes ? 'too_large' : { filename: w.filename, mime: w.mime, bytes });
+        }
+        return out;
       },
     );
   }

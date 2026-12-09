@@ -49,7 +49,10 @@ class StandIn extends EventEmitter {
       ...this.message,
     };
   }
-  async fetchOne() {
+  async fetchOne(_uid?: string, query?: { bodyParts?: { key: string }[] }) {
+    if (query?.bodyParts) {
+      return { uid: 1, bodyParts: new Map(query.bodyParts.map((p) => [p.key, Buffer.from(this.parts[p.key] ?? 'hello')])) };
+    }
     return (await this.fetch().next()).value;
   }
   async download(_uid?: string, part?: string) {

@@ -4,6 +4,7 @@ import {
   type MailConnector,
   type MailFolder,
   type MailMessage,
+  type MailPart,
   type MailRef,
   type MailSummary,
   type OutgoingMail,
@@ -153,6 +154,24 @@ export class FakeMailbox implements MailConnector {
     const a = [...(hit?.e.attachments ?? []), ...(hit?.e.inlineImages ?? []).map((i) => ({ ...i, filename: i.cid }))][Number(part) - 2];
     if (!a) return null;
     return a.bytes.length > MAX_UPLOAD_BYTES ? ('too_large' as const) : { filename: a.filename, mime: a.mime, bytes: Buffer.from(a.bytes) };
+  }
+
+  async attachments(ref: MailRef, parts: string[], maxBytes: number): Promise<Map<string, MailPart | 'too_large'>> {
+    this.up();
+    const out = new Map<string, MailPart | 'too_large'>();
+    const hit = this.locate(ref);
+    const all = [...(hit?.e.attachments ?? []), ...(hit?.e.inlineImages ?? []).map((i) => ({ ...i, filename: i.cid }))];
+    for (const part of new Set(parts)) {
+      const a = all[Number(part) - 2];
+      if (a)
+        out.set(
+          part,
+          a.bytes.length > Math.min(maxBytes, MAX_UPLOAD_BYTES)
+            ? 'too_large'
+            : { filename: a.filename, mime: a.mime, bytes: Buffer.from(a.bytes) },
+        );
+    }
+    return out;
   }
 
   async find(folder: string, key: string): Promise<MailRef | null> {

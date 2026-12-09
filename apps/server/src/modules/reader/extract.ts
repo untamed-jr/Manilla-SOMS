@@ -38,7 +38,7 @@ export async function extractText(input: Uint8Array, opts: { pages: number[] | '
     runPdfWorker<TextRead | Refused>(
       readerWorkerFiles.text,
       { input, pages, maxWords: READ_MAX_WORDS },
-      { heapMb: READER_WORKER_HEAP_MB, memoryMb: READER_WORKER_MEMORY_MB },
+      { heapMb: READER_WORKER_HEAP_MB, memoryMb: READER_WORKER_MEMORY_MB, awaitReady: true },
     ),
   );
   if ('done' in outcome) return outcome.done;

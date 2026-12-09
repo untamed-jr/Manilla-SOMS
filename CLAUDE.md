@@ -68,7 +68,7 @@ Added by Plan 1, Task 1.
 
 - All tests: `pnpm -r test`
 - Type check: `pnpm typecheck`
-- Tidy the code layout with Prettier before committing (`.prettierrc.json`, documents and generated files are left alone): `pnpm format`; check only: `pnpm format:check`
+- Tidy the code layout with Prettier before committing (GitHub fails a change that is not tidy) (`.prettierrc.json`, documents and generated files are left alone): `pnpm format`; check only: `pnpm format:check`
 - Server tests: `pnpm --filter @manila/server test`
 - Start the server: `pnpm --filter @manila/server start`
 - Web tests: `pnpm --filter @manila/web test`

@@ -1,5 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import {
+  NO_DELETED_ITEMS_MESSAGE,
+  DELETE_ALREADY_THERE_MESSAGE,
+  DELETE_FOREVER_CONFIRM,
+  DELETE_FOREVER_REFUSED_MESSAGE,
+  deleteConfirm,
+  FORWARD_FAILED_MESSAGE,
+  FORWARD_TOO_LARGE_MESSAGE,
+  MOVE_FOLDER_UNKNOWN_MESSAGE,
+  MOVE_SAME_FOLDER_MESSAGE,
+  REHAB_ADDRESS_NOT_SET_MESSAGE,
+  REHAB_NOT_AN_INVOICE_MESSAGE,
+  rehabPrompt,
   amountMismatchMessage,
   duplicateMessage,
   fileWithAmountMessage,
@@ -191,5 +203,34 @@ describe('split sentences', () => {
     ).toBe(
       'Documents 1 to 2 of 3 were saved. Page 3 was not saved as a document; it stays in the original, which you can open from document 1.',
     );
+  });
+});
+
+describe('move, delete and forward wording (plan 4 task 5)', () => {
+  it('asks the rehab question with the address (spec 6.4)', () => {
+    expect(rehabPrompt('rehab@example.com')).toBe('Forward to rehab@example.com?');
+  });
+  it('asks before deleting one or many emails', () => {
+    expect(deleteConfirm(1)).toBe(
+      "Delete this email? It goes to the mailbox's deleted items, where the mail provider's portal can bring it back.",
+    );
+    expect(deleteConfirm(2)).toBe(
+      "Delete 2 emails? They go to the mailbox's deleted items, where the mail provider's portal can bring them back.",
+    );
+    expect(deleteConfirm(12)).toBe(
+      "Delete 12 emails? They go to the mailbox's deleted items, where the mail provider's portal can bring them back.",
+    );
+  });
+  it('words the refusals and the failed send', () => {
+    expect(DELETE_FOREVER_CONFIRM).toBe('Delete forever? This cannot be undone.');
+    expect(DELETE_FOREVER_REFUSED_MESSAGE).toBe('Only emails already in the deleted items can be deleted forever.');
+    expect(DELETE_ALREADY_THERE_MESSAGE).toBe('That email is already in the deleted items. Delete it forever from there.');
+    expect(NO_DELETED_ITEMS_MESSAGE).toBe('This mailbox has no deleted items folder, so an email can only be deleted forever.');
+    expect(MOVE_FOLDER_UNKNOWN_MESSAGE).toBe('That mail folder does not exist. Refresh the tray.');
+    expect(MOVE_SAME_FOLDER_MESSAGE).toBe('That email is already in that folder.');
+    expect(FORWARD_FAILED_MESSAGE).toBe('The email was not sent: the mail server did not confirm it. Try again.');
+    expect(FORWARD_TOO_LARGE_MESSAGE).toBe("These attachments are too large to forward. Forward it from the mail provider's portal.");
+    expect(REHAB_ADDRESS_NOT_SET_MESSAGE).toBe('The rehab forwarding address is not set. An Admin sets it in Inbox settings.');
+    expect(REHAB_NOT_AN_INVOICE_MESSAGE).toBe('That invoice could not be found.');
   });
 });

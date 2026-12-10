@@ -1,5 +1,5 @@
 // Plan 3 Task 6: which open invoices a receipt probably pays (spec 5.4). Suggestions are only advice: nothing is changed.
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { normalizeInvoiceNumber } from '@manila/shared';
 import { rmSync } from 'node:fs';
 import { documents, organizations, vendors } from '../../db/schema.ts';
@@ -8,6 +8,8 @@ import { createTestApp, TEST_ORG_ID } from '../../test/helpers.ts';
 import { clearReadings } from '../reader/cache.ts';
 import { drawPages } from '../reader/test/fixtures.ts';
 import { eq } from 'drizzle-orm';
+import type { FakeMailbox } from '../mail/test/fake-mailbox.ts';
+import { fileFrom, pdf as emailPdfBytes, rcpt, trayMailbox } from '../inbox/test/tray.ts';
 
 const SLOW = { timeout: 60_000 };
 type T = Awaited<ReturnType<typeof createTestApp>>;
@@ -265,6 +267,107 @@ describe('hard cases', () => {
       for (let i = 0; i < 31; i++) await bill('invoice', `CR-${6000 + i}`, 1000 + i);
       const r = await receipt(['Payment received, thank you'], 1005);
       expect(await ids(r)).toEqual({ invoiceIds: [], creditMemoIds: [] });
+    },
+    SLOW,
+  );
+});
+
+describe('a receipt filed from an email: its text counts (spec 5.4, plan D12)', () => {
+  let fake: FakeMailbox;
+
+  beforeEach(async () => {
+    // The file-level setup made an app without a mailbox; this group needs one.
+    await t.close();
+    fake = trayMailbox();
+    t = await createTestApp({ mail: { connector: fake, address: 'accounting@example.com' } });
+    filer = await t.as('filer');
+    vendorId = await addVendor(TEST_ORG_ID, 'Cedar Ridge Supply');
+  }, SLOW.timeout);
+
+  /** A receipt whose attachment names no invoice (the email's text does), filed from the tray for `cents`. */
+  async function fromEmail(text: string, cents = 99900) {
+    const ref = fake.addEmail('INBOX', {
+      from: 'pay@cedar-ridge.example',
+      subject: 'Payment receipt',
+      text,
+      attachments: [{ filename: 'Receipt.pdf', mime: 'application/pdf', bytes: await emailPdfBytes(1, 'Receipt') }],
+    });
+    const res = await fileFrom(filer, ref, '2', rcpt({ totalCents: cents }));
+    expect(res.statusCode).toBe(200);
+    return { ref, id: res.json().document.id as string };
+  }
+
+  it(
+    "suggests the invoice the email's text names",
+    async () => {
+      const a = await bill('invoice', 'CR-7001', 10000);
+      await bill('invoice', 'CR-7002', 20000);
+      const { id } = await fromEmail('Thank you. This pays invoice CR-7001 in full.');
+      expect((await ids(id)).invoiceIds).toEqual([a]);
+    },
+    SLOW,
+  );
+
+  it(
+    'finds the email where it was moved to, and still counts its text when the stored file has gone',
+    async () => {
+      const a = await bill('invoice', 'CR-7101', 10000);
+      const { ref, id } = await fromEmail('Payment for CR-7101.');
+      expect(await fake.move(ref, 'RECEIVED')).toBe(true);
+      const [row] = await t.db.select().from(documents).where(eq(documents.id, id));
+      rmSync(storedPath(t.dataDir, row!.sha256));
+      clearReadings();
+      expect((await ids(id)).invoiceIds).toEqual([a]);
+    },
+    SLOW,
+  );
+
+  it(
+    'does not read the mailbox for a receipt that did not come from an email, and does not change it',
+    async () => {
+      await bill('invoice', 'CR-7201', 10000);
+      const opened = vi.spyOn(fake, 'open');
+      const r = await receipt(['Payment received, thank you'], 99900);
+      await ids(r);
+      expect(opened).not.toHaveBeenCalled();
+    },
+    SLOW,
+  );
+
+  it(
+    "gives the receipt's own suggestions at once when the mailbox cannot be reached",
+    async () => {
+      const a = await bill('invoice', 'CR-7301', 12345);
+      const { id } = await fromEmail('No number here.', 12345);
+      fake.unreachable = true;
+      expect((await ids(id)).invoiceIds).toEqual([a]);
+    },
+    SLOW,
+  );
+
+  it(
+    "gives the receipt's own suggestions within 6 seconds when the mailbox does not answer",
+    async () => {
+      const a = await bill('invoice', 'CR-7401', 12345);
+      const { id } = await fromEmail('No number here.', 12345);
+      vi.spyOn(fake, 'open').mockImplementation(() => new Promise(() => {}));
+      const started = Date.now();
+      expect((await ids(id)).invoiceIds).toEqual([a]);
+      expect(Date.now() - started).toBeLessThan(6000);
+    },
+    SLOW,
+  );
+
+  it(
+    'still never suggests a bill on hold, whatever the email says',
+    async () => {
+      const held = await bill('invoice', 'CR-7501', 10000);
+      await t.db
+        .update(documents)
+        .set({ holdAskedBy: 'Maria in purchasing', holdBy: filer.ctx.user.id, holdByName: filer.ctx.user.name, holdAt: new Date() })
+        .where(eq(documents.id, held));
+      const { id } = await fromEmail('Payment for CR-7501.');
+      expect(await ids(id)).toEqual({ invoiceIds: [], creditMemoIds: [] });
     },
     SLOW,
   );

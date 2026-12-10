@@ -1,7 +1,20 @@
 import type { FastifyInstance } from 'fastify';
-import { attachmentQuery, emailQuery, emailRefBody, emailsQuery, fileFromEmailInput, labelBody, readFromEmailBody } from '@manila/shared';
+import {
+  attachmentQuery,
+  deleteEmailsBody,
+  emailQuery,
+  emailRefBody,
+  emailsQuery,
+  fileFromEmailInput,
+  forwardEmailBody,
+  forwardRehabBody,
+  labelBody,
+  moveEmailsBody,
+  readFromEmailBody,
+} from '@manila/shared';
 import type { Db } from '../../db/client.ts';
 import { contentDisposition } from '../documents/routes.ts';
+import { deleteEmails, forwardEmail, forwardToRehab, moveEmails } from './actions.ts';
 import { markEmailDone } from './done.ts';
 import { fileFromEmail, readFromEmail } from './file.ts';
 import { moveNow } from './mover.ts';
@@ -77,5 +90,27 @@ export function registerInbox(app: FastifyInstance, db: Db, setup: MailSetup, da
   app.post('/api/inbox/done', async (req) => {
     const ctx = app.requireRole(req, 'admin', 'filer');
     return markEmailDone(db, ctx, connectorOf(setup), emailRefBody.parse(req.body).ref);
+  });
+
+  // Person-triggered mailbox changes (spec 6.5): the entry is written first, then the mailbox is asked (plan D6).
+  app.post('/api/inbox/move', async (req) => {
+    const ctx = app.requireRole(req, 'admin', 'filer');
+    return moveEmails(db, ctx, connectorOf(setup), moveEmailsBody.parse(req.body));
+  });
+
+  app.post('/api/inbox/delete', async (req) => {
+    const ctx = app.requireRole(req, 'admin', 'filer');
+    return deleteEmails(db, ctx, connectorOf(setup), deleteEmailsBody.parse(req.body));
+  });
+
+  app.post('/api/inbox/forward', async (req) => {
+    const ctx = app.requireRole(req, 'admin', 'filer');
+    return forwardEmail(db, ctx, connectorOf(setup), forwardEmailBody.parse(req.body));
+  });
+
+  // Forward to rehab (spec 6.4): an invoice's file to the address the Admin set; the request names only the document.
+  app.post('/api/inbox/forward-rehab', async (req) => {
+    const ctx = app.requireRole(req, 'admin', 'filer');
+    return forwardToRehab(db, ctx, connectorOf(setup), dataDir, forwardRehabBody.parse(req.body));
   });
 }

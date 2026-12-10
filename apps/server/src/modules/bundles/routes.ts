@@ -3,6 +3,8 @@ import { z } from 'zod';
 import { addReceiptInput, createBundleInput, replaceReceiptInput } from '@manila/shared';
 import type { Db } from '../../db/client.ts';
 import { contentDisposition } from '../documents/routes.ts';
+import { receiptEmailText } from '../inbox/receipt-text.ts';
+import type { MailConnector } from '../mail/connector.ts';
 import { buildBundlePdf, loadBundlePdfSources } from './pdf.ts';
 import { listFolderItems } from './folder-items.ts';
 import { suggestFor } from './suggestions.ts';
@@ -12,7 +14,8 @@ const idParams = z.object({ id: z.uuid() });
 const pdfQuery = z.object({ download: z.literal('1').optional() });
 const receiptParams = z.object({ id: z.uuid(), receiptId: z.uuid() });
 
-export function registerBundles(app: FastifyInstance, db: Db, dataDir: string): void {
+/** `mail` is the shared mailbox (null when it is not set up): a receipt filed from an email is read with that email's text (plan D12). */
+export function registerBundles(app: FastifyInstance, db: Db, dataDir: string, mail: MailConnector | null = null): void {
   app.post('/api/bundles', async (req) => {
     const ctx = app.requireRole(req, 'admin', 'filer');
     const input = createBundleInput.parse(req.body);
@@ -43,7 +46,7 @@ export function registerBundles(app: FastifyInstance, db: Db, dataDir: string): 
   app.get('/api/receipts/:id/suggestions', async (req) => {
     const ctx = app.requireRole(req, 'admin', 'filer');
     const { id } = idParams.parse(req.params);
-    return suggestFor(db, ctx, dataDir, id);
+    return suggestFor(db, ctx, dataDir, id, await receiptEmailText(db, ctx, mail, id));
   });
 
   app.get('/api/bundles/:id', async (req) => {

@@ -323,7 +323,7 @@ docs/checklists/plan-4-owner-checklist.md                                       
 - Forward to rehab sends the invoice's stored file with the spec's subject to the setting's address; refused for a receipt, a document in the Trash, another organization's invoice, and when the address is not set.
 - A receipt filed from an email whose text names an open invoice number gets that invoice suggested; with the mailbox unreachable the suggestions are the receipt's alone and come within 6 s.
 
-- [ ] **Steps 1 to 5** as Task 1. Commit `feat: move, delete and forward emails, and forward invoices to rehab`.
+- [x] **Steps 1 to 5** as Task 1. Commit `feat: move, delete and forward emails, and forward invoices to rehab`.
 
 ### Task 6: The tray screens
 

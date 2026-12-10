@@ -117,3 +117,19 @@ export type EmailAfterFiling = 'moved' | 'waiting_to_move' | 'stays';
 export type AttachmentsFiled = { filed: number; total: number };
 
 export type FileFromEmailResult = UploadResult & { email: EmailAfterFiling; attachments: AttachmentsFiled };
+
+/** The most emails one move or delete may name. */
+export const MAIL_ACTION_MAX_EMAILS = 100;
+const mailRefs = z.array(mailRefBody).min(1).max(MAIL_ACTION_MAX_EMAILS);
+
+/** Move emails to a mail folder (spec 6.5). */
+export const moveEmailsBody = z.strictObject({ refs: mailRefs, to: z.string().min(1).max(500) });
+/** Delete emails (spec 6.5): into the mailbox's deleted items, or, only from there, for good. */
+export const deleteEmailsBody = z.strictObject({ refs: mailRefs, permanently: z.boolean() });
+/** Forward one email to any address (spec 6.5). */
+export const forwardEmailBody = z.strictObject({ ref: mailRefBody, to: z.email().max(254) });
+/** Forward an invoice to the rehab address, which is an Admin setting and never travels with the request (spec 6.4). */
+export const forwardRehabBody = z.strictObject({ documentId: z.uuid() });
+
+/** How many emails the action was done to, and how many it was not (stale, or the mailbox did not answer). */
+export type MailActionResult = { done: number; notDone: number };

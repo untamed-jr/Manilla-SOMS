@@ -43,7 +43,7 @@ export async function buildApp(opts: {
   await registerDocuments(app, opts.db, opts.dataDir);
   registerReader(app, opts.db);
   registerOpenBills(app, opts.db);
-  registerBundles(app, opts.db, opts.dataDir);
+  registerBundles(app, opts.db, opts.dataDir, opts.mail?.connector ?? null);
   registerSettings(app, opts.db);
   registerInbox(app, opts.db, opts.mail ?? { connector: null }, opts.dataDir);
   registerTrash(app, opts.db, opts.dataDir);

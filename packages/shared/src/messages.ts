@@ -179,3 +179,22 @@ export const EMAIL_ITSELF_HAS_ATTACHMENTS_MESSAGE = 'This email has an attachmen
 export const EMAIL_ITSELF_KINDS_MESSAGE = 'Only a receipt or an other document can be saved from the email itself.';
 /** The last line of an email saved as a PDF when its text runs past the page limit (plan D4). */
 export const EMAIL_PDF_CUT_LINE = 'The rest of the email is not included.';
+
+// Move, delete and forward (Plan 4 Task 5, spec 6.4 and 6.5).
+/** The question before forwarding an invoice to the rehab centre (spec 6.4). */
+export const rehabPrompt = (address: string): string => `Forward to ${address}?`;
+export const FORWARD_FAILED_MESSAGE = 'The email was not sent: the mail server did not confirm it. Try again.';
+export const FORWARD_TOO_LARGE_MESSAGE = "These attachments are too large to forward. Forward it from the mail provider's portal.";
+export const REHAB_ADDRESS_NOT_SET_MESSAGE = 'The rehab forwarding address is not set. An Admin sets it in Inbox settings.';
+export const REHAB_NOT_AN_INVOICE_MESSAGE = 'That invoice could not be found.';
+/** The question before deleting emails: they go to the mailbox's deleted items, where the mail provider's portal can bring them back. */
+export const deleteConfirm = (n: number): string =>
+  n === 1
+    ? "Delete this email? It goes to the mailbox's deleted items, where the mail provider's portal can bring it back."
+    : `Delete ${n} emails? They go to the mailbox's deleted items, where the mail provider's portal can bring them back.`;
+export const DELETE_FOREVER_CONFIRM = 'Delete forever? This cannot be undone.';
+export const DELETE_FOREVER_REFUSED_MESSAGE = 'Only emails already in the deleted items can be deleted forever.';
+export const DELETE_ALREADY_THERE_MESSAGE = 'That email is already in the deleted items. Delete it forever from there.';
+export const NO_DELETED_ITEMS_MESSAGE = 'This mailbox has no deleted items folder, so an email can only be deleted forever.';
+export const MOVE_FOLDER_UNKNOWN_MESSAGE = 'That mail folder does not exist. Refresh the tray.';
+export const MOVE_SAME_FOLDER_MESSAGE = 'That email is already in that folder.';

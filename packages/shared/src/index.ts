@@ -40,6 +40,18 @@ export {
   splitOfferMessage,
   splitStoppedMessage,
   ACCEPT_SUGGESTIONS_LABEL,
+  DELETE_ALREADY_THERE_MESSAGE,
+  DELETE_FOREVER_CONFIRM,
+  DELETE_FOREVER_REFUSED_MESSAGE,
+  deleteConfirm,
+  FORWARD_FAILED_MESSAGE,
+  FORWARD_TOO_LARGE_MESSAGE,
+  MOVE_FOLDER_UNKNOWN_MESSAGE,
+  MOVE_SAME_FOLDER_MESSAGE,
+  NO_DELETED_ITEMS_MESSAGE,
+  REHAB_ADDRESS_NOT_SET_MESSAGE,
+  REHAB_NOT_AN_INVOICE_MESSAGE,
+  rehabPrompt,
   ATTACHMENT_NOT_IN_EMAIL_MESSAGE,
   ATTACHMENT_TOO_LARGE_MESSAGE,
   EMAIL_ALREADY_FILED_MESSAGE,
@@ -69,17 +81,23 @@ export { bundleAmounts, type BundleAmounts } from './amounts.ts';
 export type { ApiErrorBody, FolderDetail, FolderListItem, SessionUser, UploadResult, YearSummary } from './api-types.ts';
 export { MAX_PHOTO_PIXELS, MAX_SCAN_PAGES, MAX_SCAN_PARTS, MAX_UPLOAD_BYTES } from './limits.ts';
 export { MAX_PART_LABEL_LENGTH, partLabel } from './scan-parts.ts';
+export { isRehabPo, rehabSubject } from './rehab.ts';
 export { DOCUMENT_TYPES, OTHER_DOCUMENT_SUGGESTIONS, type DocumentType } from './document-types.ts';
 export { readRequest, type ReadFields, type ReadPart, type ReadRequest, type Reading, type ReadType } from './reading.ts';
 export {
   attachmentQuery,
+  deleteEmailsBody,
   emailQuery,
   emailRefBody,
   emailsQuery,
   fileFromEmailInput,
+  forwardEmailBody,
+  forwardRehabBody,
   INBOX_PAGE_SIZE,
   labelBody,
+  MAIL_ACTION_MAX_EMAILS,
   MAIL_LABEL_WORDS,
+  moveEmailsBody,
   readFromEmailBody,
   MAIL_LABELS,
   type AttachmentsFiled,
@@ -88,6 +106,7 @@ export {
   type FileFromEmailInput,
   type FileFromEmailResult,
   type InboxStatus,
+  type MailActionResult,
   type MailAttachment,
   type MailFolder,
   type MailLabel,

@@ -269,8 +269,10 @@ test('6. an email with its own layout shows its formatting in the frame, and not
   await expect(heading).toHaveCSS('color', 'rgb(200, 16, 46)');
   await expect(frame.locator('table')).toHaveCSS('border-top-color', 'rgb(0, 0, 128)');
   await expect(frame.getByRole('cell', { name: 'Seat cushion' })).toBeVisible();
-  // The picture from the internet is hidden until the person asks for it (and is not asked for here).
-  await expect(openEmailView(page).getByRole('button', { name: 'Show pictures' })).toBeVisible();
+  // The picture from the internet stays hidden for good: it is said so, and there is no button to show it.
+  await expect(openEmailView(page).getByText('1 picture from the internet is hidden.')).toBeVisible();
+  await expect(openEmailView(page).getByRole('button', { name: 'Show pictures' })).toHaveCount(0);
+  await expect(frame.locator('img[src^="http"]')).toHaveCount(0);
   // No script ran, whether in a script tag, an event handler or a link, and nothing reached Manila's own page.
   await expect(page.locator('iframe[title="The email as the sender laid it out"]')).toHaveAttribute(
     'sandbox',

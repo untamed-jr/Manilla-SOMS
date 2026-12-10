@@ -12,7 +12,7 @@ import { cleanEmailHtml } from '../modules/inbox/html.ts';
 
 /** The CSP hash of the one <style> block the cleaned email page carries, taken from the cleaner itself so they never drift. */
 function frameStyleHash(): string {
-  const { srcdoc } = cleanEmailHtml('<p>x</p>', { showPictures: false, inline: new Map() });
+  const { srcdoc } = cleanEmailHtml('<p>x</p>', { inline: new Map() });
   const blocks = [...srcdoc.matchAll(/<style>([\s\S]*?)<\/style>/g)].map((m) => m[1]!);
   expect(blocks).toHaveLength(1);
   return `sha256-${createHash('sha256').update(blocks[0]!, 'utf8').digest('base64')}`;

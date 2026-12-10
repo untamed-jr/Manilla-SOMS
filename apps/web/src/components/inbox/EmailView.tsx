@@ -1,5 +1,4 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
 import { MAILBOX_UNAVAILABLE_MESSAGE, plural, TEXT_CUT_MESSAGE, type MailLabel, type MailRef, type TrayEmailOpen } from '@manila/shared';
 import { api } from '../../api.ts';
 import { formatMoment } from '../../format.ts';
@@ -27,11 +26,10 @@ type Props = {
 /**
  * The open email (spec 6). The server sends plain text, and for an email with its own layout a cleaned page for a sandboxed
  * frame with a strict content policy (owner's answer 8): nothing from the email is ever part of Manila's own page, and
- * pictures from the internet stay out until Show pictures is pressed for this email.
+ * pictures from the internet never load (the owner's decision of December 10, 2026); pictures sent inside the email still show.
  */
 export function EmailView({ mailRef, onBack, onForward, onMove, onDelete, onFile }: Props) {
-  const [showPictures, setShowPictures] = useState(false);
-  const open = useOpenEmail(mailRef, showPictures);
+  const open = useOpenEmail(mailRef);
   const changeLabel = useChangeLabel();
   const email = open.data;
 
@@ -97,7 +95,7 @@ export function EmailView({ mailRef, onBack, onForward, onMove, onDelete, onFile
             </button>
           </div>
 
-          <EmailBody email={email} onShowPictures={() => setShowPictures(true)} />
+          <EmailBody email={email} />
 
           {email.attachments.length > 0 && (
             <>
@@ -129,18 +127,15 @@ export function safeSandbox(fromServer: string): string {
   return words.length > 0 ? [...new Set(words)].join(' ') : SAFE_SANDBOX;
 }
 
-function EmailBody({ email, onShowPictures }: { email: TrayEmailOpen; onShowPictures: () => void }) {
+function EmailBody({ email }: { email: TrayEmailOpen }) {
   const html = email.html;
   return (
     <div className="mail-body">
       {html ? (
         <>
-          {html.remotePictures > 0 && !html.picturesShown && (
+          {html.remotePictures > 0 && (
             <p className="muted">
-              {plural(html.remotePictures, 'picture')} from the internet {html.remotePictures === 1 ? 'is' : 'are'} hidden.{' '}
-              <button type="button" className="button button--light" onClick={onShowPictures}>
-                Show pictures
-              </button>
+              {plural(html.remotePictures, 'picture')} from the internet {html.remotePictures === 1 ? 'is' : 'are'} hidden.
             </p>
           )}
           <iframe

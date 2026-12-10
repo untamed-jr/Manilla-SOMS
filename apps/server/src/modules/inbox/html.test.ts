@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { cleanEmailHtml } from './html.ts';
 
-const clean = (html: string, o: { showPictures?: boolean; inline?: Record<string, string> } = {}) =>
-  cleanEmailHtml(html, { showPictures: o.showPictures ?? false, inline: new Map(Object.entries(o.inline ?? {})) });
+const clean = (html: string, o: { inline?: Record<string, string> } = {}) =>
+  cleanEmailHtml(html, { inline: new Map(Object.entries(o.inline ?? {})) });
 /** The cleaned body only (without the page around it). */
 const body = (html: string, o?: Parameters<typeof clean>[1]) => {
   const { srcdoc } = clean(html, o);
@@ -142,31 +142,27 @@ describe('cleanEmailHtml: pictures', () => {
   const remote =
     '<p>Hello</p><img src="https://cdn.example.com/logo.png" alt="Logo"><img src="http://t.example.net/o.gif?u=1" width="400">';
 
-  it('leaves pictures from the internet out until asked, and counts them', () => {
+  it('leaves pictures from the internet out for good, and counts them', () => {
     const r = clean(remote);
     expect(r.srcdoc).not.toContain('cdn.example.com');
     expect(r.srcdoc).not.toContain('t.example.net');
     expect(r.remotePictures).toBe(2);
-    expect(r.picturesShown).toBe(false);
+    expect(r).not.toHaveProperty('picturesShown');
     expect(r.csp).not.toMatch(/img-src[^;]*https?:/);
   });
 
-  it('shows them for this email only when asked, and the policy then allows them', () => {
-    const r = clean(remote, { showPictures: true });
-    expect(r.srcdoc).toContain('https://cdn.example.com/logo.png');
-    expect(r.picturesShown).toBe(true);
-    expect(r.remotePictures).toBe(0);
-    expect(r.csp).toMatch(/img-src data: https:/);
-  });
-
-  it('never keeps a tracking pixel, even when pictures are shown', () => {
+  it('never emits a remote picture or any remote reference, in any form', () => {
     const r = clean(
-      '<img src="https://track.example.com/p.gif" width="1" height="1"><img src="https://track.example.com/q.gif" height="0">',
-      {
-        showPictures: true,
-      },
+      remote +
+        '<img srcset="https://cdn.example.com/a.png 2x" src="https://cdn.example.com/b.png">' +
+        '<img src="https://track.example.com/p.gif" width="1" height="1">' +
+        '<div style="background:url(https://bg.example.com/x.png)">x</div>' +
+        '<table background="https://bg.example.com/t.png"><tr><td>y</td></tr></table>',
     );
-    expect(r.srcdoc).not.toContain('track.example.com');
+    expect(r.srcdoc).not.toMatch(/https?:\/\/(?:cdn|t|track|bg)\.example/);
+    expect(r.srcdoc).not.toMatch(/<img[^>]*src="https?:/i);
+    expect(r.csp).not.toMatch(/https?:/);
+    expect(r.csp).toMatch(/img-src data:(?:;|$)/);
   });
 
   it('shows pictures attached inside the email, from data, without being asked', () => {

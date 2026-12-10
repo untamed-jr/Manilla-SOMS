@@ -50,10 +50,10 @@ export function useEmails(params: { folder: string | null; page: number; search:
   });
 }
 
-export function useOpenEmail(ref: MailRef, showPictures: boolean) {
+export function useOpenEmail(ref: MailRef) {
   return useQuery({
-    queryKey: [KEY, 'email', refKey(ref), showPictures],
-    queryFn: () => api.get<TrayEmailOpen>(`/api/inbox/email?${refQuery(ref, { showPictures: showPictures ? '1' : '0' })}`),
+    queryKey: [KEY, 'email', refKey(ref)],
+    queryFn: () => api.get<TrayEmailOpen>(`/api/inbox/email?${refQuery(ref)}`),
     refetchInterval: TRAY_REFRESH_MS,
   });
 }

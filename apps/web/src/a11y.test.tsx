@@ -54,7 +54,7 @@ describe('keyboard and screen reader basics', () => {
             attachments: [{ part: '2', filename: 'inv-100.pdf', mime: 'application/pdf', size: 52_000 }],
             filedParts: [{ part: '2', split: null }],
             filedAttachments: ['2'],
-            html: { srcdoc: '<p>x</p>', sandbox: 'allow-popups', csp: "default-src 'none'", remotePictures: 2, picturesShown: false },
+            html: { srcdoc: '<p>x</p>', sandbox: 'allow-popups', csp: "default-src 'none'", remotePictures: 2 },
           },
         ],
       },
@@ -62,7 +62,7 @@ describe('keyboard and screen reader basics', () => {
     const user = userEvent.setup();
     renderApp('/inbox');
     await user.click(await screen.findByRole('button', { name: /Invoice 100/ }));
-    await screen.findByRole('button', { name: 'Show pictures' });
+    await screen.findByTitle('The email as the sender laid it out');
     await user.click(screen.getAllByRole('button', { name: 'Label: Invoice. Change it' })[0]!);
     const controls = ['button', 'link', 'checkbox', 'combobox', 'searchbox', 'textbox'].flatMap((role) => screen.queryAllByRole(role));
     expect(controls.length).toBeGreaterThan(10);

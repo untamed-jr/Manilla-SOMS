@@ -312,7 +312,6 @@ export function demoInbox(mailbox: 'ok' | 'unreachable' | 'not_set_up' = 'ok'): 
           sandbox: 'allow-popups allow-popups-to-escape-sandbox',
           csp: PRICE_LIST_CSP,
           remotePictures: 1,
-          picturesShown: false,
         },
       }),
       email(1, {

@@ -99,10 +99,10 @@ const LINK = /^(?:https?:|mailto:|tel:)/i;
 
 /**
  * An email's HTML made safe to show: cleaned with sanitize-html (an allow-list, never patterns of our own), then wrapped in a
- * page with a strict content policy for a sandboxed frame. Pictures from the internet are left out unless `showPictures`;
+ * page with a strict content policy for a sandboxed frame. Pictures from the internet are always left out (the owner's decision of December 10, 2026);
  * pictures attached inside the email (`cid:`) come from `inline` (data: addresses made by the caller from sniffed images).
  */
-export function cleanEmailHtml(html: string, o: { showPictures: boolean; inline: Map<string, string> }): EmailHtml {
+export function cleanEmailHtml(html: string, o: { inline: Map<string, string> }): EmailHtml {
   let remotePictures = 0;
   const body = sanitizeHtml(html, {
     allowedTags: TAGS,
@@ -134,10 +134,7 @@ export function cleanEmailHtml(html: string, o: { showPictures: boolean; inline:
         const cid = /^cid:(.+)$/i.exec(src);
         if (cid) keep = o.inline.get(cid[1]!.trim().toLowerCase()) ?? null;
         else if (IMAGE_DATA.test(src)) keep = src;
-        else if (REMOTE.test(src) && !tiny) {
-          if (o.showPictures) keep = src;
-          else remotePictures++;
-        }
+        else if (REMOTE.test(src) && !tiny) remotePictures++;
         return { tagName, attribs: keep ? { ...rest, src: keep } : rest };
       },
     },
@@ -145,18 +142,12 @@ export function cleanEmailHtml(html: string, o: { showPictures: boolean; inline:
     exclusiveFilter: (frame) => frame.tag === 'img' && !frame.attribs.src,
   });
 
-  const csp = [
-    "default-src 'none'",
-    `img-src data:${o.showPictures ? ' https: http:' : ''}`,
-    "style-src 'unsafe-inline'",
-    "form-action 'none'",
-    "base-uri 'none'",
-  ].join('; ');
+  const csp = ["default-src 'none'", 'img-src data:', "style-src 'unsafe-inline'", "form-action 'none'", "base-uri 'none'"].join('; ');
   const srcdoc =
     `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${csp}">` +
     '<meta name="referrer" content="no-referrer"><style>body{margin:8px;font-family:Arial,Helvetica,sans-serif;overflow-wrap:anywhere}img{max-width:100%;height:auto}</style>' +
     `</head><body>${body}</body></html>`;
-  return { srcdoc, sandbox: SANDBOX, csp, remotePictures, picturesShown: o.showPictures };
+  return { srcdoc, sandbox: SANDBOX, csp, remotePictures };
 }
 
 /** The type of a picture an email may show, from its first bytes only (never from its name or declared type). SVG is never one. */

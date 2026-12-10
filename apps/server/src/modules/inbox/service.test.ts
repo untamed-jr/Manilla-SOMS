@@ -98,11 +98,11 @@ describe('status and a mailbox that is missing or down', () => {
   );
 
   it(
-    'is ok with the address when the mailbox answers, and unreachable when it does not',
+    'is ok with the address for an Admin, and unreachable when the mailbox does not answer',
     async () => {
       await start('fake');
-      const f = await t.as('filer');
-      expect((await f.inject({ method: 'GET', url: '/api/inbox/status' })).json()).toEqual({
+      const a = await t.as('admin');
+      expect((await a.inject({ method: 'GET', url: '/api/inbox/status' })).json()).toEqual({
         state: 'ok',
         address: 'accounting@example.com',
         message: null,
@@ -110,13 +110,33 @@ describe('status and a mailbox that is missing or down', () => {
         filedFolder: 'RECEIVED',
       });
       fake.unreachable = true;
-      expect((await f.inject({ method: 'GET', url: '/api/inbox/status' })).json()).toEqual({
+      expect((await a.inject({ method: 'GET', url: '/api/inbox/status' })).json()).toEqual({
         state: 'unreachable',
         address: 'accounting@example.com',
         message: MAILBOX_UNAVAILABLE_MESSAGE,
         rehabAddress: null,
         filedFolder: 'RECEIVED',
       });
+    },
+    SLOW,
+  );
+
+  it(
+    'never tells a Filer the mailbox address (address is null), whatever state the mailbox is in, and a Viewer gets 403',
+    async () => {
+      await start('fake');
+      const f = await t.as('filer');
+      expect((await f.inject({ method: 'GET', url: '/api/inbox/status' })).json()).toEqual({
+        state: 'ok',
+        address: null,
+        message: null,
+        rehabAddress: null,
+        filedFolder: 'RECEIVED',
+      });
+      fake.unreachable = true;
+      expect((await f.inject({ method: 'GET', url: '/api/inbox/status' })).json()).toMatchObject({ state: 'unreachable', address: null });
+      expect(JSON.stringify((await f.inject({ method: 'GET', url: '/api/inbox/status' })).json())).not.toContain('accounting@example.com');
+      expect((await (await t.as('viewer')).inject({ method: 'GET', url: '/api/inbox/status' })).statusCode).toBe(403);
     },
     SLOW,
   );
@@ -415,16 +435,17 @@ describe('opening an email', () => {
     expect(body.html.srcdoc).toContain('<b>there</b>');
     expect(body.html.srcdoc).not.toMatch(/script|alert|cdn\.example\.com/);
     expect(body.html.srcdoc).toContain('data:image/png;base64,');
-    expect(body.html).toMatchObject({ remotePictures: 1, picturesShown: false });
+    expect(body.html).toMatchObject({ remotePictures: 1 });
+    expect(body.html).not.toHaveProperty('picturesShown');
     expect(body.html.csp).not.toMatch(/img-src[^;]*https?:/);
   });
 
-  it('shows the pictures from the internet for this request only, when asked', async () => {
+  it('keeps pictures from the internet out even when a request asks for them (the owner removed Show pictures)', async () => {
     const ref = fake.addEmail('INBOX', HTML_ONLY);
-    const shown = (await open(ref, '&showPictures=1')).json().html;
-    expect(shown.srcdoc).toContain('https://cdn.example.com/a.png');
-    expect(shown).toMatchObject({ picturesShown: true, remotePictures: 0 });
-    expect((await open(ref)).json().html.srcdoc).not.toContain('cdn.example.com');
+    const html = (await open(ref, '&showPictures=1')).json().html;
+    expect(html.srcdoc).not.toContain('cdn.example.com');
+    expect(html).toMatchObject({ remotePictures: 1 });
+    expect(html.csp).not.toMatch(/img-src[^;]*https?:/);
   });
 
   it('does not use an attached picture that is not a real picture', async () => {
@@ -451,7 +472,7 @@ describe('opening an email', () => {
       const ref = fake.addEmail('INBOX', withPictures([PNG(10), PNG(11), PNG(12)]));
       const one = vi.spyOn(fake, 'attachment');
       const many = vi.spyOn(fake, 'attachments');
-      const res = await openEmail(t.db, ctx, setup(), ref, false);
+      const res = await openEmail(t.db, ctx, setup(), ref);
       expect(res.html!.srcdoc.match(/data:image\/png;base64,/g)).toHaveLength(3);
       expect(one).not.toHaveBeenCalled();
       expect(many).toHaveBeenCalledTimes(1);
@@ -460,7 +481,7 @@ describe('opening an email', () => {
     it('never downloads a picture over 2 MB (the size comes from the structure), and asks for no more than 2 MB', async () => {
       const ref = fake.addEmail('INBOX', withPictures([PNG(10), PNG(2 * 1024 * 1024 + 1)]));
       const many = vi.spyOn(fake, 'attachments');
-      const res = await openEmail(t.db, ctx, setup(), ref, false);
+      const res = await openEmail(t.db, ctx, setup(), ref);
       expect(res.html!.srcdoc.match(/data:image\/png;base64,/g)).toHaveLength(1);
       const [, parts, maxBytes] = many.mock.calls[0]!;
       expect(parts).toHaveLength(1);
@@ -470,7 +491,7 @@ describe('opening an email', () => {
     it('asks for no pictures when the email names none', async () => {
       const ref = fake.addEmail('INBOX', { ...withPictures([PNG(10)]), html: '<p>no pictures here</p>' });
       const many = vi.spyOn(fake, 'attachments');
-      await openEmail(t.db, ctx, setup(), ref, false);
+      await openEmail(t.db, ctx, setup(), ref);
       expect(many).not.toHaveBeenCalled();
     });
 
@@ -478,7 +499,7 @@ describe('opening an email', () => {
       const ref = fake.addEmail('INBOX', withPictures([PNG(10)]));
       vi.spyOn(fake, 'attachments').mockImplementation(() => new Promise(() => {}));
       const started = Date.now();
-      await expect(openEmail(t.db, ctx, setup(), ref, false, 300)).rejects.toMatchObject({ code: 'MAILBOX_UNAVAILABLE' });
+      await expect(openEmail(t.db, ctx, setup(), ref, 300)).rejects.toMatchObject({ code: 'MAILBOX_UNAVAILABLE' });
       expect(Date.now() - started).toBeLessThan(1500);
     });
 
@@ -491,7 +512,7 @@ describe('opening an email', () => {
       });
       vi.spyOn(fake, 'attachments').mockImplementation(() => new Promise(() => {}));
       const started = Date.now();
-      await expect(openEmail(t.db, ctx, setup(), ref, false, 1300)).rejects.toMatchObject({ code: 'MAILBOX_UNAVAILABLE' });
+      await expect(openEmail(t.db, ctx, setup(), ref, 1300)).rejects.toMatchObject({ code: 'MAILBOX_UNAVAILABLE' });
       // About 1300 ms (1000 opening + the 300 left), never 1000 + 1300; the wide margin absorbs a busy CI machine.
       expect(Date.now() - started).toBeLessThan(1900);
     });
@@ -499,7 +520,7 @@ describe('opening an email', () => {
     it('answers the one mailbox message when the mailbox is unreachable', async () => {
       const ref = fake.addEmail('INBOX', withPictures([PNG(10)]));
       fake.unreachable = true;
-      await expect(openEmail(t.db, ctx, setup(), ref, false)).rejects.toMatchObject({ code: 'MAILBOX_UNAVAILABLE' });
+      await expect(openEmail(t.db, ctx, setup(), ref)).rejects.toMatchObject({ code: 'MAILBOX_UNAVAILABLE' });
     });
   });
 
@@ -515,9 +536,6 @@ describe('opening an email', () => {
   it('refuses a bad reference with 400', async () => {
     const f = await t.as('filer');
     expect((await f.inject({ method: 'GET', url: '/api/inbox/email?folder=INBOX&uidValidity=1&uid=abc' })).statusCode).toBe(400);
-    expect((await f.inject({ method: 'GET', url: '/api/inbox/email?folder=INBOX&uidValidity=1&uid=1&showPictures=yes' })).statusCode).toBe(
-      400,
-    );
   });
 
   it('cuts a very long text', async () => {

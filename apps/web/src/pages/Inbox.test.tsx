@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -366,7 +366,6 @@ describe('Inbox tray: the open email', () => {
       sandbox: 'allow-popups allow-popups-to-escape-sandbox',
       csp: "default-src 'none'",
       remotePictures: 0,
-      picturesShown: false,
     };
     const { user } = await openTray('filer', {}, [{ uid: 21, subject: 'Pretty email', text: 'Bold from the email', html }]);
     await user.click(await screen.findByRole('button', { name: /Pretty email/ }));
@@ -387,7 +386,6 @@ describe('Inbox tray: the open email', () => {
         'allow-scripts allow-same-origin allow-forms allow-modals allow-top-navigation allow-top-navigation-by-user-activation allow-popups',
       csp: "default-src 'none'",
       remotePictures: 0,
-      picturesShown: false,
     };
     const { user } = await openTray('filer', {}, [{ uid: 23, subject: 'Hostile frame', text: 'x', html: hostile }]);
     await user.click(await screen.findByRole('button', { name: /Hostile frame/ }));
@@ -396,15 +394,23 @@ describe('Inbox tray: the open email', () => {
     expect(frame).toHaveAttribute('csp', "default-src 'none'");
   });
 
-  it('keeps pictures from the internet out until Show pictures is pressed for this email', async () => {
-    const hidden = { srcdoc: '<p>x</p>', sandbox: 'allow-popups', csp: "default-src 'none'", remotePictures: 3, picturesShown: false };
+  it('says pictures from the internet are hidden, with no way to show them, and never asks the server for them', async () => {
+    const hidden = { srcdoc: '<p>x</p>', sandbox: 'allow-popups', csp: "default-src 'none'", remotePictures: 3 };
     const { sent, user } = await openTray('filer', {}, [{ uid: 22, subject: 'With pictures', text: 'x', html: hidden }]);
     await user.click(await screen.findByRole('button', { name: /With pictures/ }));
-    const show = await screen.findByRole('button', { name: 'Show pictures' });
-    expect(screen.getByText('3 pictures from the internet are hidden.')).toBeInTheDocument();
-    expect(sent.inbox.openRequests.every((q) => q.includes('showPictures=0'))).toBe(true);
-    await user.click(show);
-    await waitFor(() => expect(sent.inbox.openRequests.at(-1)).toContain('showPictures=1'));
+    expect(await screen.findByText('3 pictures from the internet are hidden.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Show pictures/ })).not.toBeInTheDocument();
+    expect(sent.inbox.openRequests.length).toBeGreaterThan(0);
+    expect(sent.inbox.openRequests.some((q) => q.includes('showPictures'))).toBe(false);
+  });
+
+  it('shows the mailbox address to an Admin and not to a Filer', async () => {
+    await openTray('admin');
+    expect(await screen.findByText('accounting@example.com')).toBeInTheDocument();
+    cleanup();
+    await openTray('filer');
+    await screen.findByRole('list', { name: 'Emails' });
+    expect(screen.queryByText('accounting@example.com')).not.toBeInTheDocument();
   });
 
   it('counts attachments even when none is filed, and offers Done with this email', async () => {

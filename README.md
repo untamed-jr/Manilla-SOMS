@@ -57,7 +57,7 @@
 - **File this** on an attachment shows what Manila read and asks the usual questions, then saves the document (to Open Bills or filed directly) and moves the email to RECEIVED. **Attach to bills** does the same for a receipt, including a receipt that is only the email's own text, which Manila saves as a PDF
 - After an invoice with a rehab PO is filed, Manila offers to forward it to the rehab address an Admin set in **Inbox settings**
 - Forward, move and delete emails; **Done with this email** for the attachments that need no filing
-- An email's own layout is shown in a locked frame (no scripts, no forms; pictures that sit on the internet are not loaded)
+- An email's own layout is shown in a locked frame (no scripts, no forms; pictures that sit on the internet are never loaded, and there is no button to show them)
 - When the mailbox cannot be reached the tray says so with **Retry** and the rest of Manila keeps working; a move that failed is retried until it works. Manila never files, moves or deletes an email on its own
 
 **Phone and scanner**

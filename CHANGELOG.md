@@ -23,7 +23,7 @@ The shared mailbox now lives inside Manila. Not yet installed on the office serv
 - A test in the screens that failed now and then on a busy machine is steadier.
 - This release shows as **Beta 0.5.0**.
 
-Known limits: pictures that sit on the internet are not loaded, even after **Show pictures**; the open email shows no **To** line; if you move or delete a filed email yourself and the mailbox does not answer, Manila does not move it afterwards on its own.
+Known limits: pictures that sit on the internet are never loaded (there is no **Show pictures** button; the owner decided this on December 10, 2026), and only an Admin sees the mailbox's own address; the open email shows no **To** line; if you move or delete a filed email yourself and the mailbox does not answer, Manila does not move it afterwards on its own.
 
 ## v0.4.1 (December 8, 2026): the DO NOT PAY hold
 

@@ -27,7 +27,7 @@ The coordinator sends you the demo link (invented data only; nothing is saved). 
 3. A window asks **Forward to rehab?** with the box already ticked, and shows the subject `CEDAR RIDGE SUPPLY INVOICE # CR-7201`. Press **Done**. It says **Sent.** (In the demo nothing is really sent.) Then the page says the email moved to RECEIVED.
 4. Click "Payment receipt from Brightwater Mobility Parts". Choose **Attach to bills**. Bills it probably paid are marked **Suggested**. Press **Accept suggestions**, then **Attach and file**.
 5. Click "Payment confirmation from Harbor Lane Linens". It has no attachment: its own text is the receipt. Choose **Attach to bills**. The window says "The email itself, saved as a PDF".
-6. Click "Spring price list". The email shows in its own colours and layout. A line says one picture from the internet is hidden.
+6. Click "Spring price list". The email shows in its own colours and layout. A line says one picture from the internet is hidden. There is no **Show pictures** button.
 7. Click the little box beside "Weekly deals on seat cushions" and the one beside "Quick question about Thursday", or press **Select all Likely junk**. Press **Delete**. Manila asks first. In the demo, they disappear from the list.
 8. To see the message you get when the mailbox is down, add `?mailbox=down` at the very end of the demo's web address (for example `…#/login?mailbox=down`), press Enter, then press **F5** to reload the page, sign in again as **filer** and choose **Inbox**. You see "The mailbox cannot be reached right now…" with **Retry**. Choose **Open Bills**: it still works. (`?mailbox=not-set-up` shows the message for a mailbox that has not been set up.)
 9. Sign in as **viewer**. There is no **Inbox** link.
@@ -77,4 +77,4 @@ Only after Part B went well. The coordinator and you agree the day. The person w
 - **Forward to rehab** is offered after you file an invoice; you press **Done** to send. Manila does not send by itself. Is that what you meant, or do you want it to send with no button press?
 - When you move or delete an email yourself and the mail provider does not answer, a filed email that was waiting to move is **not** moved automatically afterwards. You would move it by hand. Fine as it is?
 - The open email shows no **To** line yet. Do you need it?
-- Known limit: pictures that sit on the internet are not loaded in an email, even after pressing **Show pictures**. Pictures inside the email itself do show. Does this matter to you?
+- Decided (December 10, 2026): pictures that sit on the internet are never loaded in an email, and there is no **Show pictures** button. Pictures inside the email itself do show. Only an Admin sees the mailbox's own address on the Inbox screen; a Filer does not (a Filer still sees the rehab address and the folder filed emails move to).

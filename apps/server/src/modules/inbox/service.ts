@@ -66,7 +66,8 @@ export function connectorOf(setup: MailSetup): MailConnector {
 }
 
 export async function inboxStatus(db: Db, ctx: Ctx, setup: MailSetup): Promise<InboxStatus> {
-  const address = setup.address ?? null;
+  // Only an Admin is told the mailbox's own address; a Filer gets null (the Filer needs the rehab address and filed folder, not this).
+  const address = ctx.user.role === 'admin' ? (setup.address ?? null) : null;
   const rehabAddress = await getSetting<string | null>(db, ctx, 'rehab_forward_address', null);
   const filedFolder = await getSetting<string>(db, ctx, 'mail_filed_folder', 'RECEIVED');
   const base = { address, rehabAddress, filedFolder };
@@ -188,21 +189,14 @@ async function inlinePictures(mail: MailConnector, m: MailMessage, html: string,
 }
 
 /** `limitMs` is one limit for the whole request (opening the email and reading its pictures together). */
-export async function openEmail(
-  db: Db,
-  ctx: Ctx,
-  setup: MailSetup,
-  ref: MailRef,
-  showPictures: boolean,
-  limitMs = MAILBOX_LIMIT_MS,
-): Promise<TrayEmailOpen> {
+export async function openEmail(db: Db, ctx: Ctx, setup: MailSetup, ref: MailRef, limitMs = MAILBOX_LIMIT_MS): Promise<TrayEmailOpen> {
   const mail = connectorOf(setup);
   const started = Date.now();
   const m = await viaMailbox(() => mail.open(ref), limitMs);
   if (!m) throw new AppError('NOT_FOUND', EMAIL_MOVED_MESSAGE);
   const [tray] = await trayEmails(db, ctx, [m]);
   const left = Math.max(1, limitMs - (Date.now() - started));
-  const html = m.html ? cleanEmailHtml(m.html, { showPictures, inline: await inlinePictures(mail, m, m.html, left) }) : null;
+  const html = m.html ? cleanEmailHtml(m.html, { inline: await inlinePictures(mail, m, m.html, left) }) : null;
   return { ...tray!, text: m.text, textCut: m.textCut, html };
 }
 

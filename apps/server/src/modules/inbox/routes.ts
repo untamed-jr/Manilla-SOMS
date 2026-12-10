@@ -44,8 +44,7 @@ export function registerInbox(app: FastifyInstance, db: Db, setup: MailSetup, da
 
   app.get('/api/inbox/email', async (req) => {
     const ctx = app.requireRole(req, 'admin', 'filer');
-    const { showPictures, ...ref } = emailQuery.parse(req.query);
-    return openEmail(db, ctx, setup, ref, showPictures === '1');
+    return openEmail(db, ctx, setup, emailQuery.parse(req.query));
   });
 
   app.post('/api/inbox/label', async (req) => {

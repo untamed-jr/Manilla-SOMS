@@ -391,6 +391,8 @@ docs/checklists/plan-4-owner-checklist.md                                       
 
 (Filled in while building.)
 
+- **Owner's decisions (December 10, 2026):** Show pictures was removed by the owner's decision of December 10, 2026; remote pictures never load (the cleaner never emits a remote `img`, and the content policy allows only `data:` pictures). The mailbox's own address is told only to an Admin: a Filer's `GET /api/inbox/status` carries `address: null`; the rehab address and filed folder are still told to Filers. This replaces the "Show pictures" part of question 8's answer.
+
 - **Final review (December 10, 2026):** migration 0013's `mail_filings_split_shape` does not refuse a split range whose `split_of` is empty (the comparison is unknown, so it passes); the migration is applied and left as is, `docs/BACKEND_SCHEMA.md` now says so, and a later migration may tighten it.
 
 - **Task 2 (December 9, 2026, owner's decision):** a picture inside an email with a Content-ID and no `attachment` disposition is hidden from the attachment list only when it is under 50 KB (a logo or signature image); a larger one (a phone photo of a receipt, as Apple Mail and Gmail send them) is listed and fileable, named `picture.<ext>` when it has no file name. Task 4 must file such a photo like any attachment, and spec 6.3's "no attachment" path does not apply to an email that has one.

@@ -36,9 +36,8 @@ export type EmailHtml = {
   sandbox: string;
   /** The same content policy that is inside `srcdoc`. */
   csp: string;
-  /** How many pictures from the internet the email has and that were left out (0 once pictures are shown). */
+  /** How many pictures from the internet the email has. They are always left out (the owner's decision of December 10, 2026). */
   remotePictures: number;
-  picturesShown: boolean;
 };
 
 export type TrayEmail = {
@@ -78,8 +77,7 @@ export const emailsQuery = z.object({
     .optional()
     .transform((s) => s?.trim() || undefined),
 });
-/** `showPictures=1` asks for this one email's pictures from the internet to be allowed. */
-export const emailQuery = z.object({ ...mailRefFields, showPictures: z.enum(['0', '1']).default('0') });
+export const emailQuery = z.object(mailRefFields);
 export const attachmentQuery = z.object({ ...mailRefFields, part: z.string().min(1).max(50) });
 
 /** Change one email's label. Only the email and the label travel: the server reads its key, sender and Manila's own label from the mailbox. */

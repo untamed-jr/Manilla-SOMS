@@ -145,12 +145,13 @@ export function inboxHandlers(opts: InboxFake, getRole: () => Role | undefined, 
     http.get('/api/inbox/status', () => {
       sent.statusRequests += 1;
       if (!allowed()) return forbidden();
+      const filing = { rehabAddress: settings.rehab_forward_address, filedFolder: settings.mail_filed_folder };
       const status: InboxStatus =
         state.mailbox === 'not_set_up'
-          ? { state: 'not_set_up', address: null, message: MAILBOX_NOT_SET_UP_MESSAGE }
+          ? { state: 'not_set_up', address: null, message: MAILBOX_NOT_SET_UP_MESSAGE, ...filing }
           : state.mailbox === 'unreachable'
-            ? { state: 'unreachable', address: 'accounting@example.com', message: MAILBOX_UNAVAILABLE_MESSAGE }
-            : { state: 'ok', address: 'accounting@example.com', message: null };
+            ? { state: 'unreachable', address: 'accounting@example.com', message: MAILBOX_UNAVAILABLE_MESSAGE, ...filing }
+            : { state: 'ok', address: 'accounting@example.com', message: null, ...filing };
       return HttpResponse.json(status);
     }),
     http.get('/api/inbox/folders', () => {

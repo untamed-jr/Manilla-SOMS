@@ -128,6 +128,16 @@ describe('File this: from an attachment', () => {
     expect(sent.cabinet.uploads).toHaveLength(0);
   });
 
+  it('names the real filed folder for a Filer, who cannot read the settings page', async () => {
+    const { user, view } = await openEmail('Invoice 123456', 'filer', {
+      inbox: { afterFiling: 'moved', settings: { mail_filed_folder: 'Filed 2026' } },
+    });
+    await user.click(fileThis(view));
+    await vendorIs('Palmwood');
+    await save(user);
+    expect(await screen.findByText('Saved. The email moved to Filed 2026.')).toBeInTheDocument();
+  });
+
   it.each([
     ['moved', 'Saved. The email moved to RECEIVED.'],
     ['waiting_to_move', 'Saved. The email will move to RECEIVED when the mailbox answers.'],
@@ -261,6 +271,14 @@ describe('Forward to rehab (spec 6.4)', () => {
     await user.click(dialog().getByRole('button', { name: 'Done' }));
     await dialog().findByText('Sent.');
     expect(sent.inbox.rehabForwards).toHaveLength(1);
+  });
+
+  it('is shown to a Filer too, who cannot read the settings page', async () => {
+    const opened = await openEmail('Invoice 123456', 'filer', { inbox: { ...REHAB, reading: read('invoice', {}) } });
+    await opened.user.click(fileThis(opened.view));
+    await vendorIs('Palmwood');
+    await save(opened.user);
+    expect(await rehabBox()).toBeChecked();
   });
 
   it('is not shown for a credit memo', async () => {

@@ -73,7 +73,13 @@ describe('status and a mailbox that is missing or down', () => {
       await start(undefined);
       const f = await t.as('filer');
       const status = await f.inject({ method: 'GET', url: '/api/inbox/status' });
-      expect(status.json()).toEqual({ state: 'not_set_up', address: null, message: MAILBOX_NOT_SET_UP_MESSAGE });
+      expect(status.json()).toEqual({
+        state: 'not_set_up',
+        address: null,
+        message: MAILBOX_NOT_SET_UP_MESSAGE,
+        rehabAddress: null,
+        filedFolder: 'RECEIVED',
+      });
       const res = await f.inject({ method: 'GET', url: '/api/inbox/folders' });
       expect(res.statusCode).toBe(503);
       expect(res.json().error).toMatchObject({ code: 'MAILBOX_UNAVAILABLE', message: MAILBOX_NOT_SET_UP_MESSAGE });
@@ -100,13 +106,40 @@ describe('status and a mailbox that is missing or down', () => {
         state: 'ok',
         address: 'accounting@example.com',
         message: null,
+        rehabAddress: null,
+        filedFolder: 'RECEIVED',
       });
       fake.unreachable = true;
       expect((await f.inject({ method: 'GET', url: '/api/inbox/status' })).json()).toEqual({
         state: 'unreachable',
         address: 'accounting@example.com',
         message: MAILBOX_UNAVAILABLE_MESSAGE,
+        rehabAddress: null,
+        filedFolder: 'RECEIVED',
       });
+    },
+    SLOW,
+  );
+
+  it(
+    'tells an Admin and a Filer the rehab address and the filed folder the Admin set, and a Viewer nothing',
+    async () => {
+      await start('fake');
+      const a = await t.as('admin');
+      for (const [key, value] of [
+        ['rehab_forward_address', 'rehab@example.com'],
+        ['mail_filed_folder', 'Filed 2026'],
+      ]) {
+        expect((await a.inject({ method: 'PUT', url: `/api/settings/${key}`, payload: { value } })).statusCode).toBe(200);
+      }
+      for (const role of ['admin', 'filer'] as const) {
+        const u = await t.as(role);
+        expect((await u.inject({ method: 'GET', url: '/api/inbox/status' })).json()).toMatchObject({
+          rehabAddress: 'rehab@example.com',
+          filedFolder: 'Filed 2026',
+        });
+      }
+      expect((await (await t.as('viewer')).inject({ method: 'GET', url: '/api/inbox/status' })).statusCode).toBe(403);
     },
     SLOW,
   );

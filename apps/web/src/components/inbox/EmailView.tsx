@@ -121,6 +121,14 @@ export function EmailView({ mailRef, onBack, onForward, onMove, onDelete, onFile
   );
 }
 
+/** Only these two permissions may ever reach the frame, whatever the server sends: never scripts, same-origin, forms, modals or top navigation. */
+const SAFE_SANDBOX = 'allow-popups allow-popups-to-escape-sandbox';
+const ALLOWED_SANDBOX_WORDS = new Set(SAFE_SANDBOX.split(' '));
+export function safeSandbox(fromServer: string): string {
+  const words = fromServer.split(/\s+/).filter((w) => ALLOWED_SANDBOX_WORDS.has(w));
+  return words.length > 0 ? [...new Set(words)].join(' ') : SAFE_SANDBOX;
+}
+
 function EmailBody({ email, onShowPictures }: { email: TrayEmailOpen; onShowPictures: () => void }) {
   const html = email.html;
   return (
@@ -138,7 +146,9 @@ function EmailBody({ email, onShowPictures }: { email: TrayEmailOpen; onShowPict
           <iframe
             className="mail-frame"
             title="The email as the sender laid it out"
-            sandbox={html.sandbox}
+            sandbox={safeSandbox(html.sandbox)}
+            // React's types do not know the `csp` attribute yet; browsers that do enforce it on the frame.
+            {...{ csp: html.csp }}
             srcDoc={html.srcdoc}
             referrerPolicy="no-referrer"
           />

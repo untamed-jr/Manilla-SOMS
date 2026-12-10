@@ -18,7 +18,15 @@ export type MailFolder = {
 };
 export type MailAttachment = { part: string; filename: string; mime: string; size: number };
 
-export type InboxStatus = { state: 'ok' | 'not_set_up' | 'unreachable'; address: string | null; message: string | null };
+export type InboxStatus = {
+  state: 'ok' | 'not_set_up' | 'unreachable';
+  address: string | null;
+  message: string | null;
+  /** The address invoices for rehab are forwarded to, or null when none is set. Filers need it too, so it travels here (settings are Admin-only). */
+  rehabAddress: string | null;
+  /** The mailbox folder an email is moved to after filing. */
+  filedFolder: string;
+};
 
 /** The email's own formatting, cleaned by the server, ready for a sandboxed frame (`<iframe sandbox={sandbox} srcDoc={srcdoc}>`). */
 export type EmailHtml = {

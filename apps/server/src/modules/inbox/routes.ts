@@ -28,8 +28,8 @@ export type { MailSetup };
  */
 export function registerInbox(app: FastifyInstance, db: Db, setup: MailSetup, dataDir: string): void {
   app.get('/api/inbox/status', async (req) => {
-    app.requireRole(req, 'admin', 'filer');
-    return inboxStatus(setup);
+    const ctx = app.requireRole(req, 'admin', 'filer');
+    return inboxStatus(db, ctx, setup);
   });
 
   app.get('/api/inbox/folders', async (req) => {

@@ -17,6 +17,7 @@ import type { Db } from '../../db/client.ts';
 import { documents, mailFilings, mailItems } from '../../db/schema.ts';
 import type { Ctx } from '../../lib/context.ts';
 import { AppError } from '../../lib/errors.ts';
+import { getSetting } from '../settings/service.ts';
 import { loadSenderHints } from '../classifier/hints.ts';
 import { requireFiler } from '../documents/service.ts';
 import { sniffMime, type StoredMime } from '../files/sniff.ts';
@@ -63,15 +64,18 @@ export function connectorOf(setup: MailSetup): MailConnector {
   throw new AppError('MAILBOX_UNAVAILABLE', setup.incomplete ? MAILBOX_INCOMPLETE_MESSAGE : MAILBOX_NOT_SET_UP_MESSAGE);
 }
 
-export async function inboxStatus(setup: MailSetup): Promise<InboxStatus> {
+export async function inboxStatus(db: Db, ctx: Ctx, setup: MailSetup): Promise<InboxStatus> {
   const address = setup.address ?? null;
+  const rehabAddress = await getSetting<string | null>(db, ctx, 'rehab_forward_address', null);
+  const filedFolder = await getSetting<string>(db, ctx, 'mail_filed_folder', 'RECEIVED');
+  const base = { address, rehabAddress, filedFolder };
   if (!setup.connector)
-    return { state: 'not_set_up', address, message: setup.incomplete ? MAILBOX_INCOMPLETE_MESSAGE : MAILBOX_NOT_SET_UP_MESSAGE };
+    return { state: 'not_set_up', ...base, message: setup.incomplete ? MAILBOX_INCOMPLETE_MESSAGE : MAILBOX_NOT_SET_UP_MESSAGE };
   try {
     await viaMailbox(() => setup.connector!.folders());
-    return { state: 'ok', address, message: null };
+    return { state: 'ok', ...base, message: null };
   } catch (e) {
-    if (e instanceof AppError) return { state: 'unreachable', address, message: MAILBOX_UNAVAILABLE_MESSAGE };
+    if (e instanceof AppError) return { state: 'unreachable', ...base, message: MAILBOX_UNAVAILABLE_MESSAGE };
     throw e;
   }
 }

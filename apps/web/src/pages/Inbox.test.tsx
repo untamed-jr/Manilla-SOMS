@@ -380,6 +380,22 @@ describe('Inbox tray: the open email', () => {
     expect(screen.queryByRole('button', { name: /Show pictures/ })).not.toBeInTheDocument();
   });
 
+  it('never lets a frame run scripts or touch the page, even if the server sends such a sandbox', async () => {
+    const hostile = {
+      srcdoc: '<p>x</p>',
+      sandbox:
+        'allow-scripts allow-same-origin allow-forms allow-modals allow-top-navigation allow-top-navigation-by-user-activation allow-popups',
+      csp: "default-src 'none'",
+      remotePictures: 0,
+      picturesShown: false,
+    };
+    const { user } = await openTray('filer', {}, [{ uid: 23, subject: 'Hostile frame', text: 'x', html: hostile }]);
+    await user.click(await screen.findByRole('button', { name: /Hostile frame/ }));
+    const frame = await screen.findByTitle('The email as the sender laid it out');
+    expect(frame).toHaveAttribute('sandbox', 'allow-popups');
+    expect(frame).toHaveAttribute('csp', "default-src 'none'");
+  });
+
   it('keeps pictures from the internet out until Show pictures is pressed for this email', async () => {
     const hidden = { srcdoc: '<p>x</p>', sandbox: 'allow-popups', csp: "default-src 'none'", remotePictures: 3, picturesShown: false };
     const { sent, user } = await openTray('filer', {}, [{ uid: 22, subject: 'With pictures', text: 'x', html: hidden }]);
@@ -449,6 +465,23 @@ describe('Inbox tray: the open email', () => {
     expect(sent.inbox.deletes[0]!.refs).toHaveLength(1);
     // The deleted email is gone from the list and the right-hand side goes back to its prompt.
     await waitFor(() => expect(screen.queryByRole('region', { name: 'Open email' })).not.toBeInTheDocument());
+  });
+});
+
+describe('Inbox tray: refresh', () => {
+  it('asks for the list again after 60 seconds while the page is open', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const { sent } = await openTray();
+      await waitFor(() => expect(rows()).toHaveLength(6));
+      const before = sent.inbox.listRequests.length;
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(sent.inbox.listRequests.length).toBe(before);
+      await vi.advanceTimersByTimeAsync(31_000);
+      await waitFor(() => expect(sent.inbox.listRequests.length).toBeGreaterThan(before));
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

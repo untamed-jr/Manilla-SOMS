@@ -98,10 +98,13 @@ describe('classify', () => {
       'credit '.repeat(3000),
       'inv '.repeat(5000) + '#',
     ];
+    // One ordinary call first, so loading and warming up the code is not counted. The limit is far under what a runaway
+    // pattern would take (seconds), and leaves room for the slower code mutation testing runs.
+    classify(mail({ subject: 'Invoice 1', attachments: [PDF] }));
     for (const s of hostile) {
       const started = performance.now();
       classify(mail({ subject: s, text: s, attachments: Array.from({ length: 500 }, () => ({ filename: s, mime: 'application/pdf' })) }));
-      expect(performance.now() - started).toBeLessThan(50);
+      expect(performance.now() - started).toBeLessThan(250);
     }
   });
 });

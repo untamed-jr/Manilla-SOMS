@@ -393,5 +393,6 @@ export function cabinetHandlers(opts: {
       return new HttpResponse(null, { status: 204 });
     }),
   ];
-  return { handlers, sent };
+  // `filed` is what the tray's File this files through, as the upload route does.
+  return { handlers, sent, filed };
 }

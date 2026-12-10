@@ -1,22 +1,33 @@
 import { useEffect, useState } from 'react';
-import { formatCents, type ReadFields, type Reading, type ReadType } from '@manila/shared';
+import { formatCents, type MailRef, type ReadFields, type Reading, type ReadType } from '@manila/shared';
 import { api } from './api.ts';
+import { refKey } from './inbox.ts';
 import type { Fields } from './components/DocumentFields.tsx';
 
 /** The boxes of the Add document window that a reading can fill. */
 export type BoxName = 'vendor' | 'number' | 'date' | 'po' | 'amount';
 export const BOXES: BoxName[] = ['vendor', 'number', 'date', 'po', 'amount'];
 
-export type ReadUpload = { file: File; source: 'upload' | 'scan' };
+/** What to read: a chosen file, or an attachment (or the email itself, part `body`) that the server fetches from the mailbox. */
+export type ReadUpload = { file: File; source: 'upload' | 'scan' } | { email: { ref: MailRef; part: string } };
 export type ReadingState = { state: 'reading' | 'done' | 'off'; reading: Reading | null };
 
 /** Asks the server to read one file. It saves nothing. Any failure answers null: the person simply types the details. */
-export async function readFile(upload: ReadUpload, signal?: AbortSignal): Promise<Reading | null> {
+export async function readFile(upload: { file: File; source: 'upload' | 'scan' }, signal?: AbortSignal): Promise<Reading | null> {
   const form = new FormData();
   form.append('file', upload.file);
   form.append('meta', JSON.stringify({ source: upload.source }));
   try {
     return await api.postForm<Reading>('/api/reader/read', form, signal);
+  } catch {
+    return null;
+  }
+}
+
+/** The same for an attachment in the mailbox: the request names the email and the part, and carries no file. */
+export async function readEmailPart(email: { ref: MailRef; part: string }, signal?: AbortSignal): Promise<Reading | null> {
+  try {
+    return await api.post<Reading>('/api/inbox/read', email, signal);
   } catch {
     return null;
   }
@@ -28,20 +39,26 @@ export async function readFile(upload: ReadUpload, signal?: AbortSignal): Promis
  */
 export function useReading(upload: ReadUpload | null): ReadingState {
   const [result, setResult] = useState<ReadingState>({ state: 'off', reading: null });
-  const file = upload?.file ?? null;
-  const source = upload?.source ?? 'upload';
+  const file = upload && 'file' in upload ? upload.file : null;
+  const source = upload && 'file' in upload ? upload.source : 'upload';
+  const email = upload && 'email' in upload ? upload.email : null;
+  // The email is named by what it is (its reference and part), so a new object for the same attachment does not read again.
+  const emailKey = email ? `${refKey(email.ref)}\n${email.part}` : null;
   useEffect(() => {
-    if (file === null) {
+    if (file === null && email === null) {
       setResult({ state: 'off', reading: null });
       return;
     }
     const stop = new AbortController();
     setResult({ state: 'reading', reading: null });
-    void readFile({ file, source }, stop.signal).then((reading) => {
+    const asked = email ? readEmailPart(email, stop.signal) : readFile({ file: file!, source }, stop.signal);
+    void asked.then((reading) => {
       if (!stop.signal.aborted) setResult(reading ? { state: 'done', reading } : { state: 'off', reading: null });
     });
     return () => stop.abort();
-  }, [file, source]);
+    // `email` is read as it is when `emailKey` changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [file, source, emailKey]);
   return result;
 }
 

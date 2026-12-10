@@ -88,7 +88,7 @@ export function buildFakeApi(opts: FakeOptions = {}) {
   });
   const admin = adminHandlers(() => user, opts.admin ?? {});
   const reader = readerHandlers(opts.reader);
-  const inbox = inboxHandlers(opts.inbox ?? {}, () => user?.role);
+  const inbox = inboxHandlers(opts.inbox ?? {}, () => user?.role, cabinet.filed);
   const handlers = [
     http.get('/api/health', () =>
       opts.version === 'fail'

@@ -1,18 +1,24 @@
 import { http, HttpResponse } from 'msw';
 import {
+  EMAIL_ALREADY_FILED_MESSAGE,
   INBOX_PAGE_SIZE,
   MAILBOX_NOT_SET_UP_MESSAGE,
   MAILBOX_UNAVAILABLE_MESSAGE,
+  type EmailAfterFiling,
   type EmailHtml,
   type InboxStatus,
   type MailFolder,
   type MailLabel,
   type MailRef,
+  type Reading,
   type Role,
   type TrayEmail,
   type TrayEmailOpen,
 } from '@manila/shared';
 import { errorBody } from './errors.ts';
+
+/** Files one document the way the upload route does: its details and the file's name. */
+type FileDocument = (meta: never, name: string, part: undefined) => Promise<Response>;
 
 /** A stand-in for the Inbox tray's routes: the same paths, answers and refusals as apps/server/src/modules/inbox/routes.ts. */
 
@@ -28,6 +34,12 @@ export type InboxFake = {
   /** What a move or a delete answers. */
   moveResult?: { done: number; notDone: number };
   deleteResult?: { done: number; notDone: number };
+  /** What reading an attachment answers (by its part id, `body` for the email itself). Without it the reader finds nothing. */
+  reading?: Reading | ((part: string) => Reading);
+  /** What happens to the email after a filing (default `moved`; a receipt always stays until attached). */
+  afterFiling?: EmailAfterFiling;
+  /** How many forwards to rehab fail first, with the answer the server gives when the mail server does not confirm. */
+  rehabFailures?: number;
   /** The server's refusal for a label change, a move, a delete or a forward. */
   refusal?: { code: string; message: string; status: number };
 };
@@ -82,11 +94,16 @@ export type InboxSent = {
   /** The query string of every request for one email. */
   openRequests: string[];
   dones: MailRef[];
+  /** Every attachment read, every filing as sent, every move-now and every forward to rehab. */
+  reads: { ref: MailRef; part: string }[];
+  files: { ref: MailRef; part: string; meta: Record<string, unknown> }[];
+  moveNows: MailRef[];
+  rehabForwards: { documentId: string }[];
   /** Every setting written, key and value. */
   settings: { key: string; value: unknown }[];
 };
 
-export function inboxHandlers(opts: InboxFake, getRole: () => Role | undefined) {
+export function inboxHandlers(opts: InboxFake, getRole: () => Role | undefined, fileDocument: FileDocument) {
   const state = { mailbox: opts.state ?? 'ok' };
   const folders = opts.folders ?? FOLDERS;
   const emails = (opts.emails ?? []).map(fakeEmail);
@@ -101,8 +118,13 @@ export function inboxHandlers(opts: InboxFake, getRole: () => Role | undefined) 
     forwards: [],
     openRequests: [],
     dones: [],
+    reads: [],
+    files: [],
+    moveNows: [],
+    rehabForwards: [],
     settings: [],
   };
+  let rehabFailures = opts.rehabFailures ?? 0;
 
   const forbidden = () => errorBody('FORBIDDEN', 'You do not have permission to do that.', 403);
   const allowed = () => getRole() === 'admin' || getRole() === 'filer';
@@ -225,6 +247,63 @@ export function inboxHandlers(opts: InboxFake, getRole: () => Role | undefined) 
         email: 'stays',
         attachments: { filed: email?.filedParts.length ?? 0, total: email?.attachments.length ?? 0 },
       });
+    }),
+    http.post('/api/inbox/read', async ({ request }) => {
+      const body = (await request.json()) as { ref: MailRef; part: string };
+      sent.reads.push(body);
+      if (!allowed()) return forbidden();
+      const down = mailboxDown();
+      if (down) return down;
+      const answer = opts.reading ?? { status: 'nothing' as const };
+      return HttpResponse.json(typeof answer === 'function' ? answer(body.part) : answer);
+    }),
+    http.post('/api/inbox/file', async ({ request }) => {
+      const body = (await request.json()) as { ref: MailRef; part: string; meta: Record<string, unknown> };
+      sent.files.push(body);
+      if (!allowed()) return forbidden();
+      const down = mailboxDown() ?? refuse();
+      if (down) return down;
+      // The server refuses what belongs to uploads.
+      if ('uploadKey' in body.meta || 'source' in body.meta) {
+        return errorBody('VALIDATION', 'Some of the information is missing or not valid.', 400);
+      }
+      const email = find(body.ref);
+      if (!email) return errorBody('NOT_FOUND', 'That email has moved. Refresh the tray.', 404);
+      const split = (body.meta.split as { first: number; last: number } | undefined) ?? null;
+      const mine = (p: { part: string; split: { first: number; last: number } | null }) =>
+        p.part === body.part && (p.split?.first ?? 0) === (split?.first ?? 0);
+      if (email.filedParts.some(mine)) return errorBody('EMAIL_ALREADY_FILED', EMAIL_ALREADY_FILED_MESSAGE, 409);
+      const name =
+        body.part === 'body'
+          ? 'Email from billing@palmwood.example.com 2027-01-05.pdf'
+          : (email.attachments.find((a) => a.part === body.part)?.filename ?? 'attachment.pdf');
+      const answer = await fileDocument(body.meta as never, name, undefined);
+      if (!answer.ok) return answer;
+      const { document } = (await answer.json()) as { document: unknown };
+      email.filedParts.push({ part: body.part, split });
+      const receipt = body.meta.kind === 'receipt';
+      if (receipt) email.state = 'receipt_waiting';
+      return HttpResponse.json({
+        document,
+        email: receipt ? 'stays' : (opts.afterFiling ?? 'moved'),
+        attachments: { filed: email.filedParts.length, total: email.attachments.length },
+      });
+    }),
+    http.post('/api/inbox/move-now', async ({ request }) => {
+      const body = (await request.json()) as { ref: MailRef };
+      sent.moveNows.push(body.ref);
+      if (!allowed()) return forbidden();
+      return HttpResponse.json({ email: 'moved' });
+    }),
+    http.post('/api/inbox/forward-rehab', async ({ request }) => {
+      const body = (await request.json()) as { documentId: string };
+      sent.rehabForwards.push(body);
+      if (!allowed()) return forbidden();
+      if (rehabFailures > 0) {
+        rehabFailures -= 1;
+        return errorBody('MAILBOX_UNAVAILABLE', MAILBOX_UNAVAILABLE_MESSAGE, 503);
+      }
+      return HttpResponse.json({ ok: true });
     }),
     http.get('/api/inbox/attachment', () => new HttpResponse('%PDF-1.4', { headers: { 'content-type': 'application/pdf' } })),
     http.get('/api/settings', () => (getRole() === 'admin' ? HttpResponse.json({ settings }) : forbidden())),

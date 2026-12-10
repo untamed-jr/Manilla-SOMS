@@ -360,7 +360,7 @@ docs/checklists/plan-4-owner-checklist.md                                       
 
 **Tests (write first):** File this reads through the tray route and fills the boxes with Read by Manila; Save sends `/api/inbox/file` with `ref` and `part` and no upload key; a vendor question and a folder question are asked and repeated with the answers; the three `email` outcomes show their sentences; a split offer saves part 1 then part 2 through the tray route; the rehab box is ticked for `12345PM` and not for `4417-3`, shows the subject `… PO # 12345-PM`, and is not shown for a credit memo, an Add document upload, or an empty address; a failed forward shows **Try again** and never "Sent."; Attach to bills on a body-only email saves the email PDF as a receipt and then opens the attach window with suggestions; cancelling the attach shows the receipt-waiting tag; a held bill in the attach window cannot be ticked (Plan 3 behaviour unchanged).
 
-- [ ] **Steps 1 to 5** with `pnpm --filter @manila/web test`. Commit `feat: File this and Attach to bills from the Inbox tray`.
+- [x] **Steps 1 to 5** with `pnpm --filter @manila/web test`. Commit `feat: File this and Attach to bills from the Inbox tray`.
 
 ### Task 8: Journeys, demo, owner checklist, release `v0.5.0`
 

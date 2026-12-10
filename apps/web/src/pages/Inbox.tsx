@@ -14,10 +14,11 @@ import {
 } from '@manila/shared';
 import { api } from '../api.ts';
 import { useSession } from '../auth.tsx';
+import { AddDocumentDialog } from '../components/AddDocumentDialog.tsx';
 import { AttachWaitingReceiptDialog } from '../components/AttachWaitingReceiptDialog.tsx';
 import { ConfirmDialog } from '../components/ConfirmDialog.tsx';
 import { EmailList } from '../components/inbox/EmailList.tsx';
-import { EmailView } from '../components/inbox/EmailView.tsx';
+import { EmailView, type FileRequest } from '../components/inbox/EmailView.tsx';
 import { FolderList, FolderSelect, orderFolders } from '../components/inbox/FolderList.tsx';
 import { ForwardDialog } from '../components/inbox/ForwardDialog.tsx';
 import { InboxSettings } from '../components/inbox/InboxSettings.tsx';
@@ -47,7 +48,8 @@ type Dialog =
   | { kind: 'delete'; refs: MailRef[]; forever: boolean }
   | { kind: 'forward'; email: { ref: MailRef; subject: string } }
   | { kind: 'settings' }
-  | { kind: 'attachWaiting'; receipt: DocumentDto }
+  | { kind: 'attachWaiting'; receipt: DocumentDto; mailRef?: MailRef }
+  | { kind: 'file'; request: FileRequest }
   | null;
 
 const sameRef = (a: MailRef, b: MailRef) => refKey(a) === refKey(b);
@@ -114,10 +116,12 @@ export function Inbox() {
     setTicked(new Set());
     setOpened((now) => (now && refs.some((r) => sameRef(r, now)) ? null : now));
   };
-  const filed = (bundle: BundleDto) => {
+  const filed = async (bundle: BundleDto, mailRef: MailRef | undefined) => {
     setDialog(null);
     setNotice(`Filed in the ${bundle.vendorName} folder for ${bundle.year}.`);
-    void refreshTray(client);
+    // The receipt from an email is now attached, so the email can move. If it cannot yet, the owed move stays and is retried.
+    if (mailRef) await api.post('/api/inbox/move-now', { ref: mailRef }).catch(() => undefined);
+    await refreshTray(client);
   };
 
   // The email on the phone is its own view.
@@ -284,6 +288,7 @@ export function Inbox() {
             onForward={(e) => setDialog({ kind: 'forward', email: { ref: e.ref, subject: e.subject } })}
             onMove={(e) => setDialog({ kind: 'move', refs: [e.ref], from: e.ref.folder, unfinished: hasUnfiledAttachments(e) ? 1 : 0 })}
             onDelete={(e) => setDialog({ kind: 'delete', refs: [e.ref], forever: e.ref.folder === current?.path && inDeletedItems })}
+            onFile={(request) => setDialog({ kind: 'file', request })}
           />
         ) : (
           !phone && <p className="muted mail-view mail-view--empty">Choose an email to read it.</p>
@@ -321,8 +326,34 @@ export function Inbox() {
       )}
       {dialog?.kind === 'forward' && <ForwardDialog email={dialog.email} onClose={() => setDialog(null)} onSent={setNotice} />}
       {dialog?.kind === 'settings' && <InboxSettings folders={folderList} onClose={() => setDialog(null)} onSaved={setNotice} />}
+      {dialog?.kind === 'file' && (
+        <AddDocumentDialog
+          initial={dialog.request.attach ? { type: 'receipt' } : {}}
+          from={{ kind: 'email', ref: dialog.request.email.ref, part: dialog.request.part, fileName: dialog.request.fileName }}
+          // An attached receipt goes straight on to the attach window, which says the rest.
+          onAdded={dialog.request.attach ? undefined : setNotice}
+          onSaved={(document) => {
+            if (dialog.request.attach && document.type === 'receipt') {
+              setDialog({ kind: 'attachWaiting', receipt: document, mailRef: dialog.request.email.ref });
+            }
+          }}
+          // The window closes itself after a save, even when the attach window has just taken its place.
+          onClose={() => {
+            setDialog((now) => (now?.kind === 'file' ? null : now));
+            void refreshTray(client);
+          }}
+        />
+      )}
       {dialog?.kind === 'attachWaiting' && (
-        <AttachWaitingReceiptDialog receipt={dialog.receipt} waiting={waiting} onClose={() => setDialog(null)} onFiled={filed} />
+        <AttachWaitingReceiptDialog
+          receipt={dialog.receipt}
+          waiting={waiting}
+          onClose={() => {
+            setDialog(null);
+            void refreshTray(client);
+          }}
+          onFiled={(bundle) => void filed(bundle, dialog.mailRef)}
+        />
       )}
     </>
   );

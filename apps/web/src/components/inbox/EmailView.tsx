@@ -4,9 +4,15 @@ import { MAILBOX_UNAVAILABLE_MESSAGE, plural, TEXT_CUT_MESSAGE, type MailLabel, 
 import { api } from '../../api.ts';
 import { formatMoment } from '../../format.ts';
 import { isMailboxDown, refreshTray, useChangeLabel, useOpenEmail } from '../../inbox.ts';
-import { AttachmentRow } from './AttachmentRow.tsx';
+import { AttachmentRow, isDocumentAttachment } from './AttachmentRow.tsx';
 import { LabelChip, StateTag } from './LabelChip.tsx';
 import { MailboxProblem } from './MailboxProblem.tsx';
+
+/** A request to file an attachment (or the email itself, part `body`), or to attach it to bills as a receipt. */
+export type FileRequest = { email: TrayEmailOpen; part: string; fileName: string; attach: boolean };
+
+/** What the window calls the email when it is saved as a PDF (spec 6.3). */
+export const EMAIL_ITSELF_NAME = 'The email itself, saved as a PDF';
 
 type Props = {
   mailRef: MailRef;
@@ -15,6 +21,7 @@ type Props = {
   onForward: (email: TrayEmailOpen) => void;
   onMove: (email: TrayEmailOpen) => void;
   onDelete: (email: TrayEmailOpen) => void;
+  onFile: (request: FileRequest) => void;
 };
 
 /**
@@ -22,7 +29,7 @@ type Props = {
  * frame with a strict content policy (owner's answer 8): nothing from the email is ever part of Manila's own page, and
  * pictures from the internet stay out until Show pictures is pressed for this email.
  */
-export function EmailView({ mailRef, onBack, onForward, onMove, onDelete }: Props) {
+export function EmailView({ mailRef, onBack, onForward, onMove, onDelete, onFile }: Props) {
   const [showPictures, setShowPictures] = useState(false);
   const open = useOpenEmail(mailRef, showPictures);
   const changeLabel = useChangeLabel();
@@ -67,6 +74,18 @@ export function EmailView({ mailRef, onBack, onForward, onMove, onDelete }: Prop
             </p>
           )}
           <div className="doc__actions">
+            {/* A receipt that is the email itself, with no document attached (spec 6.3). */}
+            {email.label === 'receipt' &&
+              !email.attachments.some(isDocumentAttachment) &&
+              !email.filedParts.some((p) => p.part === 'body') && (
+                <button
+                  type="button"
+                  className="button"
+                  onClick={() => onFile({ email, part: 'body', fileName: EMAIL_ITSELF_NAME, attach: true })}
+                >
+                  Attach to bills
+                </button>
+              )}
             <button type="button" className="button button--light" onClick={() => onForward(email)}>
               Forward
             </button>
@@ -86,7 +105,12 @@ export function EmailView({ mailRef, onBack, onForward, onMove, onDelete }: Prop
               <Progress email={email} />
               <ul className="mail-attachments" aria-label="Attachments">
                 {email.attachments.map((a) => (
-                  <AttachmentRow key={a.part} email={email} attachment={a} />
+                  <AttachmentRow
+                    key={a.part}
+                    email={email}
+                    attachment={a}
+                    onFile={(att, attach) => onFile({ email, part: att.part, fileName: att.filename, attach })}
+                  />
                 ))}
               </ul>
             </>

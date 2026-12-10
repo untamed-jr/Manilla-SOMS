@@ -82,3 +82,19 @@ export function hasUnfiledAttachments(e: Pick<TrayEmail, 'attachments' | 'filedP
   if (e.done || e.attachments.length === 0) return false;
   return new Set(e.filedParts.map((p) => p.part)).size < e.attachments.length;
 }
+
+/** The mail settings a filing needs. Only an Admin can read them today, so anyone else gets the defaults (a gap reported with Task 7). */
+export type FilingSettings = { filedFolder: string; rehabAddress: string | null };
+
+export async function readFilingSettings(client: QueryClient): Promise<FilingSettings> {
+  try {
+    const { settings } = await client.fetchQuery({
+      queryKey: [KEY, 'filing-settings'],
+      queryFn: () => api.get<{ settings: { mail_filed_folder?: string; rehab_forward_address?: string | null } }>('/api/settings'),
+      staleTime: 0,
+    });
+    return { filedFolder: settings.mail_filed_folder || 'RECEIVED', rehabAddress: settings.rehab_forward_address || null };
+  } catch {
+    return { filedFolder: 'RECEIVED', rehabAddress: null };
+  }
+}

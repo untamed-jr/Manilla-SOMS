@@ -348,8 +348,8 @@ describe('Inbox tray: the open email', () => {
     expect(open).toHaveAttribute('href', expect.stringContaining('/api/inbox/attachment?'));
     expect(open).toHaveAttribute('href', expect.stringContaining('part=2'));
     expect(open).toHaveAttribute('rel', 'noopener noreferrer');
-    // Task 7 adds File this and Attach to bills; they are not here yet.
-    expect(within(view).queryByRole('button', { name: /File this/ })).not.toBeInTheDocument();
+    // File this is for a PDF or a picture only; this email is not a receipt, so there is no Attach to bills.
+    expect(within(view).getAllByRole('button', { name: /File this/ })).toHaveLength(1);
     expect(within(view).queryByRole('button', { name: /Attach to bills/ })).not.toBeInTheDocument();
   });
 

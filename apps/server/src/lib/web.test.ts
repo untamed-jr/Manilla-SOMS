@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { copyFile, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -7,6 +8,15 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { buildApp } from '../app.ts';
 import { closeTestDb, createTestDb } from '../test/helpers.ts';
 import type { Db } from '../db/client.ts';
+import { cleanEmailHtml } from '../modules/inbox/html.ts';
+
+/** The CSP hash of the one <style> block the cleaned email page carries, taken from the cleaner itself so they never drift. */
+function frameStyleHash(): string {
+  const { srcdoc } = cleanEmailHtml('<p>x</p>', { showPictures: false, inline: new Map() });
+  const blocks = [...srcdoc.matchAll(/<style>([\s\S]*?)<\/style>/g)].map((m) => m[1]!);
+  expect(blocks).toHaveLength(1);
+  return `sha256-${createHash('sha256').update(blocks[0]!, 'utf8').digest('base64')}`;
+}
 
 describe('serving the web app', () => {
   let app: FastifyInstance;
@@ -74,13 +84,27 @@ describe('serving the web app', () => {
   it('sends security headers, with no HSTS', async () => {
     const res = await app.inject({ method: 'GET', url: '/', headers: { accept: 'text/html' } });
     expect(res.headers['content-security-policy']).toBe(
-      "default-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
+      "default-src 'self'; img-src 'self' data:; " +
+        `style-src 'self' '${frameStyleHash()}'; style-src-attr 'unsafe-inline'; ` +
+        "object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
     );
     expect(res.headers['x-content-type-options']).toBe('nosniff');
     expect(res.headers['referrer-policy']).toBe('same-origin');
     expect(res.headers['strict-transport-security']).toBeUndefined();
     const api = await app.inject({ method: 'GET', url: '/api/health' });
     expect(api.headers['x-content-type-options']).toBe('nosniff');
+  });
+
+  // An email frame (srcdoc) inherits this policy and cannot loosen it, so the page must allow what the frame's own policy
+  // allows for styles: style attributes and the frame's one fixed <style> block. Pictures stay 'self' and data: only.
+  it('lets the email frame keep its formatting, without inline style blocks or outside pictures on the page', async () => {
+    const res = await app.inject({ method: 'GET', url: '/', headers: { accept: 'text/html' } });
+    const csp = String(res.headers['content-security-policy']);
+    const styleSrc = csp.split('; ').find((d) => d.startsWith('style-src '));
+    expect(styleSrc).toBe(`style-src 'self' '${frameStyleHash()}'`);
+    expect(csp).toContain("style-src-attr 'unsafe-inline'");
+    expect(csp).toContain("img-src 'self' data:;");
+    expect(csp).not.toMatch(/https?:|\*|script-src/);
   });
 
   it('keeps built files for a year and re-checks index.html every time', async () => {

@@ -887,4 +887,31 @@ describe('documents filed from an email (Plan 4, plan D5)', () => {
     },
     SLOW,
   );
+
+  it(
+    'cancels, with mail.not_done, the owed move of an email when everything filed from it went to the Trash',
+    async () => {
+      const ref = fake.addEmail('INBOX', {
+        from: 'billing@cedar-ridge.example',
+        subject: 'Invoice 2044',
+        attachments: [{ filename: 'Invoice.pdf', mime: 'application/pdf', bytes: await pdf() }],
+      });
+      fake.failNextMove = true;
+      const res = await fileFrom(filer, ref, '2', inv());
+      expect(res.json().email).toBe('waiting_to_move');
+      expect((await allItems(t.db))[0]).toMatchObject({ moveTo: 'RECEIVED', moveWhen: 'now' });
+      expect((await trash(filer, res.json().document.id)).statusCode).toBe(204);
+      expect(await runOwedMoves(t.db, fake, TEST_ORG_ID, new Date(Date.now() + 24 * 60 * 60_000))).toEqual(['stopped']);
+      const stopped = await audits(t.db, 'mail.not_done');
+      expect(stopped).toHaveLength(1);
+      expect(stopped[0]!.summary).toBe(
+        'The email from billing@cedar-ridge.example "Invoice 2044" was not moved to RECEIVED after Test filer 2 filed it: what was filed from it was moved to the Trash',
+      );
+      expect((await allItems(t.db))[0]!.moveTo).toBeNull();
+      expect(await whereIs(fake, 'Invoice 2044')).toEqual([expect.objectContaining({ folder: 'INBOX', seen: false })]);
+      expect(await runOwedMoves(t.db, fake, TEST_ORG_ID, new Date(Date.now() + 24 * 60 * 60_000))).toEqual([]);
+      expect(await audits(t.db, 'mail.not_done')).toHaveLength(1);
+    },
+    SLOW,
+  );
 });

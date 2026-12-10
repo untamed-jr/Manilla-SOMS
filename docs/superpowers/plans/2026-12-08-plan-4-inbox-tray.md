@@ -390,3 +390,5 @@ docs/checklists/plan-4-owner-checklist.md                                       
 ## Carry-overs from reviews
 
 (Filled in while building.)
+
+- **Task 2 (December 9, 2026, owner's decision):** a picture inside an email with a Content-ID and no `attachment` disposition is hidden from the attachment list only when it is under 50 KB (a logo or signature image); a larger one (a phone photo of a receipt, as Apple Mail and Gmail send them) is listed and fileable, named `picture.<ext>` when it has no file name. Task 4 must file such a photo like any attachment, and spec 6.3's "no attachment" path does not apply to an email that has one.

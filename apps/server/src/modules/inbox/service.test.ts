@@ -442,13 +442,13 @@ describe('opening an email', () => {
       const ref = fake.addEmail('INBOX', withPictures([PNG(10)]));
       const realOpen = fake.open.bind(fake);
       vi.spyOn(fake, 'open').mockImplementation(async (r) => {
-        await new Promise((ok) => setTimeout(ok, 250));
+        await new Promise((ok) => setTimeout(ok, 300));
         return realOpen(r);
       });
       vi.spyOn(fake, 'attachments').mockImplementation(() => new Promise(() => {}));
       const started = Date.now();
       await expect(openEmail(t.db, ctx, setup(), ref, false, 400)).rejects.toMatchObject({ code: 'MAILBOX_UNAVAILABLE' });
-      expect(Date.now() - started).toBeLessThan(700); // 250 + the 150 left, not 250 + 400
+      expect(Date.now() - started).toBeLessThan(550); // 300 + the 100 left, not 300 + 400
     });
 
     it('answers the one mailbox message when the mailbox is unreachable', async () => {

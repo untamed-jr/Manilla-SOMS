@@ -116,7 +116,7 @@ function displayName(n: MessageStructureObject): string {
   return filenameOf(n) ?? (ext ? `picture.${ext}` : 'attachment');
 }
 
-function attachmentsOf(structure: MessageStructureObject | undefined): MailAttachment[] {
+export function attachmentsOf(structure: MessageStructureObject | undefined): MailAttachment[] {
   return leaves(structure)
     .filter((n) => {
       if (n.disposition === 'attachment') return true;

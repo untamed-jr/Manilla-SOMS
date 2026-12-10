@@ -271,7 +271,8 @@ describe('runPdfWorker: the time of each step', () => {
     const opts = { ...limits, stepMs: 300, awaitReady: true };
     expect(await runPdfWorker(timed, { bootMs: 50, delaysMs: [], never: true }, opts)).toEqual({ stopped: 'timeout', step: 0 });
     const t0 = performance.now();
-    expect(await runPdfWorker(timed, { neverReady: true }, { ...opts, bootMs: 600 })).toEqual({ stopped: 'timeout', step: 0 });
+    // Never starting says nothing about the file: it is a failed worker (PdfWorkerFailed), never a 'timeout' verdict on the file.
+    await expect(runPdfWorker(timed, { neverReady: true }, { ...opts, bootMs: 600 })).rejects.toBeInstanceOf(PdfWorkerFailed);
     expect(performance.now() - t0).toBeLessThan(2000);
   });
 

@@ -134,7 +134,8 @@ export function runPdfWorker<T>(file: URL, data: unknown, limits: WorkerLimits):
         .finally(() => (sampling = false));
     }, MEMORY_SAMPLE_MS);
     if (limits.awaitReady) {
-      timer = setTimeout(() => finish({ stopped: 'timeout', step }), limits.bootMs ?? PDF_WORKER_BOOT_MS);
+      // Not started in time is the machine's fault, not a verdict on the file: reported as a failed worker, never as 'timeout'.
+      timer = setTimeout(() => fail(new Error('it did not start in time')), limits.bootMs ?? PDF_WORKER_BOOT_MS);
     } else startStep();
     worker.on('message', (m: { step?: number; save?: boolean; done?: T; ready?: boolean }) => {
       if (m.ready) {

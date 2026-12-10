@@ -5,7 +5,7 @@ import { Readable } from 'node:stream';
 import type { ImapFlow } from 'imapflow';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { MailConfig } from './config.ts';
-import { ImapConnector } from './imap.ts';
+import { attachmentsOf, ImapConnector, INLINE_DESIGN_PICTURE_MAX } from './imap.ts';
 import { receivedAt } from './received-at.ts';
 
 const config: MailConfig = {
@@ -158,5 +158,34 @@ describe('ImapConnector with stand-in clients', () => {
   it('gives no html for a plain-text email', async () => {
     const m = await connectorWith(new StandIn()).open({ folder: 'INBOX', uidValidity: '1', uid: 1 });
     expect(m).toMatchObject({ text: 'hello', html: null, inline: [] });
+  });
+});
+
+describe('attachmentsOf: pictures sent inside the email', () => {
+  const picture = (size: number, o: Record<string, unknown> = {}) => ({
+    type: 'multipart/mixed',
+    childNodes: [
+      { type: 'text/plain', part: '1' },
+      { type: 'image/jpeg', part: '2', id: '<p@x.example>', disposition: 'inline', encoding: '7bit', size, ...o },
+    ],
+  });
+
+  it('hides a small picture with a Content-ID (a logo) and lists a big one as picture.jpg', () => {
+    expect(attachmentsOf(picture(3_000))).toEqual([]);
+    expect(attachmentsOf(picture(80_000, { encoding: 'base64' }))).toEqual([
+      { part: '2', filename: 'picture.jpg', mime: 'image/jpeg', size: 60_000 }, // the encoded size is a third bigger
+    ]);
+  });
+
+  it('draws the line at exactly 50 KB of file: one byte less is hidden, 50 KB is listed', () => {
+    expect(INLINE_DESIGN_PICTURE_MAX).toBe(50 * 1024);
+    expect(attachmentsOf(picture(INLINE_DESIGN_PICTURE_MAX - 1))).toEqual([]);
+    expect(attachmentsOf(picture(INLINE_DESIGN_PICTURE_MAX)).map((a) => a.part)).toEqual(['2']);
+  });
+
+  it('always lists a picture marked as an attachment, and keeps its own file name', () => {
+    expect(attachmentsOf(picture(10, { disposition: 'attachment' })).map((a) => a.part)).toEqual(['2']);
+    const named = attachmentsOf(picture(80_000, { dispositionParameters: { filename: 'receipt.jpg' } }));
+    expect(named[0]!.filename).toBe('receipt.jpg');
   });
 });

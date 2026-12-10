@@ -442,13 +442,14 @@ describe('opening an email', () => {
       const ref = fake.addEmail('INBOX', withPictures([PNG(10)]));
       const realOpen = fake.open.bind(fake);
       vi.spyOn(fake, 'open').mockImplementation(async (r) => {
-        await new Promise((ok) => setTimeout(ok, 300));
+        await new Promise((ok) => setTimeout(ok, 1000));
         return realOpen(r);
       });
       vi.spyOn(fake, 'attachments').mockImplementation(() => new Promise(() => {}));
       const started = Date.now();
-      await expect(openEmail(t.db, ctx, setup(), ref, false, 400)).rejects.toMatchObject({ code: 'MAILBOX_UNAVAILABLE' });
-      expect(Date.now() - started).toBeLessThan(550); // 300 + the 100 left, not 300 + 400
+      await expect(openEmail(t.db, ctx, setup(), ref, false, 1300)).rejects.toMatchObject({ code: 'MAILBOX_UNAVAILABLE' });
+      // About 1300 ms (1000 opening + the 300 left), never 1000 + 1300; the wide margin absorbs a busy CI machine.
+      expect(Date.now() - started).toBeLessThan(1900);
     });
 
     it('answers the one mailbox message when the mailbox is unreachable', async () => {

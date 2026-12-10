@@ -295,6 +295,44 @@ describe('after the move itself worked (review of Task 4)', () => {
   );
 });
 
+describe('a person moves the email while the retrier is finishing its move (review of Task 5)', () => {
+  it(
+    "still records the move the retrier did, and the person's entry does not say it went elsewhere",
+    async () => {
+      const { item } = await filedButNotMoved();
+      // Hold the retrier after its move worked, at marking the email read.
+      let release!: () => void;
+      let reached!: () => void;
+      const held = new Promise<void>((r) => (release = r));
+      const atMark = new Promise<void>((r) => (reached = r));
+      const markSeen = fake.markSeen.bind(fake);
+      vi.spyOn(fake, 'markSeen').mockImplementationOnce(async (ref) => {
+        reached();
+        await held;
+        return markSeen(ref);
+      });
+      const retrier = runOwedMove(t.db, fake, TEST_ORG_ID, item.id);
+      await atMark;
+      const [there] = await whereIs(fake, 'Invoice 2044');
+      expect(there!.folder).toBe('RECEIVED');
+      const res = await filer.inject({
+        method: 'POST',
+        url: '/api/inbox/move',
+        payload: { refs: [there!.ref], to: 'Archive' },
+      });
+      expect(res.statusCode).toBe(200);
+      release();
+      expect(await retrier).toBe('none');
+      const [moved] = await audits(t.db, 'mail.moved');
+      expect(moved).toMatchObject({ userName: 'Test filer 1', entityId: item.id });
+      expect(moved!.summary).toContain('moved to RECEIVED');
+      expect((await allItems(t.db))[0]).toMatchObject({ folder: 'RECEIVED', moveTo: null });
+      expect(await audits(t.db, 'mail.not_done')).toEqual([]);
+    },
+    SLOW,
+  );
+});
+
 it(
   'carries on with the other owed moves when one of them fails in Manila itself',
   async () => {

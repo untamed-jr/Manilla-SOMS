@@ -135,6 +135,28 @@ async function tryMove(mail: MailConnector, item: Owed, limitMs: number): Promis
   }
 }
 
+/** Records a move the mailbox did although the owed move was cleared meanwhile; nothing is owed after it, so only the audit entry and the row. */
+async function recordCompletedMove(tx: Tx, check: Owed, outcome: InTarget): Promise<void> {
+  const where = and(eq(mailItems.id, check.id), eq(mailItems.organizationId, check.organizationId));
+  await lockMailItem(tx, { orgId: check.organizationId }, check.messageKey);
+  const [row] = await tx.select({ id: mailItems.id }).from(mailItems).where(where);
+  const by = `after ${check.moveByName} filed it`;
+  await recordAudit(tx, asMover(check), {
+    action: 'mail.moved',
+    entityType: 'mail_item',
+    entityId: check.id,
+    summary: `${named(check)} moved to ${check.moveTo}${outcome.seen ? ` and was marked as read ${by}` : ` ${by}; it is not marked as read yet`}`,
+    before: { folder: check.folder },
+    after: { folder: check.moveTo },
+  });
+  if (row) {
+    await tx
+      .update(mailItems)
+      .set({ folder: check.moveTo, ...(outcome.at ? { uidValidity: outcome.at.uidValidity, uid: outcome.at.uid } : {}) })
+      .where(where);
+  }
+}
+
 /**
  * Tries one owed move now, whether or not it is due. `now` decides the next try after a failure; `log` gets only the
  * failure's kind (never a subject, sender or anything from the mailbox).
@@ -170,7 +192,12 @@ export async function runOwedMove(
     // 3. Under the lock again: record what happened, if the same move is still owed.
     return await db.transaction(async (tx): Promise<OwedMoveResult> => {
       const item = await owedUnderLock(tx, orgId, itemId);
-      if (!item || item.moveTo !== check.moveTo) return 'none';
+      if (!item || item.moveTo !== check.moveTo) {
+        // A person's move or delete cleared the owed move while the mailbox was being asked. If the move itself worked, it is
+        // still recorded (and the row brought up to date) so the person's entry does not say it went elsewhere.
+        if ('done' in outcome && outcome.done === 'moved') await recordCompletedMove(tx, check, outcome);
+        return 'none';
+      }
       const lead = named(item);
       const by = `after ${item.moveByName} filed it`;
       const now = opts.now ?? new Date();

@@ -374,7 +374,7 @@ docs/checklists/plan-4-owner-checklist.md                                       
 
 **CHANGELOG `v0.5.0`:** the Inbox tray shows the shared mailbox and all its folders; each email is labelled and the label can be changed with one click, and Manila remembers corrections per sender; File this saves an invoice or credit memo from an email with what Manila read and moves the email to RECEIVED; Attach to bills saves a receipt (even one that is only the email's text) and attaches it with suggestions; forward to rehab after filing an invoice with a rehab PO; forward, move and delete emails; when the mailbox cannot be reached, the tray says so and the rest of Manila keeps working, and a move that failed is retried; Manila never files, moves or deletes an email on its own; nothing is sent outside the server except the forwards you send.
 
-- [ ] **Steps 1 to 4** (`pnpm -r test && pnpm typecheck && pnpm e2e`, then CI green on the pushed commit). **Step 5:** Commit `chore: release v0.5.0, the Inbox tray`; the tag and GitHub Release are made automatically from `VERSIONING.md` when the branch reaches `main`.
+- [x] **Steps 1 to 4** (`pnpm -r test && pnpm typecheck && pnpm e2e`, then CI green on the pushed commit). **Step 5:** Commit `chore: release v0.5.0, the Inbox tray`; the tag and GitHub Release are made automatically from `VERSIONING.md` when the branch reaches `main`.
 
 ## Plan 1 to 3 carry-overs
 

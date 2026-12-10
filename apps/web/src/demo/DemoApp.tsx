@@ -16,7 +16,12 @@ const FILE_PAGE = '/file-unavailable';
  */
 export function installDemoApi(): () => void {
   const realFetch = globalThis.fetch;
-  const fake = buildFakeApi(demoOptions()).handlers;
+  // ?mailbox=down or ?mailbox=not-set-up at the end of the demo's address starts the Inbox tray with the mailbox off, to show
+  // its messages. The demo's pages live after a # in the address, so the words are looked for there as well as before it.
+  const where = globalThis.location;
+  const mailbox =
+    new URLSearchParams(where?.search ?? '').get('mailbox') ?? new URLSearchParams((where?.hash ?? '').split('?')[1] ?? '').get('mailbox');
+  const fake = buildFakeApi(demoOptions(mailbox === 'down' ? 'unreachable' : mailbox === 'not-set-up' ? 'not_set_up' : 'ok')).handlers;
   const handlers = [
     http.post('/api/reader/read', async ({ request }) => {
       const form = await request.formData();

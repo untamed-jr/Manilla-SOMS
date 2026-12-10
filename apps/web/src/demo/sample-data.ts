@@ -1,8 +1,9 @@
 import type { Role } from '@manila/shared';
 import { trashItem, type FakeAuditEntry, type FakeUser } from '../test/admin.ts';
 import { bundleItem, documentItem, type FakeFolder } from '../test/cabinet.ts';
-import type { Reading, ReadFields } from '@manila/shared';
+import type { MailRef, Reading, ReadFields } from '@manila/shared';
 import type { FakeOptions, TestUser } from '../test/fakeApi.ts';
+import { FOLDERS, type FakeEmail, type InboxFake } from '../test/inbox.ts';
 
 /**
  * Everything the clickable demo shows. All of it is invented: no real company, person, invoice or amount.
@@ -216,8 +217,123 @@ export function demoReading(fileName: string, source: string | undefined): Readi
   return { status: 'read', type: 'invoice', fields: invoice('CR-7101', 21000), fromPicture: false, parts };
 }
 
+const paper = (name: string, size = 48_000) => ({ part: '2', filename: name, mime: 'application/pdf', size });
+
+/** An email with its own layout, as the server would clean it: invented, with no script and one picture from the internet left out. */
+const PRICE_LIST_PAGE =
+  '<!doctype html><html><head><meta charset="utf-8"></head><body style="font-family: Georgia, serif">' +
+  '<h1 style="color: #a4142d">Spring price list</h1>' +
+  '<table style="border-collapse: collapse; border: 2px solid #000080"><tr><th style="background: #ffecb3">Item</th><th>Price</th></tr>' +
+  '<tr><td>Seat cushion</td><td>$24.00</td></tr><tr><td>Wheel brake lever</td><td>$11.50</td></tr></table></body></html>';
+const PRICE_LIST_CSP = "default-src 'none'; img-src data:; style-src 'unsafe-inline'";
+
+/**
+ * The Inbox tray in the demo: invented emails in an invented mailbox. `mailbox` is how the mailbox starts, so the tray's
+ * "cannot be reached" and "not set up" messages can be shown (add ?mailbox=down or ?mailbox=not-set-up to the demo's address).
+ */
+export function demoInbox(mailbox: 'ok' | 'unreachable' | 'not_set_up' = 'ok'): InboxFake {
+  const email = (uid: number, over: Partial<FakeEmail> & { subject: string }): FakeEmail => ({ uid, ...over });
+  // What Manila reads from each attachment, by the email's number and the attachment: the invoice, the receipt, the email itself.
+  const readings: Record<string, Reading> = {
+    '1:2': {
+      status: 'read',
+      type: 'invoice',
+      fields: { ...noFields, vendorName: CEDAR.vendorName, number: 'CR-7201', date: '2027-01-24', poNumber: '30215-PM', totalCents: 26500 },
+      fromPicture: false,
+      parts: null,
+    },
+    '2:3': {
+      status: 'read',
+      type: 'receipt',
+      fields: { ...noFields, vendorName: BRIGHT.vendorName, date: '2027-01-25', totalCents: 34000 },
+      fromPicture: false,
+      parts: null,
+    },
+    '4:body': {
+      status: 'read',
+      type: 'receipt',
+      fields: { ...noFields, vendorName: HARBOR.vendorName, date: '2027-01-26', totalCents: 9500 },
+      fromPicture: false,
+      parts: null,
+    },
+  };
+  return {
+    state: mailbox,
+    folders: FOLDERS.map((f) => ({ ...f, total: 0, unseen: 0 })),
+    settings: { rehab_forward_address: 'rehab@example.com' },
+    emails: [
+      email(1, {
+        from: { name: 'Cedar Ridge Billing', address: 'billing@cedarridge.example.com' },
+        subject: 'Invoice CR-7201 from Cedar Ridge Supply',
+        text: 'Hello, the invoice for your last order is attached. Thank you for your business.',
+        receivedAt: '2027-01-24T15:30:00.000Z',
+        attachments: [paper('invoice-cr-7201.pdf')],
+        label: 'invoice',
+      }),
+      email(2, {
+        from: { name: 'Brightwater Accounts', address: 'accounts@brightwater.example.com' },
+        subject: 'Payment receipt from Brightwater Mobility Parts',
+        text: 'Thank you for your payment. Your receipt is attached.',
+        receivedAt: '2027-01-25T09:10:00.000Z',
+        attachments: [{ part: '3', filename: 'receipt-0125.pdf', mime: 'application/pdf', size: 21_000 }],
+        label: 'receipt',
+      }),
+      email(4, {
+        from: { name: 'Harbor Lane Linens', address: 'orders@harborlane.example.com' },
+        subject: 'Payment confirmation from Harbor Lane Linens',
+        text: 'Thank you for your payment of $95.00 received on January 26. Nothing else is attached.',
+        receivedAt: '2027-01-26T10:00:00.000Z',
+        label: 'receipt',
+      }),
+      email(6, {
+        from: { name: 'Gadget Weekly', address: 'news@gadgetweekly.example.com' },
+        subject: 'Weekly deals on seat cushions',
+        text: 'Big savings this week. To stop these emails, click unsubscribe.',
+        receivedAt: '2027-01-20T08:00:00.000Z',
+        bulk: true,
+        label: 'junk',
+      }),
+      email(7, {
+        from: { name: 'Sam Rivera', address: 'sam@example.org' },
+        subject: 'Quick question about Thursday',
+        text: 'Can we talk about Thursday before noon?',
+        receivedAt: '2027-01-19T08:00:00.000Z',
+        label: 'ask',
+        seen: true,
+      }),
+      email(8, {
+        from: { name: 'Brightdesk Promotions', address: 'promo@brightdesk.example.com' },
+        subject: 'Spring price list',
+        text: 'Spring price list: seat cushion $24.00, wheel brake lever $11.50.',
+        receivedAt: '2027-01-18T08:00:00.000Z',
+        label: 'other',
+        html: {
+          srcdoc: PRICE_LIST_PAGE,
+          sandbox: 'allow-popups allow-popups-to-escape-sandbox',
+          csp: PRICE_LIST_CSP,
+          remotePictures: 1,
+          picturesShown: false,
+        },
+      }),
+      email(1, {
+        folder: 'RECEIVED',
+        from: { name: 'Cedar Ridge Billing', address: 'billing@cedarridge.example.com' },
+        subject: 'Invoice CR-7101 from Cedar Ridge Supply',
+        text: 'The invoice is attached.',
+        receivedAt: '2027-01-11T11:00:00.000Z',
+        attachments: [paper('invoice-cr-7101.pdf')],
+        label: 'invoice',
+        state: 'filed',
+        filedParts: [{ part: '2', split: null }],
+        seen: true,
+      }),
+    ],
+    reading: (part: string, ref: MailRef) => readings[`${ref.uid}:${part}`] ?? { status: 'nothing' },
+  };
+}
+
 /** The settings the clickable demo gives the stand-in server. */
-export function demoOptions(): FakeOptions {
+export function demoOptions(mailbox: 'ok' | 'unreachable' | 'not_set_up' = 'ok'): FakeOptions {
   const cabinet = folders();
   const open = (
     v: { vendorId: string; vendorName: string },
@@ -237,6 +353,7 @@ export function demoOptions(): FakeOptions {
       { year: 2026, status: 'closed', folderCount: cabinet.filter((f) => f.year === 2026 && !f.archived).length },
     ],
     viewersSeeOpenBills: false,
+    inbox: demoInbox(mailbox),
     openBills: [
       open(BRIGHT, 'BW-1001', 20000, '2027-01-14'),
       open(BRIGHT, 'BW-1002', 14000, '2027-01-15'),

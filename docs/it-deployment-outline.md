@@ -8,8 +8,8 @@ Nothing is needed from IT yet. This page shows what the install will involve, so
 
 Manila is a digital filing cabinet for vendor invoices, built for Example Medical Supplies. Open bills wait in one folder. Paid bills are filed by vendor and year, with the receipt on top. QuickBooks Desktop stays the accounting record.
 
-- **Built and tested:** version 0.3.0-beta. It covers phone screens and a camera scan (photos of paper become one PDF), adding documents, bundling invoices with receipts and credit memos, editing details, folders, the Trash, an audit trail, users with three roles, and a sign-in slowdown.
-- **Still to build:** automatic reading of invoices, the mailbox tray, search and closing a year, the card list, and then the Windows install, backups and hardening.
+- **Built and tested:** version 0.5.0. It covers phone screens and a camera scan (photos of paper become one PDF), adding documents, automatic reading of invoices, bundling invoices with receipts and credit memos, editing details, folders, the Trash, an audit trail, users with three roles, a sign-in slowdown, and the Inbox tray (the shared mailbox inside Manila).
+- **Still to build:** search and closing a year, the card list, and then the Windows install, backups and hardening.
 - **Target go-live:** January 1, 2027, after a December trial next to the paper process.
 - **No passwords or access are needed now.** They will be asked for when each step comes up.
 
@@ -46,7 +46,7 @@ Manila is a web app: a Fastify server written in TypeScript, a PostgreSQL 16 dat
 
 1. Create an empty PostgreSQL database and a login for Manila that has only the permissions it needs.
 2. Build Manila, apply its database migrations, and start it.
-3. Put the server's settings in an environment configuration on the server only. They cover the database connection, the folder where files are stored, secret keys, and later the mailbox login. **No secret ever goes in the project's code or repository.**
+3. Put the server's settings in an environment configuration on the server only. They cover the database connection, the folder where files are stored, secret keys, and the mailbox login (seven `MANILA_MAIL_*` settings, named in the README under Configuration; the password, or the "app password" the mail provider issues for programs, is one of them). **No secret ever goes in the project's code or repository.**
 4. Register Manila as a Windows service that restarts itself if it stops. Run it as **one process only**, because the sign-in protection keeps its counters inside that process.
 5. Create the first Admin with the create-admin command. That command asks for the password at the keyboard. The Admin then creates everyone else on the Users screen.
 6. If a person is ever stuck waiting after wrong passwords, an Admin resets them on the Users screen. There is also a server command that clears every wait.
@@ -60,7 +60,7 @@ Manila is never put on the public internet. Staff away from the office reach it 
 - **Real client address:** if a proxy or Tailscale Serve sits in front of Manila, it must pass on each person's real address. Otherwise everyone shares one sign-in counter, and twenty wrong passwords from anyone would slow everyone down.
 - **Database login:** give Manila's database login no permission to truncate tables. Its audit trail is protected by database rules, and this closes the last gap.
 - **Secrets:** passwords, keys and the mailbox login live only in the server's configuration, and in your password manager.
-- **Nothing leaves the server:** no invoice, receipt or card detail is sent to any outside service, AI services included. The only outbound traffic is the mailbox connection and the encrypted backup upload.
+- **Nothing leaves the server:** no invoice, receipt or card detail is sent to any outside service, AI services included. The only outbound traffic is the mailbox connection and the encrypted backup upload. The mailbox connection is outbound only, from the server to the mail provider: IMAP over TLS (port 993) to read and organise the mailbox, and SMTP over TLS (port 465, or 587 with encryption required) to send a forward. Allow those two outbound connections in the firewall; nothing needs to reach Manila from the mail provider. Certificates are always checked. Run `pnpm mail-check` on the server after the settings are in place: it prints only counts.
 
 ## Backups
 

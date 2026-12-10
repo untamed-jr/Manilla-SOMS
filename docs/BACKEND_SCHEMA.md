@@ -60,12 +60,12 @@ Migration `0010_split_documents` is additive: existing rows keep the three colum
 
 Settings added in code: `mail_auto_move` (true), `mail_filed_folder` (`RECEIVED`), `rehab_forward_address` (null).
 
+Migration `0012_mail` adds the three tables: `mail_items` (unique on `organization_id` and `message_key`; checks that the label and `move_when` hold only their allowed words and that the four `move_*` columns are all set or all null), `mail_filings` (index on `organization_id` and `mail_item_id`; `document_id` is `on delete cascade`, so a document deleted for good takes its filing row with it) and `sender_hints` (unique on `organization_id`, `sender` and `manila_label`; checks on both labels). Migration `0013_done_with_email` is additive: `mail_filings.split_of` (with the check that the three split columns are set together and in order), and `mail_items.subject`, `done_by` and `done_at` (a check that the last two are set together, so "Done with this email" is always recorded with who and when). Nothing in either migration changes an existing row.
+
 ## Tables later plans add
 
 | Plan | Table | Holds |
 |---|---|---|
-| 4 | `mail_items` | Which email a document came from, its category, and any move still owed (so an email cannot be filed twice) |
-| 4 | `sender_hints` | Label corrections remembered per sender |
 | 5 | `archives` | One row per archived year: archive file, index, when archived |
 | 6 | `wallet_cards` | Vendor, card number, expiry, security code (encrypted separately with a key outside the database), note, last four digits; vendors may have several cards |
 

@@ -51,6 +51,15 @@
 - Suggests the open invoices a receipt probably pays (nothing is ever ticked for you)
 - Splits a PDF that holds more than one document, keeping the original exactly as uploaded
 
+**The Inbox tray**
+
+- Admins and Filers see the shared mailbox inside Manila, with every mail folder, live from the mail provider (nothing is copied). Each email carries a label (Invoice, Receipt, Other, Likely junk, Ask the Accountant) that one click can change, and Manila remembers corrections per sender
+- **File this** on an attachment shows what Manila read and asks the usual questions, then saves the document (to Open Bills or filed directly) and moves the email to RECEIVED. **Attach to bills** does the same for a receipt, including a receipt that is only the email's own text, which Manila saves as a PDF
+- After an invoice with a rehab PO is filed, Manila offers to forward it to the rehab address an Admin set in **Inbox settings**
+- Forward, move and delete emails; **Done with this email** for the attachments that need no filing
+- An email's own layout is shown in a locked frame (no scripts, no forms; pictures that sit on the internet are not loaded)
+- When the mailbox cannot be reached the tray says so with **Retry** and the rest of Manila keeps working; a move that failed is retried until it works. Manila never files, moves or deletes an email on its own
+
 **Phone and scanner**
 
 - Every screen fits a phone, and Manila can be added to an iPhone's Home Screen
@@ -73,9 +82,10 @@
 | Plan 1 and 1b: the core cabinet and the owner's changes | Built |
 | Plan 2: phone layout, iPhone app and scanner | Built |
 | Plan 3: the reader and the confirm screen | Built |
-| Plans 4 to 7: inbox tray, search and archives, the Windows server install and backups | Not built yet |
+| Plan 4: the Inbox tray | Built |
+| Plans 5 to 7: search and archives, the card wallet, the Windows server install and backups | Not built yet |
 
-Current version: **v0.4.1** (shown in the app as "Beta 0.4.1").
+Current version: **v0.5.0** (shown in the app as "Beta 0.5.0").
 
 ## Built with
 
@@ -123,6 +133,15 @@ Set in the server's environment, never in the repository.
 The server also reads `apps/server/.env` when that file exists (`apps/server/.env.example` lists the names). The file is never committed. The mail settings are optional: without them the tray says the mailbox is not set up and everything else works. Certificates are always checked; no setting turns that off.
 
 To check the mailbox settings, run `pnpm mail-check` on the server. It prints whether sign-in worked and a few counts (folders, emails in the Inbox, whether RECEIVED, Sent and deleted items exist), never a name, address or subject.
+
+### Setting up the Inbox tray (for whoever runs the server)
+
+1. Make a **test mailbox** at the mail provider first (never the real accounting mailbox before the December trial), with a folder named `RECEIVED`. Ask the provider whether a program may sign in with the mailbox's own password or needs a separate "app password".
+2. Put the seven `MANILA_MAIL_*` settings above in the server's environment (or in `apps/server/.env`, which is never committed). Never put them anywhere else, and never send the password in a chat or an email.
+3. Run `pnpm mail-check` on the server. It must say sign-in worked and show the folder counts.
+4. Restart the server, sign in as an Admin, open **Inbox**, press **Inbox settings** and choose where filed emails go (RECEIVED) and, if wanted, the rehab forwarding address. Without an address the forward to rehab is not offered.
+
+The server only ever connects out, over an encrypted connection, to the mail provider's IMAP and SMTP hosts. Manila does not need to be reachable from the internet for this.
 
 ### Checking the mail connector (for developers)
 

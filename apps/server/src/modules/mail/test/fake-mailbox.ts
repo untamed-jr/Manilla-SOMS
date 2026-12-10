@@ -42,6 +42,8 @@ export class FakeMailbox implements MailConnector {
   failNextMove = false;
   failNextSend = false;
   sent: OutgoingMail[] = [];
+  /** Every folder `find` was asked to search, in order (the owed-move retrier may search only two). */
+  findLog: string[] = [];
   private folderState = new Map<string, FolderState>();
   private readonly address: string;
 
@@ -188,6 +190,7 @@ export class FakeMailbox implements MailConnector {
 
   async find(folder: string, key: string): Promise<MailRef | null> {
     this.up();
+    this.findLog.push(folder);
     const f = this.folderState.get(folder);
     const e = f?.emails.find((x) => x.key === key);
     return f && e ? { folder, uidValidity: f.uidValidity, uid: e.uid } : null;

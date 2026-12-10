@@ -45,7 +45,7 @@ export async function buildApp(opts: {
   registerOpenBills(app, opts.db);
   registerBundles(app, opts.db, opts.dataDir);
   registerSettings(app, opts.db);
-  registerInbox(app, opts.db, opts.mail ?? { connector: null });
+  registerInbox(app, opts.db, opts.mail ?? { connector: null }, opts.dataDir);
   registerTrash(app, opts.db, opts.dataDir);
   app.get('/api/health', async () => ({ ok: true, version: displayVersion(rootPackage.version) }));
   // Last, so the web app never shadows an /api route. Left out when there is no built web app (tests, development).

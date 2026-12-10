@@ -52,7 +52,7 @@ export async function viaMailbox<T>(job: () => Promise<T>, ms = MAILBOX_LIMIT_MS
   }
 }
 
-function connectorOf(setup: MailSetup): MailConnector {
+export function connectorOf(setup: MailSetup): MailConnector {
   if (setup.connector) return setup.connector;
   throw new AppError('MAILBOX_UNAVAILABLE', setup.incomplete ? MAILBOX_INCOMPLETE_MESSAGE : MAILBOX_NOT_SET_UP_MESSAGE);
 }
@@ -84,6 +84,7 @@ async function trayEmails(db: Db, ctx: Ctx, messages: MailSummary[]): Promise<Tr
           key: mailItems.messageKey,
           label: mailItems.label,
           moveWhen: mailItems.moveWhen,
+          doneAt: mailItems.doneAt,
           part: mailFilings.part,
           first: mailFilings.splitFirst,
           last: mailFilings.splitLast,
@@ -120,6 +121,7 @@ async function trayEmails(db: Db, ctx: Ctx, messages: MailSummary[]): Promise<Tr
       attachments: m.attachments,
       ...shown,
       state: !live.length ? 'new' : owed === 'now' ? 'waiting_to_move' : owed === 'attached' ? 'receipt_waiting' : 'filed',
+      done: (mine[0]?.doneAt ?? null) !== null,
       filedParts: live.map((r) => ({
         part: r.part!,
         split: r.first !== null && r.last !== null ? { first: r.first, last: r.last } : null,

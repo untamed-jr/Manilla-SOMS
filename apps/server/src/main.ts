@@ -4,8 +4,10 @@ import { buildApp } from './app.ts';
 import { loggerOptions } from './lib/logging.ts';
 import { ImapConnector } from './modules/mail/imap.ts';
 import { mailConfigFromEnv } from './modules/mail/config.ts';
+import { runOwedMoves } from './modules/inbox/mover.ts';
 import type { MailSetup } from './modules/inbox/routes.ts';
 import { migrateDatabase, openDatabase } from './db/migrate.ts';
+import { organizations } from './db/schema.ts';
 
 const port = Number(process.env.PORT ?? 3000);
 const dataDir = process.env.MANILA_DATA_DIR ?? './data';
@@ -47,7 +49,29 @@ const app = await buildApp({
   logger: loggerOptions(process.env.LOG_LEVEL),
   mail,
 });
+
+// The moves owed after a person's filing, finished every 60 seconds (plan D5). Never started here: only a filing creates one.
+// A failure is logged by its kind only, never a subject, sender or anything from the mailbox.
+const connector = mail.connector;
+const retrier = connector
+  ? setInterval(() => {
+      void (async () => {
+        try {
+          for (const org of await database.db.select({ id: organizations.id }).from(organizations)) {
+            await runOwedMoves(database.db, connector, org.id, new Date(), (kind) =>
+              app.log.warn({ kind }, 'An owed email move did not happen yet.'),
+            );
+          }
+        } catch {
+          app.log.warn('The owed email moves could not be checked.');
+        }
+      })();
+    }, 60_000)
+  : null;
+retrier?.unref();
+
 app.addHook('onClose', async () => {
+  if (retrier) clearInterval(retrier);
   await mail.connector?.close().catch(() => {});
   await database.close();
 });

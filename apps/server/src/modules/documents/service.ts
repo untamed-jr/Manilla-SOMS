@@ -19,14 +19,18 @@ import { reasonColumns, reasonInWords, requireNoPaymentAnswers } from './no-paym
 import { scanAudit, storedLabel } from './scan.ts';
 import { originalNameOf, splitAudit, type SplitFrom } from './split.ts';
 
+/** The email a document was filed from, as the audit trail names it (plan D6), and the move its filing owes, if any. */
+export type EmailOrigin = { from: string; subject: string; move: { to: string; when: 'now' | 'attached' } | null };
+
 /**
  * Where a document's file came from. A scan carries its page count and, for a long scan, which part it is. The upload
- * key is kept on the row (never shown) so a repeated request finds it. `email` is for the Inbox tray (Plan 4).
+ * key is kept on the row (never shown) so a repeated request finds it. `email` is the Inbox tray (Plan 4): it has no
+ * upload key, because repeat protection comes from the email itself.
  */
 export type DocumentOrigin =
   | { source: 'upload'; uploadKey?: string; splitFrom?: SplitFrom }
   | { source: 'scan'; pages: number; part?: { index: number; of: number }; uploadKey?: string; splitFrom?: SplitFrom }
-  | { source: 'email' };
+  | { source: 'email'; email: EmailOrigin; splitFrom?: SplitFrom };
 
 type DocRow = typeof documents.$inferSelect;
 
@@ -203,7 +207,7 @@ export async function createDocument(
   // A part of a long scan is an Other document only; checked before any question.
   const label = storedLabel(meta.kind, meta.kind === 'misc' ? checkLabel(meta.label) : '', origin);
   // A part split from a PDF: `file` is the part, and the original was stored under the same transaction's lock.
-  const split = origin.source === 'email' ? undefined : origin.splitFrom;
+  const split = origin.splitFrom;
   const base = {
     organizationId: ctx.orgId,
     sha256: file.sha256,
@@ -298,16 +302,18 @@ export async function createDocument(
   );
   const done = filedDirectly === null ? `added ${describe(dto)}` : `filed ${describe(dto)}${filedDirectly}`;
   // A scan ends with " (scanned, 3 pages)"; its pages and part go in `after`. A part ends with " (pages 3 to 4 of the uploaded file)".
-  // A part of a scan reports its own pages, not the whole scan's.
+  // A part of a scan reports its own pages, not the whole scan's. A document from an email ends with " (from an email)"
+  // and names the email (sender and subject, never its text) and the move its filing owes.
   const scan = scanAudit(split && origin.source === 'scan' ? { ...origin, pages: split.last - split.first + 1 } : origin);
   const parted = splitAudit(split, dto.splitFrom?.originalName ?? dto.originalName);
+  const email = origin.source === 'email' ? { suffix: ' (from an email)', after: { email: origin.email } } : { suffix: '', after: {} };
   await recordAudit(tx, ctx, {
     action: 'document.create',
     vendorId: dto.vendorId,
     entityType: 'document',
     entityId: dto.id,
-    summary: `${ctx.user.name} ${done}${scan.suffix}${parted.suffix}`,
-    after: { ...auditView(dto), ...scan.after, ...parted.after, ...(reading ? { reading } : {}) },
+    summary: `${ctx.user.name} ${done}${scan.suffix}${parted.suffix}${email.suffix}`,
+    after: { ...auditView(dto), ...scan.after, ...parted.after, ...email.after, ...(reading ? { reading } : {}) },
   });
   return dto;
 }

@@ -1,4 +1,6 @@
 import { z } from 'zod';
+import type { UploadResult } from './api-types.ts';
+import { uploadMeta } from './schemas.ts';
 
 /** Names one email in the mailbox right now. Folder paths can hold "/" and more, so a MailRef travels in a query string or a body, never in a URL path. */
 export type MailRef = { folder: string; uidValidity: string; uid: number };
@@ -51,6 +53,8 @@ export type TrayEmail = {
   label: MailLabel;
   labelBy: 'manila' | 'person';
   state: 'new' | 'filed' | 'waiting_to_move' | 'receipt_waiting';
+  /** A person pressed "Done with this email": attachments not filed are not needed (owner's answer 3). */
+  done: boolean;
   filedParts: { part: string; split: { first: number; last: number } | null }[];
 };
 export type TrayEmailOpen = TrayEmail & { text: string; textCut: boolean; html: EmailHtml | null };
@@ -77,3 +81,39 @@ export const attachmentQuery = z.object({ ...mailRefFields, part: z.string().min
 
 /** Change one email's label. Only the email and the label travel: the server reads its key, sender and Manila's own label from the mailbox. */
 export const labelBody = z.strictObject({ ref: z.object(mailRefFields), label: z.enum(MAIL_LABELS) });
+
+const mailRefBody = z.strictObject({
+  folder: mailRefFields.folder,
+  uidValidity: mailRefFields.uidValidity,
+  uid: z.number().int().min(1).max(4294967295),
+});
+/** An attachment's part id, or `body` for the email itself saved as a PDF (spec 6.3). */
+export const emailPart = z.string().min(1).max(50);
+
+/** Read an attachment (or the email itself) the way Add document reads a chosen file. */
+export const readFromEmailBody = z.strictObject({ ref: mailRefBody, part: emailPart });
+
+/**
+ * File an attachment (or the email itself) from the tray. The details are Add document's; an upload key, a source and a scan
+ * part belong to uploads and are refused here: repeat protection comes from the email itself (plan D5).
+ */
+export const fileFromEmailInput = z.strictObject({
+  ref: mailRefBody,
+  part: emailPart,
+  meta: uploadMeta.refine(
+    (m) => m.uploadKey === undefined && m.source === undefined && !(m.kind === 'misc' && m.scanPart),
+    'An upload key, a source or a scan part is not used when filing from an email.',
+  ),
+});
+export type FileFromEmailInput = z.infer<typeof fileFromEmailInput>;
+
+/** One email: for running its owed move now, or for "Done with this email". */
+export const emailRefBody = z.strictObject({ ref: mailRefBody });
+
+/** What happened to the email after a filing: moved to the filed folder, waiting for the mailbox, or staying where it is. */
+export type EmailAfterFiling = 'moved' | 'waiting_to_move' | 'stays';
+
+/** How many of the email's attachments are filed (or the email itself, when it has none), so the screen can say what is left. */
+export type AttachmentsFiled = { filed: number; total: number };
+
+export type FileFromEmailResult = UploadResult & { email: EmailAfterFiling; attachments: AttachmentsFiled };

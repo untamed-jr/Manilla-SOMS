@@ -6,6 +6,9 @@ import { and, eq, sql } from 'drizzle-orm';
 import { auditEntries, bundles, documents, folders, organizations, sessions, settings, users, vendors, years } from '../../db/schema.ts';
 import { createTestApp, TEST_ORG_ID } from '../../test/helpers.ts';
 import { putFile } from '../files/store.ts';
+import type { FakeMailbox } from '../mail/test/fake-mailbox.ts';
+import { runOwedMoves } from '../inbox/mover.ts';
+import { allFilings, allItems, audits, fileFrom, inv, pdf, rcpt, SLOW, trayMailbox, whereIs } from '../inbox/test/tray.ts';
 
 // Lets a test run something right after the first putFile call of an upload returns (once), to force an interleaving.
 const hook = vi.hoisted(() => ({
@@ -805,4 +808,83 @@ describe('the 90-day prompt', () => {
     await trashOne();
     expect(await prompt()).toBe(true);
   });
+});
+
+describe('documents filed from an email (Plan 4, plan D5)', () => {
+  let fake: FakeMailbox;
+  beforeEach(async () => {
+    await t.close();
+    fake = trayMailbox();
+    t = await createTestApp({ mail: { connector: fake, address: 'accounting@example.com' } });
+    admin = await t.as('admin');
+    filer = await t.as('filer');
+  }, SLOW);
+
+  async function filedInvoice() {
+    const ref = fake.addEmail('INBOX', {
+      from: 'billing@cedar-ridge.example',
+      subject: 'Invoice 2044',
+      attachments: [{ filename: 'Invoice.pdf', mime: 'application/pdf', bytes: await pdf() }],
+    });
+    const res = await fileFrom(filer, ref, '2', inv());
+    expect(res.json().email).toBe('moved');
+    const [now] = await whereIs(fake, 'Invoice 2044');
+    return { id: res.json().document.id as string, ref: now!.ref };
+  }
+
+  it(
+    'frees the attachment to be filed again when its document goes to the Trash',
+    async () => {
+      const { id, ref } = await filedInvoice();
+      expect((await fileFrom(filer, ref, '2', inv())).json().error.code).toBe('EMAIL_ALREADY_FILED');
+      expect((await trash(filer, id)).statusCode).toBe(204);
+      const listed = (await filer.inject({ method: 'GET', url: '/api/inbox/emails?folder=RECEIVED' })).json().emails[0];
+      expect(listed).toMatchObject({ state: 'new', filedParts: [] });
+      const again = await fileFrom(filer, ref, '2', inv());
+      expect(again.statusCode).toBe(200);
+      expect(again.json().email).toBe('stays'); // filed from RECEIVED itself: nothing to move
+    },
+    SLOW,
+  );
+
+  it(
+    'lets a filed document be deleted for good, singly and by emptying the Trash, taking its filing with it',
+    async () => {
+      const first = await filedInvoice();
+      expect((await trash(filer, first.id)).statusCode).toBe(204);
+      expect((await purge(admin, first.id)).statusCode).toBe(204);
+      expect(await allFilings(t.db)).toEqual([]);
+
+      const second = await fileFrom(filer, first.ref, '2', inv());
+      expect(second.statusCode).toBe(200);
+      expect(await allFilings(t.db)).toHaveLength(1);
+      expect((await trash(filer, second.json().document.id)).statusCode).toBe(204);
+      expect((await empty(admin)).statusCode).toBe(200);
+      expect(await allFilings(t.db)).toEqual([]);
+      expect(await allItems(t.db)).toHaveLength(1); // what Manila remembers about the email itself stays
+    },
+    SLOW,
+  );
+
+  it(
+    'cancels, with mail.not_done, the owed move of an email whose only receipt went to the Trash before it was attached',
+    async () => {
+      const ref = fake.addEmail('INBOX', {
+        from: 'receipts@harbor-mobility.example',
+        subject: 'Payment receipt',
+        attachments: [{ filename: 'Receipt.pdf', mime: 'application/pdf', bytes: await pdf(1, 'Receipt') }],
+      });
+      const res = await fileFrom(filer, ref, '2', rcpt({ vendorName: 'Harbor Mobility' }));
+      expect((await allItems(t.db))[0]).toMatchObject({ moveWhen: 'attached' });
+      expect((await trash(filer, res.json().document.id)).statusCode).toBe(204);
+      expect(await runOwedMoves(t.db, fake, TEST_ORG_ID)).toEqual(['stopped']);
+      const [stopped] = await audits(t.db, 'mail.not_done');
+      expect(stopped!.summary).toBe(
+        'The email from receipts@harbor-mobility.example "Payment receipt" was not moved to RECEIVED after Test filer 2 filed it: its receipt was moved to the Trash',
+      );
+      expect((await allItems(t.db))[0]!.moveTo).toBeNull();
+      expect(await whereIs(fake, 'Payment receipt')).toEqual([expect.objectContaining({ folder: 'INBOX', seen: false })]);
+    },
+    SLOW,
+  );
 });

@@ -300,7 +300,7 @@ docs/checklists/plan-4-owner-checklist.md                                       
 - A Viewer gets 403; a 60 MB attachment is refused before anything is stored; a hostile PDF attachment is stopped by the guard as an upload is.
 - The existing `upload.test.ts`, `split.test.ts` and `phone-scan.test.ts` pass unchanged.
 
-- [ ] **Steps 1 to 5** as Task 1, plus the PostgreSQL run and the deliberate breaks. Commit `feat: file an email's attachment from the tray, then move the email`.
+- [x] **Steps 1 to 5** as Task 1, plus the PostgreSQL run and the deliberate breaks. Commit `feat: file an email's attachment from the tray, then move the email`.
 
 ### Task 5: Move, delete, forward, forward to rehab
 

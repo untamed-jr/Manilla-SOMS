@@ -318,6 +318,8 @@ export const mailItems = pgTable(
     messageKey: text('message_key').notNull(),
     /** Sender address, lower case. */
     sender: text('sender').notNull(),
+    /** The subject, cut to 80 characters, so an owed move's audit entry can name the email (plan D6). Set when it is filed. */
+    subject: text('subject'),
     folder: text('folder').notNull(),
     uidValidity: text('uid_validity').notNull(),
     uid: integer('uid').notNull(),
@@ -330,6 +332,9 @@ export const mailItems = pgTable(
     moveByName: text('move_by_name'),
     moveAttempts: integer('move_attempts').notNull().default(0),
     moveNextTryAt: timestamp('move_next_try_at', { withTimezone: true }),
+    /** "Done with this email": a person said the attachments not filed are not needed, so the email may move (owner's answer 3). */
+    doneBy: uuid('done_by').references(() => users.id),
+    doneAt: timestamp('done_at', { withTimezone: true }),
   },
   (t) => [
     uniqueIndex('mail_items_org_key_uq').on(t.organizationId, t.messageKey),
@@ -341,6 +346,7 @@ export const mailItems = pgTable(
       sql`(${t.moveTo} is null and ${t.moveWhen} is null and ${t.moveBy} is null and ${t.moveByName} is null)
         or (${t.moveTo} is not null and ${t.moveWhen} is not null and ${t.moveBy} is not null and ${t.moveByName} is not null)`,
     ),
+    check('mail_items_done_together', sql`(${t.doneBy} is null) = (${t.doneAt} is null)`),
   ],
 );
 
@@ -358,6 +364,8 @@ export const mailFilings = pgTable(
     part: text('part').notNull(),
     splitFirst: integer('split_first'),
     splitLast: integer('split_last'),
+    /** For a part: how many pages the attachment has, so Manila knows when every page of it is filed. */
+    splitOf: integer('split_of'),
     documentId: uuid('document_id')
       .notNull()
       .references(() => documents.id, { onDelete: 'cascade' }),
@@ -365,7 +373,14 @@ export const mailFilings = pgTable(
       .notNull()
       .references(() => users.id),
   },
-  (t) => [index('mail_filings_org_item_idx').on(t.organizationId, t.mailItemId)],
+  (t) => [
+    index('mail_filings_org_item_idx').on(t.organizationId, t.mailItemId),
+    check(
+      'mail_filings_split_shape',
+      sql`(${t.splitFirst} is null and ${t.splitLast} is null and ${t.splitOf} is null)
+        or (${t.splitFirst} >= 1 and ${t.splitLast} >= ${t.splitFirst} and ${t.splitOf} >= ${t.splitLast})`,
+    ),
+  ],
 );
 
 /** A person's correction of a label, remembered per sender (spec 6.1). */

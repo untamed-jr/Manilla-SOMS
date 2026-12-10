@@ -9,6 +9,7 @@
   "coverageAnalysis": "perTest",
   "mutate": [
     "src/modules/bundles/service.ts:130-214",
+    "src/modules/classifier/rules.ts",
     "src/modules/documents/edit.ts",
     "src/modules/documents/changes.ts",
     "src/modules/documents/scan.ts",

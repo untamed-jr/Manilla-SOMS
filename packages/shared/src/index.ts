@@ -72,6 +72,7 @@ export {
   emailQuery,
   emailsQuery,
   INBOX_PAGE_SIZE,
+  labelBody,
   MAIL_LABEL_WORDS,
   MAIL_LABELS,
   type EmailHtml,

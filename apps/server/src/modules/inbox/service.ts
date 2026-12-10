@@ -8,6 +8,7 @@ import {
   MAILBOX_UNAVAILABLE_MESSAGE,
   type InboxStatus,
   type MailFolder,
+  type MailLabel,
   type MailRef,
   type TrayEmail,
   type TrayEmailOpen,
@@ -16,9 +17,12 @@ import type { Db } from '../../db/client.ts';
 import { documents, mailFilings, mailItems } from '../../db/schema.ts';
 import type { Ctx } from '../../lib/context.ts';
 import { AppError } from '../../lib/errors.ts';
+import { loadSenderHints } from '../classifier/hints.ts';
+import { requireFiler } from '../documents/service.ts';
 import { sniffMime, type StoredMime } from '../files/sniff.ts';
 import { MailUnavailable, type MailConnector, type MailMessage, type MailSummary } from '../mail/connector.ts';
 import { cleanEmailHtml, pictureMime } from './html.ts';
+import { manilaLabel, setLabel, shownLabel } from './labels.ts';
 
 /** The mailbox of this installation: the connector (null when it is not set up), its address, and whether its settings are incomplete. */
 export type MailSetup = { connector: MailConnector | null; address?: string | null; incomplete?: boolean };
@@ -94,10 +98,15 @@ async function trayEmails(db: Db, ctx: Ctx, messages: MailSummary[]): Promise<Tr
         )
         .where(and(eq(mailItems.organizationId, ctx.orgId), inArray(mailItems.messageKey, keys)))
     : [];
+  const hints = await loadSenderHints(
+    db,
+    ctx,
+    messages.map((m) => m.from.address),
+  );
   return messages.map((m): TrayEmail => {
     const mine = rows.filter((r) => r.key === m.key);
     const live = mine.filter((r) => r.documentId !== null && r.part !== null);
-    const label = mine[0]?.label ?? null;
+    const shown = shownLabel(m, mine[0]?.label ?? null, hints);
     const owed = mine[0]?.moveWhen ?? null;
     return {
       ref: m.ref,
@@ -109,8 +118,7 @@ async function trayEmails(db: Db, ctx: Ctx, messages: MailSummary[]): Promise<Tr
       bulk: m.bulk,
       preview: m.preview,
       attachments: m.attachments,
-      label: label ?? 'ask', // the classifier fills this in (Task 3)
-      labelBy: label ? 'person' : 'manila',
+      ...shown,
       state: !live.length ? 'new' : owed === 'now' ? 'waiting_to_move' : owed === 'attached' ? 'receipt_waiting' : 'filed',
       filedParts: live.map((r) => ({
         part: r.part!,
@@ -192,4 +200,16 @@ export async function openAttachment(
   if (got === 'too_large') throw new AppError('FILE_TOO_LARGE', ATTACHMENT_TOO_LARGE_MESSAGE);
   if (!got) throw new AppError('NOT_FOUND', EMAIL_MOVED_MESSAGE);
   return { bytes: got.bytes, filename: Array.from(got.filename).slice(0, 200).join('') || 'attachment', inline: sniffMime(got.bytes) };
+}
+
+/** A person changes an email's label. The server reads the email itself for its key, sender and what Manila says; the screen sends only the label. */
+export async function labelEmail(db: Db, ctx: Ctx, setup: MailSetup, ref: MailRef, label: MailLabel): Promise<TrayEmail> {
+  requireFiler(ctx);
+  const mail = connectorOf(setup);
+  const m = await viaMailbox(() => mail.open(ref));
+  if (!m) throw new AppError('NOT_FOUND', EMAIL_MOVED_MESSAGE);
+  await db.transaction((tx) =>
+    setLabel(tx, ctx, { ref: m.ref, key: m.key, sender: m.from.address, subject: m.subject, manilaLabel: manilaLabel(m), label }),
+  );
+  return (await trayEmails(db, ctx, [m]))[0]!;
 }

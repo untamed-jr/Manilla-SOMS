@@ -1,12 +1,12 @@
 import type { FastifyInstance } from 'fastify';
-import { attachmentQuery, emailQuery, emailsQuery } from '@manila/shared';
+import { attachmentQuery, emailQuery, emailsQuery, labelBody } from '@manila/shared';
 import type { Db } from '../../db/client.ts';
 import { contentDisposition } from '../documents/routes.ts';
-import { inboxStatus, listEmails, listFolders, openAttachment, openEmail, type MailSetup } from './service.ts';
+import { inboxStatus, labelEmail, listEmails, listFolders, openAttachment, openEmail, type MailSetup } from './service.ts';
 
 export type { MailSetup };
 
-/** The Inbox tray (spec 6). Admins and Filers only; the mailbox is read, never changed, by these routes. */
+/** The Inbox tray (spec 6). Admins and Filers only; the mailbox is read, never changed, by these routes (a label is Manila's own note). */
 export function registerInbox(app: FastifyInstance, db: Db, setup: MailSetup): void {
   app.get('/api/inbox/status', async (req) => {
     app.requireRole(req, 'admin', 'filer');
@@ -27,6 +27,12 @@ export function registerInbox(app: FastifyInstance, db: Db, setup: MailSetup): v
     const ctx = app.requireRole(req, 'admin', 'filer');
     const { showPictures, ...ref } = emailQuery.parse(req.query);
     return openEmail(db, ctx, setup, ref, showPictures === '1');
+  });
+
+  app.post('/api/inbox/label', async (req) => {
+    const ctx = app.requireRole(req, 'admin', 'filer');
+    const { ref, label } = labelBody.parse(req.body);
+    return { email: await labelEmail(db, ctx, setup, ref, label) };
   });
 
   // Untrusted bytes: shown inline only when they really are a PDF, JPEG, PNG or HEIC; anything else is only ever a download.

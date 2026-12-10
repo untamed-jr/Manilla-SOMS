@@ -74,3 +74,6 @@ export const emailsQuery = z.object({
 /** `showPictures=1` asks for this one email's pictures from the internet to be allowed. */
 export const emailQuery = z.object({ ...mailRefFields, showPictures: z.enum(['0', '1']).default('0') });
 export const attachmentQuery = z.object({ ...mailRefFields, part: z.string().min(1).max(50) });
+
+/** Change one email's label. Only the email and the label travel: the server reads its key, sender and Manila's own label from the mailbox. */
+export const labelBody = z.strictObject({ ref: z.object(mailRefFields), label: z.enum(MAIL_LABELS) });

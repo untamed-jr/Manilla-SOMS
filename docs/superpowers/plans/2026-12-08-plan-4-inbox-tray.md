@@ -270,7 +270,7 @@ docs/checklists/plan-4-owner-checklist.md                                       
 
 **Tests (write first):** invoice words and a PDF give Invoice; invoice words and no attachment give Ask the Accountant; receipt words with no attachment give Receipt; a newsletter with `List-Unsubscribe`, no attachment and no invoice words gives Likely junk; the same newsletter with a PDF invoice attached gives Invoice; invoice and receipt words together give Ask the Accountant; "statement" gives Other; a person's change to Invoice on an Ask email makes the next Ask email from that sender Invoice, while that sender's receipt email stays Receipt; another sender is unaffected; another organization is unaffected; a label change writes one audit entry and changes nothing in the fake mailbox; a Viewer gets 403; 20,000 characters of repeated symbols classify in under 50 ms.
 
-- [ ] **Steps 1 to 5** as Task 1. Commit `feat: label tray emails, and remember corrections per sender`.
+- [x] **Steps 1 to 5** as Task 1. Commit `feat: label tray emails, and remember corrections per sender`.
 
 ### Task 4: Filing from an email, and moves owed
 

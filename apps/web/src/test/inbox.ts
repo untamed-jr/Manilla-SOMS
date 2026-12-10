@@ -1,0 +1,252 @@
+import { http, HttpResponse } from 'msw';
+import {
+  INBOX_PAGE_SIZE,
+  MAILBOX_NOT_SET_UP_MESSAGE,
+  MAILBOX_UNAVAILABLE_MESSAGE,
+  type EmailHtml,
+  type InboxStatus,
+  type MailFolder,
+  type MailLabel,
+  type MailRef,
+  type Role,
+  type TrayEmail,
+  type TrayEmailOpen,
+} from '@manila/shared';
+import { errorBody } from './errors.ts';
+
+/** A stand-in for the Inbox tray's routes: the same paths, answers and refusals as apps/server/src/modules/inbox/routes.ts. */
+
+export type FakeEmail = Partial<Omit<TrayEmailOpen, 'ref'>> & { uid: number; folder?: string; subject: string };
+
+export type InboxFake = {
+  /** How the mailbox is to start: reachable (default), not set up, or switched off (every mailbox call answers 503). */
+  state?: 'ok' | 'not_set_up' | 'unreachable';
+  folders?: MailFolder[];
+  emails?: FakeEmail[];
+  /** The three Inbox settings, as an Admin sees them. */
+  settings?: { mail_auto_move?: boolean; mail_filed_folder?: string; rehab_forward_address?: string | null };
+  /** What a move or a delete answers. */
+  moveResult?: { done: number; notDone: number };
+  deleteResult?: { done: number; notDone: number };
+  /** The server's refusal for a label change, a move, a delete or a forward. */
+  refusal?: { code: string; message: string; status: number };
+};
+
+export const FOLDERS: MailFolder[] = [
+  { path: 'INBOX', name: 'Inbox', special: 'inbox', total: 3, unseen: 2 },
+  { path: 'Sent', name: 'Sent', special: 'sent', total: 5, unseen: 0 },
+  { path: 'RECEIVED', name: 'RECEIVED', special: null, total: 40, unseen: 0 },
+  { path: 'Archive', name: 'Archive', special: null, total: 9, unseen: 1 },
+  { path: 'Deleted Items', name: 'Deleted Items', special: 'trash', total: 2, unseen: 0 },
+];
+
+const UID_VALIDITY = '1000';
+
+export function fakeEmail(o: FakeEmail): TrayEmailOpen {
+  const folder = o.folder ?? 'INBOX';
+  const { uid, folder: _folder, ...rest } = o;
+  return {
+    ref: { folder, uidValidity: UID_VALIDITY, uid },
+    key: `key-${folder}-${uid}`,
+    from: { name: 'Palmwood Billing', address: 'billing@palmwood.example.com' },
+    receivedAt: '2027-01-05T15:30:00.000Z',
+    seen: false,
+    bulk: false,
+    preview: '',
+    attachments: [],
+    label: 'invoice',
+    labelBy: 'manila',
+    state: 'new',
+    done: false,
+    filedParts: [],
+    text: 'Please find the invoice attached.',
+    textCut: false,
+    html: null,
+    ...rest,
+  };
+}
+
+export const refKey = (r: MailRef) => `${r.folder}\n${r.uidValidity}\n${r.uid}`;
+
+export type InboxSent = {
+  /** The query string of every list request, in order. */
+  listRequests: string[];
+  /** How many times each tray read was asked for. */
+  statusRequests: number;
+  folderRequests: number;
+  /** Every label change. */
+  labels: { ref: MailRef; label: MailLabel }[];
+  moves: { refs: MailRef[]; to: string }[];
+  deletes: { refs: MailRef[]; permanently: boolean }[];
+  forwards: { ref: MailRef; to: string }[];
+  /** The query string of every request for one email. */
+  openRequests: string[];
+  dones: MailRef[];
+  /** Every setting written, key and value. */
+  settings: { key: string; value: unknown }[];
+};
+
+export function inboxHandlers(opts: InboxFake, getRole: () => Role | undefined) {
+  const state = { mailbox: opts.state ?? 'ok' };
+  const folders = opts.folders ?? FOLDERS;
+  const emails = (opts.emails ?? []).map(fakeEmail);
+  const settings = { mail_auto_move: true, mail_filed_folder: 'RECEIVED', rehab_forward_address: null as string | null, ...opts.settings };
+  const sent: InboxSent = {
+    listRequests: [],
+    statusRequests: 0,
+    folderRequests: 0,
+    labels: [],
+    moves: [],
+    deletes: [],
+    forwards: [],
+    openRequests: [],
+    dones: [],
+    settings: [],
+  };
+
+  const forbidden = () => errorBody('FORBIDDEN', 'You do not have permission to do that.', 403);
+  const allowed = () => getRole() === 'admin' || getRole() === 'filer';
+  const unavailable = () => errorBody('MAILBOX_UNAVAILABLE', MAILBOX_UNAVAILABLE_MESSAGE, 503);
+  const notSetUp = () => errorBody('MAILBOX_UNAVAILABLE', MAILBOX_NOT_SET_UP_MESSAGE, 503);
+  /** The refusal a mailbox that is off or not set up gives to anything that reads or changes it. */
+  const mailboxDown = () => (state.mailbox === 'not_set_up' ? notSetUp() : state.mailbox === 'unreachable' ? unavailable() : null);
+  const refOf = (p: URLSearchParams): MailRef => ({
+    folder: p.get('folder')!,
+    uidValidity: p.get('uidValidity')!,
+    uid: Number(p.get('uid')),
+  });
+  const find = (ref: MailRef) => emails.find((e) => refKey(e.ref) === refKey(ref));
+  const summary = ({ text: _t, textCut: _c, html: _h, ...tray }: TrayEmailOpen): TrayEmail => tray;
+  const refuse = () => (opts.refusal ? errorBody(opts.refusal.code, opts.refusal.message, opts.refusal.status) : null);
+
+  const handlers = [
+    http.get('/api/inbox/status', () => {
+      sent.statusRequests += 1;
+      if (!allowed()) return forbidden();
+      const status: InboxStatus =
+        state.mailbox === 'not_set_up'
+          ? { state: 'not_set_up', address: null, message: MAILBOX_NOT_SET_UP_MESSAGE }
+          : state.mailbox === 'unreachable'
+            ? { state: 'unreachable', address: 'accounting@example.com', message: MAILBOX_UNAVAILABLE_MESSAGE }
+            : { state: 'ok', address: 'accounting@example.com', message: null };
+      return HttpResponse.json(status);
+    }),
+    http.get('/api/inbox/folders', () => {
+      sent.folderRequests += 1;
+      if (!allowed()) return forbidden();
+      return mailboxDown() ?? HttpResponse.json({ folders });
+    }),
+    http.get('/api/inbox/emails', ({ request }) => {
+      const url = new URL(request.url);
+      sent.listRequests.push(url.search);
+      if (!allowed()) return forbidden();
+      const down = mailboxDown();
+      if (down) return down;
+      const folder = url.searchParams.get('folder')!;
+      const page = Number(url.searchParams.get('page') ?? '1');
+      const search = (url.searchParams.get('search') ?? '').trim().toLowerCase();
+      const inFolder = emails
+        .filter((e) => e.ref.folder === folder)
+        .filter((e) => !search || `${e.from.name ?? ''} ${e.from.address} ${e.subject}`.toLowerCase().includes(search))
+        .sort((a, b) => b.receivedAt.localeCompare(a.receivedAt));
+      const from = (page - 1) * INBOX_PAGE_SIZE;
+      return HttpResponse.json({
+        total: inFolder.length,
+        page,
+        pageSize: INBOX_PAGE_SIZE,
+        emails: inFolder.slice(from, from + INBOX_PAGE_SIZE).map(summary),
+      });
+    }),
+    http.get('/api/inbox/email', ({ request }) => {
+      const url = new URL(request.url);
+      sent.openRequests.push(url.search);
+      if (!allowed()) return forbidden();
+      const down = mailboxDown();
+      if (down) return down;
+      const email = find(refOf(url.searchParams));
+      if (!email) return errorBody('NOT_FOUND', 'That email has moved. Refresh the tray.', 404);
+      return HttpResponse.json(email);
+    }),
+    http.post('/api/inbox/label', async ({ request }) => {
+      const body = (await request.json()) as { ref: MailRef; label: MailLabel };
+      sent.labels.push(body);
+      if (!allowed()) return forbidden();
+      const down = mailboxDown() ?? refuse();
+      if (down) return down;
+      const email = find(body.ref);
+      if (!email) return errorBody('NOT_FOUND', 'That email has moved. Refresh the tray.', 404);
+      email.label = body.label;
+      email.labelBy = 'person';
+      return HttpResponse.json({ email: summary(email) });
+    }),
+    http.post('/api/inbox/move', async ({ request }) => {
+      const body = (await request.json()) as { refs: MailRef[]; to: string };
+      sent.moves.push(body);
+      if (!allowed()) return forbidden();
+      const down = mailboxDown() ?? refuse();
+      if (down) return down;
+      const result = opts.moveResult ?? { done: body.refs.length, notDone: 0 };
+      for (const ref of body.refs.slice(0, result.done)) {
+        const email = find(ref);
+        if (email) email.ref = { ...email.ref, folder: body.to };
+      }
+      return HttpResponse.json(result);
+    }),
+    http.post('/api/inbox/delete', async ({ request }) => {
+      const body = (await request.json()) as { refs: MailRef[]; permanently: boolean };
+      sent.deletes.push(body);
+      if (!allowed()) return forbidden();
+      const down = mailboxDown() ?? refuse();
+      if (down) return down;
+      const result = opts.deleteResult ?? { done: body.refs.length, notDone: 0 };
+      for (const ref of body.refs.slice(0, result.done)) {
+        const at = emails.findIndex((e) => refKey(e.ref) === refKey(ref));
+        if (at >= 0) emails.splice(at, 1);
+      }
+      return HttpResponse.json(result);
+    }),
+    http.post('/api/inbox/forward', async ({ request }) => {
+      const body = (await request.json()) as { ref: MailRef; to: string };
+      sent.forwards.push(body);
+      if (!allowed()) return forbidden();
+      const down = mailboxDown() ?? refuse();
+      if (down) return down;
+      return HttpResponse.json({ ok: true });
+    }),
+    http.post('/api/inbox/done', async ({ request }) => {
+      const body = (await request.json()) as { ref: MailRef };
+      sent.dones.push(body.ref);
+      if (!allowed()) return forbidden();
+      const down = mailboxDown() ?? refuse();
+      if (down) return down;
+      const email = find(body.ref);
+      if (email) email.done = true;
+      return HttpResponse.json({
+        email: 'stays',
+        attachments: { filed: email?.filedParts.length ?? 0, total: email?.attachments.length ?? 0 },
+      });
+    }),
+    http.get('/api/inbox/attachment', () => new HttpResponse('%PDF-1.4', { headers: { 'content-type': 'application/pdf' } })),
+    http.get('/api/settings', () => (getRole() === 'admin' ? HttpResponse.json({ settings }) : forbidden())),
+    http.put('/api/settings/:key', async ({ request, params }) => {
+      const { value } = (await request.json()) as { value: unknown };
+      sent.settings.push({ key: String(params.key), value });
+      if (getRole() !== 'admin') return forbidden();
+      Object.assign(settings, { [String(params.key)]: value });
+      return HttpResponse.json({ settings });
+    }),
+  ];
+
+  return {
+    handlers,
+    sent,
+    /** Switches the mailbox on or off while a test runs, as when the mail provider comes back. */
+    setMailbox(next: 'ok' | 'not_set_up' | 'unreachable') {
+      state.mailbox = next;
+    },
+    /** What the tray's emails are now (a move or delete changes them). */
+    emails,
+  };
+}
+
+export type { EmailHtml };

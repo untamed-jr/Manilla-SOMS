@@ -4,6 +4,7 @@ import { adminHandlers, type AdminFake } from './admin.ts';
 import { billsModel, type FakeBill, type FakeReceipt } from './bills.ts';
 import { cabinetHandlers, type FakeFolder } from './cabinet.ts';
 import { errorBody } from './errors.ts';
+import { inboxHandlers, type InboxFake } from './inbox.ts';
 import { readerHandlers, type ReaderFake } from './reader.ts';
 
 export type TestUser = SessionUser;
@@ -45,6 +46,8 @@ export type FakeOptions = {
   admin?: AdminFake;
   /** What the reader answers to a file sent to be read (Plan 3). */
   reader?: ReaderFake;
+  /** The Inbox tray: folders, emails and the mailbox's state, answered like the server. */
+  inbox?: InboxFake;
   /** Several people who can sign in (by username, all with `password`). Without it, only `loginAs` can. */
   accounts?: Record<string, TestUser>;
 };
@@ -85,6 +88,7 @@ export function buildFakeApi(opts: FakeOptions = {}) {
   });
   const admin = adminHandlers(() => user, opts.admin ?? {});
   const reader = readerHandlers(opts.reader);
+  const inbox = inboxHandlers(opts.inbox ?? {}, () => user?.role);
   const handlers = [
     http.get('/api/health', () =>
       opts.version === 'fail'
@@ -140,6 +144,7 @@ export function buildFakeApi(opts: FakeOptions = {}) {
     ...cabinet.handlers,
     ...admin.handlers,
     ...reader.handlers,
+    ...(opts.inbox ? inbox.handlers : []),
   ];
   return {
     handlers,
@@ -150,6 +155,8 @@ export function buildFakeApi(opts: FakeOptions = {}) {
       admin: admin.sent,
       reads: reader.reads,
       cancelled: reader.cancelled,
+      inbox: inbox.sent,
+      inboxModel: inbox,
     }),
   };
 }

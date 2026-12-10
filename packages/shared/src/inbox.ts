@@ -5,16 +5,9 @@ import { uploadMeta } from './schemas.ts';
 /** Names one email in the mailbox right now. Folder paths can hold "/" and more, so a MailRef travels in a query string or a body, never in a URL path. */
 export type MailRef = { folder: string; uidValidity: string; uid: number };
 
-export const MAIL_LABELS = ['invoice', 'receipt', 'other', 'junk', 'ask'] as const;
-export type MailLabel = (typeof MAIL_LABELS)[number];
-/** The words shown for each label (spec 6.1). */
-export const MAIL_LABEL_WORDS: Record<MailLabel, string> = {
-  invoice: 'Invoice',
-  receipt: 'Receipt',
-  other: 'Other',
-  junk: 'Likely junk',
-  ask: 'Ask the Accountant',
-};
+// The labels and page size live in their own file, free of Zod, so the screens can use them without pulling every request schema into the main script.
+export { MAIL_LABELS, MAIL_LABEL_WORDS, type MailLabel } from './mail-labels.ts';
+import { MAIL_LABELS, type MailLabel } from './mail-labels.ts';
 
 export type MailFolder = {
   path: string;
@@ -59,7 +52,7 @@ export type TrayEmail = {
 };
 export type TrayEmailOpen = TrayEmail & { text: string; textCut: boolean; html: EmailHtml | null };
 
-export const INBOX_PAGE_SIZE = 50;
+export { INBOX_PAGE_SIZE } from './mail-labels.ts';
 
 const mailRefFields = {
   folder: z.string().min(1).max(500),

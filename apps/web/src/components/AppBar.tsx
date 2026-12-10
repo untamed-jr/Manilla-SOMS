@@ -13,6 +13,7 @@ type NavItem = { to: string; label: string; roles?: Role[]; end?: boolean };
 const NAV: NavItem[] = [
   { to: '/', label: 'Home', end: true },
   { to: '/open-bills', label: 'Open Bills' },
+  { to: '/inbox', label: 'Inbox', roles: ['admin', 'filer'] },
   { to: '/trash', label: 'Trash', roles: ['admin', 'filer'] },
   { to: '/users', label: 'Users', roles: ['admin'] },
   { to: '/audit', label: 'Audit', roles: ['admin'] },

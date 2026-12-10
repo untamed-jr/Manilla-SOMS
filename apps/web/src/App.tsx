@@ -6,6 +6,7 @@ import { Footer } from './components/Footer.tsx';
 import { Drawer } from './pages/Drawer.tsx';
 import { Folder } from './pages/Folder.tsx';
 import { Home } from './pages/Home.tsx';
+import { Inbox } from './pages/Inbox.tsx';
 import { Login } from './pages/Login.tsx';
 import { OpenBills } from './pages/OpenBills.tsx';
 import { Audit } from './pages/Audit.tsx';
@@ -79,6 +80,14 @@ export function App() {
               element={
                 <RequireRole>
                   <OpenBills />
+                </RequireRole>
+              }
+            />
+            <Route
+              path="/inbox"
+              element={
+                <RequireRole roles={['admin', 'filer']}>
+                  <Inbox />
                 </RequireRole>
               }
             />

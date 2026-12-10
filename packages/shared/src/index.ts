@@ -82,6 +82,7 @@ export type { ApiErrorBody, FolderDetail, FolderListItem, SessionUser, UploadRes
 export { MAX_PHOTO_PIXELS, MAX_SCAN_PAGES, MAX_SCAN_PARTS, MAX_UPLOAD_BYTES } from './limits.ts';
 export { MAX_PART_LABEL_LENGTH, partLabel } from './scan-parts.ts';
 export { isRehabPo, rehabSubject } from './rehab.ts';
+export { INBOX_PAGE_SIZE, MAIL_LABELS, MAIL_LABEL_WORDS, type MailLabel } from './mail-labels.ts';
 export { DOCUMENT_TYPES, OTHER_DOCUMENT_SUGGESTIONS, type DocumentType } from './document-types.ts';
 export { readRequest, type ReadFields, type ReadPart, type ReadRequest, type Reading, type ReadType } from './reading.ts';
 export {
@@ -93,13 +94,10 @@ export {
   fileFromEmailInput,
   forwardEmailBody,
   forwardRehabBody,
-  INBOX_PAGE_SIZE,
   labelBody,
   MAIL_ACTION_MAX_EMAILS,
-  MAIL_LABEL_WORDS,
   moveEmailsBody,
   readFromEmailBody,
-  MAIL_LABELS,
   type AttachmentsFiled,
   type EmailAfterFiling,
   type EmailHtml,
@@ -109,7 +107,6 @@ export {
   type MailActionResult,
   type MailAttachment,
   type MailFolder,
-  type MailLabel,
   type MailRef,
   type TrayEmail,
   type TrayEmailOpen,

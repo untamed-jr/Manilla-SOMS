@@ -70,15 +70,15 @@ describe('top bar', () => {
   it('shows every link to an admin', async () => {
     useFakeApi({ user: makeUser('admin', 'Ada Admin'), years: [], openBills: 0 });
     renderApp('/');
-    expect(await links()).toEqual(['Home', 'Open Bills', 'Trash', 'Users', 'Audit']);
+    expect(await links()).toEqual(['Home', 'Open Bills', 'Inbox', 'Trash', 'Users', 'Audit']);
     expect(screen.getByRole('banner')).toHaveTextContent('Manila');
     expect(screen.getByText('Ada Admin')).toBeInTheDocument();
   });
 
-  it('shows Open Bills and Trash to a filer', async () => {
+  it('shows Open Bills, Inbox and Trash to a filer', async () => {
     useFakeApi({ user: makeUser('filer'), years: [], openBills: 0 });
     renderApp('/');
-    expect(await links()).toEqual(['Home', 'Open Bills', 'Trash']);
+    expect(await links()).toEqual(['Home', 'Open Bills', 'Inbox', 'Trash']);
   });
 
   it('hides Open Bills from a viewer the server refuses, in the top bar and on Home', async () => {

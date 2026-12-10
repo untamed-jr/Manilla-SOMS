@@ -29,6 +29,13 @@ const ACTION_LABELS: Record<string, string> = {
   'user.create': 'Added a user',
   'user.update': 'Changed a user',
   'user.reset_sign_in': 'Reset sign-in attempts',
+  'mail.label': "Changed an email's label",
+  'mail.move': 'Moved emails to another mail folder',
+  'mail.delete': 'Deleted emails',
+  'mail.forward': 'Forwarded an email',
+  'mail.moved': 'Moved a filed email',
+  'mail.done': 'Marked an email as done',
+  'mail.not_done': 'An email action was not done',
   'setting.update': 'Changed a setting',
 };
 

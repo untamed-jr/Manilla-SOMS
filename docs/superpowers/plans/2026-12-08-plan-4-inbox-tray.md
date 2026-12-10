@@ -343,7 +343,7 @@ docs/checklists/plan-4-owner-checklist.md                                       
 
 **Tests (write first):** a Viewer has no Inbox link and `/inbox` shows the usual not-allowed page; folders, list, tags and the label chip render from the fake; changing a label sends one request; search sends the text; ticking two rows and **Delete** asks the plural sentence and sends both; **Select all Likely junk** ticks only junk; opening an HTML-only email shows text only (no element from the email's HTML in the page); a 503 shows the message and **Retry** refetches; `not_set_up` shows its message; Inbox settings show for an Admin only and send the three keys; receipts waiting show above the list; the phone layout shows the folder picker and **Back**; every interactive element has a name (`a11y.test.tsx`).
 
-- [ ] **Steps 1 to 5** with `pnpm --filter @manila/web test`. Commit `feat: the Inbox tray screens`.
+- [x] **Steps 1 to 5** with `pnpm --filter @manila/web test`. Commit `feat: the Inbox tray screens`.
 
 ### Task 7: File this and Attach to bills screens
 

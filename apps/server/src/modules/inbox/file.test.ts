@@ -7,8 +7,10 @@ import {
   ATTACHMENT_NOT_IN_EMAIL_MESSAGE,
   ATTACHMENT_TOO_LARGE_MESSAGE,
   EMAIL_ALREADY_FILED_MESSAGE,
+  EMAIL_ITSELF_HAS_ATTACHMENTS_MESSAGE,
   EMAIL_ITSELF_KINDS_MESSAGE,
   EMAIL_MOVED_MESSAGE,
+  fileFromEmailInput,
   MAILBOX_UNAVAILABLE_MESSAGE,
   SPLIT_UNREADABLE_MESSAGE,
 } from '@manila/shared';
@@ -19,6 +21,7 @@ import { objectStreamBomb, selfRepeatingPageTree } from '../../test/hostile-pdfs
 import { MailUnavailable } from '../mail/connector.ts';
 import type { FakeMailbox, SeedEmail } from '../mail/test/fake-mailbox.ts';
 import { clearReadings } from '../reader/cache.ts';
+import { fileFromEmail } from './file.ts';
 import {
   allDocuments,
   allFilings,
@@ -131,7 +134,7 @@ describe('File this on an invoice attachment (spec 6.2)', () => {
       const [moved] = await audits(t.db, 'mail.moved');
       expect(moved).toMatchObject({ userName: 'Test filer 1', entityType: 'mail_item' });
       expect(moved!.summary).toBe(
-        'The email from billing@cedar-ridge.example "Invoice 2044" moved to RECEIVED after Test filer 1 filed it',
+        'The email from billing@cedar-ridge.example "Invoice 2044" moved to RECEIVED and was marked as read after Test filer 1 filed it',
       );
       // Nothing is owed any more.
       expect(await allItems(t.db)).toEqual([expect.objectContaining({ moveTo: null, moveWhen: null, folder: 'INBOX' })]);
@@ -532,6 +535,58 @@ describe('a photo inside an email (owner, December 9) and the email itself as a 
   );
 });
 
+describe('review of Task 4', () => {
+  it(
+    'saves the email itself only when it has no attachment (spec 6.3)',
+    async () => {
+      const { ref } = await invoiceEmail();
+      const res = await fileFrom(filer, ref, 'body', rcpt({ vendorName: 'Cedar Ridge Supply' }));
+      expect(res.statusCode).toBe(400);
+      expect(res.json().error.message).toBe(EMAIL_ITSELF_HAS_ATTACHMENTS_MESSAGE);
+      expect(filesOnDisk()).toEqual([]);
+      expect(await allItems(t.db)).toEqual([]);
+    },
+    SLOW,
+  );
+
+  it(
+    'names the email in the audit trail by a subject cut to 80 characters',
+    async () => {
+      const subject = `Invoice 2044 ${'for the January delivery of mobility aids '.repeat(4)}`;
+      const { ref } = await invoiceEmail({ subject });
+      expect((await fileFrom(filer, ref, '2', inv())).statusCode).toBe(200);
+      const [created] = await audits(t.db, 'document.create');
+      expect((created!.after as { email: { subject: string } }).email.subject).toBe(subject.slice(0, 80));
+      expect((await allItems(t.db))[0]!.subject).toBe(subject.slice(0, 80));
+      const [moved] = await audits(t.db, 'mail.moved');
+      expect(moved!.summary).toContain(`"${subject.slice(0, 80)}"`);
+    },
+    SLOW,
+  );
+
+  it(
+    'gives the mailbox one time limit for the whole filing before the save, not one per call',
+    async () => {
+      const { ref } = await invoiceEmail();
+      const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
+      const open = fake.open.bind(fake);
+      const attachment = fake.attachment.bind(fake);
+      vi.spyOn(fake, 'open').mockImplementation(async (r) => (await pause(250), open(r)));
+      vi.spyOn(fake, 'attachment').mockImplementation(async (r, p) => (await pause(250), attachment(r, p)));
+      vi.spyOn(fake, 'folders').mockImplementation(() => new Promise(() => {})); // the mailbox stops answering
+      const input = fileFromEmailInput.parse({ ref, part: '2', meta: inv() });
+      const t0 = performance.now();
+      await expect(fileFromEmail(t.db, filer.ctx, { mail: fake, dataDir: t.dataDir, limitMs: 600 }, input)).rejects.toMatchObject({
+        code: 'MAILBOX_UNAVAILABLE',
+      });
+      expect(performance.now() - t0).toBeLessThan(900);
+      expect(await allDocuments(t.db)).toEqual([]);
+      expect(filesOnDisk()).toEqual([]);
+    },
+    SLOW,
+  );
+});
+
 describe('reading from the tray, and the read marker (owner, answer 6)', () => {
   it(
     'reads an attachment and the email itself as from an email, and changes nothing in the mailbox',
@@ -540,7 +595,9 @@ describe('reading from the tray, and the read marker (owner, answer 6)', () => {
       const res = await readFrom(filer, ref, '2');
       expect(res.statusCode).toBe(200);
       expect(['read', 'nothing']).toContain(res.json().status);
-      expect((await readFrom(filer, ref, 'body')).statusCode).toBe(200);
+      const plain = fake.addEmail('INBOX', { from: 'receipts@northwind-medical.example', subject: 'Paid', text: 'Paid: $120.00' });
+      expect((await readFrom(filer, plain, 'body')).statusCode).toBe(200);
+      expect((await readFrom(filer, ref, 'body')).json().error.message).toBe(EMAIL_ITSELF_HAS_ATTACHMENTS_MESSAGE);
       expect((await readFrom(filer, ref, '9')).json().error.message).toBe(ATTACHMENT_NOT_IN_EMAIL_MESSAGE);
       expect(await whereIs(fake, 'Invoice 2044')).toEqual([expect.objectContaining({ folder: 'INBOX', seen: false })]);
       expect(await allItems(t.db)).toEqual([]);

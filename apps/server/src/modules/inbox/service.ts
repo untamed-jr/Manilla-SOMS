@@ -52,6 +52,12 @@ export async function viaMailbox<T>(job: () => Promise<T>, ms = MAILBOX_LIMIT_MS
   }
 }
 
+/** One time limit for every mailbox call of one request: each call gets what is left of it (at least a moment). */
+export function mailboxDeadline(limitMs = MAILBOX_LIMIT_MS): () => number {
+  const started = Date.now();
+  return () => Math.max(1, limitMs - (Date.now() - started));
+}
+
 export function connectorOf(setup: MailSetup): MailConnector {
   if (setup.connector) return setup.connector;
   throw new AppError('MAILBOX_UNAVAILABLE', setup.incomplete ? MAILBOX_INCOMPLETE_MESSAGE : MAILBOX_NOT_SET_UP_MESSAGE);

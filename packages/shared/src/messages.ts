@@ -175,6 +175,7 @@ export const FILED_TAG = 'Filed';
 export const RECEIPT_WAITING_TAG = 'Receipt saved, waiting to be attached';
 export const TEXT_CUT_MESSAGE = 'The rest of this email is not shown.';
 export const ATTACHMENT_NOT_IN_EMAIL_MESSAGE = 'That attachment is not in this email. Refresh the tray.';
+export const EMAIL_ITSELF_HAS_ATTACHMENTS_MESSAGE = 'This email has an attachment. Save the attachment, not the email itself.';
 export const EMAIL_ITSELF_KINDS_MESSAGE = 'Only a receipt or an other document can be saved from the email itself.';
 /** The last line of an email saved as a PDF when its text runs past the page limit (plan D4). */
 export const EMAIL_PDF_CUT_LINE = 'The rest of the email is not included.';

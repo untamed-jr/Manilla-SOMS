@@ -2,6 +2,7 @@ import {
   ATTACHMENT_NOT_IN_EMAIL_MESSAGE,
   ATTACHMENT_TOO_LARGE_MESSAGE,
   EMAIL_ALREADY_FILED_MESSAGE,
+  EMAIL_ITSELF_HAS_ATTACHMENTS_MESSAGE,
   EMAIL_ITSELF_KINDS_MESSAGE,
   EMAIL_MOVED_MESSAGE,
   SPLIT_UNREADABLE_MESSAGE,
@@ -36,7 +37,7 @@ import {
   type MailItemRow,
 } from './mail-items.ts';
 import { afterFiling, MOVE_AFTER_FILING_MS, runOwedMove } from './mover.ts';
-import { viaMailbox } from './service.ts';
+import { mailboxDeadline, viaMailbox } from './service.ts';
 
 // Filing from the Inbox tray (spec 6.2, 6.3, 6.6; plan D4, D5, D6; owner's answers 3, 4 and 6). Step A saves the
 // document in one transaction that also records the filing and any move owed; step B, only after the commit, tries the
@@ -50,16 +51,19 @@ async function emailFile(
   mail: MailConnector,
   ref: MailRef,
   part: string,
+  left: () => number,
 ): Promise<{ m: MailMessage; file: { buffer: Buffer; name: string } }> {
-  const m = await viaMailbox(() => mail.open(ref));
+  const m = await viaMailbox(() => mail.open(ref), left());
   if (!m) throw new AppError('NOT_FOUND', EMAIL_MOVED_MESSAGE);
   if (part === 'body') {
+    // The email itself is saved only when it has no attachment (spec 6.3); otherwise the attachment is the document.
+    if (m.attachments.length) throw new AppError('VALIDATION', EMAIL_ITSELF_HAS_ATTACHMENTS_MESSAGE);
     const pdf = await emailPdf({ from: m.from.address, to: m.to, receivedAt: m.receivedAt, subject: m.subject, text: m.text });
     return { m, file: { buffer: Buffer.from(pdf), name: emailPdfName(m.from.address, m.receivedAt) } };
   }
   const listed = m.attachments.find((a) => a.part === part);
   if (!listed) throw new AppError('NOT_FOUND', ATTACHMENT_NOT_IN_EMAIL_MESSAGE);
-  const got = await viaMailbox(() => mail.attachment(m.ref, part));
+  const got = await viaMailbox(() => mail.attachment(m.ref, part), left());
   if (got === 'too_large') throw new AppError('FILE_TOO_LARGE', ATTACHMENT_TOO_LARGE_MESSAGE);
   if (!got) throw new AppError('NOT_FOUND', EMAIL_MOVED_MESSAGE);
   return { m, file: { buffer: got.bytes, name: got.filename || listed.filename } };
@@ -68,7 +72,7 @@ async function emailFile(
 /** Reads an attachment (or the email itself) as Add document reads a chosen file. Saves nothing; the mailbox is not changed. */
 export async function readFromEmail(db: Db, ctx: Ctx, mail: MailConnector, input: { ref: MailRef; part: string }): Promise<Reading> {
   requireFiler(ctx);
-  const { file } = await emailFile(mail, input.ref, input.part);
+  const { file } = await emailFile(mail, input.ref, input.part, mailboxDeadline());
   return readDocument(db, ctx, file.buffer, { source: 'email' });
 }
 
@@ -89,14 +93,16 @@ async function pagesOf(buffer: Buffer): Promise<number | null> {
 export async function fileFromEmail(
   db: Db,
   ctx: Ctx,
-  deps: { mail: MailConnector; dataDir: string },
+  deps: { mail: MailConnector; dataDir: string; limitMs?: number },
   input: FileFromEmailInput,
 ): Promise<FileFromEmailResult> {
   requireFiler(ctx);
+  // One time limit for every mailbox call before the save; the move after the commit has its own.
+  const left = mailboxDeadline(deps.limitMs);
   const { ref, part, meta } = input;
   if (part === 'body' && meta.kind !== 'receipt' && meta.kind !== 'misc') throw new AppError('VALIDATION', EMAIL_ITSELF_KINDS_MESSAGE);
-  const { m, file } = await emailFile(deps.mail, ref, part);
-  const target = await moveTarget(db, ctx, deps.mail, m.ref);
+  const { m, file } = await emailFile(deps.mail, ref, part, left);
+  const target = await moveTarget(db, ctx, deps.mail, m.ref, left);
   const split = meta.split ?? null;
   const splitOf = split ? await pagesOf(file.buffer) : null;
 

@@ -30,7 +30,7 @@ const SPECIAL: Record<string, MailFolder['special']> = {
   '\\Drafts': 'drafts',
 };
 // shortcut: finding an email without a Message-ID (an h: key) scans only the newest 500 in the folder; move to a server-side search or a stored hash if a folder can grow past that.
-const KEY_SCAN_LIMIT = 500;
+export const KEY_SCAN_LIMIT = 500;
 
 /** Maps any library failure to a fixed MailUnavailable kind. Nothing from the library or the server is copied. */
 function kindOf(e: unknown): MailUnavailableKind {

@@ -142,10 +142,10 @@ export async function owe(
  * The folder a filed email moves to, or null when it will not move: auto-move is off, the email is already there, or the
  * mailbox has no such folder (Manila never makes a mail folder). Asked before the transaction: no mailbox call is made inside one.
  */
-export async function moveTarget(db: Db, ctx: Ctx, mail: MailConnector, from: MailRef): Promise<string | null> {
+export async function moveTarget(db: Db, ctx: Ctx, mail: MailConnector, from: MailRef, left: () => number): Promise<string | null> {
   if (!(await getSetting<boolean>(db, ctx, 'mail_auto_move', true))) return null;
   const folder = await getSetting<string>(db, ctx, 'mail_filed_folder', 'RECEIVED');
   if (from.folder === folder) return null;
-  const folders = await viaMailbox(() => mail.folders());
+  const folders = await viaMailbox(() => mail.folders(), left());
   return folders.some((f) => f.path === folder) ? folder : null;
 }

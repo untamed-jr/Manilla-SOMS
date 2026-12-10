@@ -19,33 +19,76 @@ function shownTime(iso: string): string {
 }
 
 /** The text with every character the standard font cannot show written as `?` (a whole emoji is one `?`). */
-function showable(text: string, font: PDFFont): string {
-  const known = new Set(font.getCharacterSet());
+function showable(text: string, known: Set<number>): string {
   return Array.from(text.replace(/\t/g, '    '), (c) => (known.has(c.codePointAt(0)!) ? c : '?')).join('');
 }
 
-/** One paragraph cut into lines that fit the page width; a word too long for a line is cut by characters. */
-function wrap(paragraph: string, font: PDFFont): string[] {
+/**
+ * Measures text on the page. Every character's width is looked up once; a line's width is first estimated as the sum
+ * of its characters (one pass), and only a line that may fit is measured exactly (kerning included), so a hostile text,
+ * one very long word or a great many lines, costs time in proportion to its length and no more.
+ */
+function measurer(font: PDFFont) {
   const max = PAGE.width - 2 * MARGIN;
-  const fits = (s: string) => font.widthOfTextAtSize(s, SIZE) <= max;
+  const widths = new Map<string, number>();
+  const width = (c: string) => {
+    let w = widths.get(c);
+    if (w === undefined) widths.set(c, (w = font.widthOfTextAtSize(c, SIZE)));
+    return w;
+  };
+  const estimate = (s: string) => {
+    let w = 0;
+    for (const c of s) w += width(c);
+    return w;
+  };
+  // Kerning only ever narrows a line of these fonts a little; an estimate this far over cannot fit.
+  const mayFit = (estimated: number) => estimated <= max * 1.1;
+  const fits = (s: string, estimated: number) => mayFit(estimated) && font.widthOfTextAtSize(s, SIZE) <= max;
+  /** How many characters of `chars`, from `from`, fit on one line (at least one). */
+  const fitting = (chars: string[], from: number) => {
+    let end = from;
+    let w = 0;
+    while (end < chars.length && w + width(chars[end]!) <= max) w += width(chars[end++]!);
+    while (end > from + 1 && font.widthOfTextAtSize(chars.slice(from, end).join(''), SIZE) > max) end--;
+    return Math.max(end - from, 1);
+  };
+  return { width, estimate, mayFit, fits, fitting };
+}
+
+/** One paragraph cut into lines that fit the page width, at most `room` of them; a word too long for a line is cut by characters. */
+function wrap(paragraph: string, m: ReturnType<typeof measurer>, room: number): string[] {
+  const space = m.width(' ');
   const lines: string[] = [];
   let line = '';
+  let lineWidth = 0;
   for (const word of paragraph.split(' ')) {
+    if (lines.length >= room) return lines;
+    const wordWidth = m.estimate(word);
     const tried = line === '' ? word : `${line} ${word}`;
-    if (fits(tried)) {
+    const triedWidth = line === '' ? wordWidth : lineWidth + space + wordWidth;
+    if (m.fits(tried, triedWidth)) {
       line = tried;
+      lineWidth = triedWidth;
       continue;
     }
     if (line !== '') lines.push(line);
-    line = '';
-    let rest = word;
-    while (!fits(rest)) {
-      let n = rest.length - 1;
-      while (n > 1 && !fits(rest.slice(0, n))) n--;
-      lines.push(rest.slice(0, n));
-      rest = rest.slice(n);
+    const chars = Array.from(word);
+    let at = 0;
+    let restWidth = wordWidth;
+    while (lines.length < room) {
+      // The rest is joined into a string only once it is short enough that it may fit.
+      const rest = m.mayFit(restWidth) ? chars.slice(at).join('') : null;
+      if (rest !== null && m.fits(rest, restWidth)) {
+        line = rest;
+        lineWidth = restWidth;
+        break;
+      }
+      const n = m.fitting(chars, at);
+      const cut = chars.slice(at, at + n).join('');
+      lines.push(cut);
+      restWidth -= m.estimate(cut);
+      at += n;
     }
-    line = rest;
   }
   lines.push(line);
   return lines;
@@ -53,10 +96,16 @@ function wrap(paragraph: string, font: PDFFont): string[] {
 
 /** The email's lines, page by page: the header lines, a blank line, the text; at most EMAIL_PDF_MAX_PAGES pages. */
 function pagesOf(e: EmailForPdf, font: PDFFont): string[][] {
+  const known = new Set(font.getCharacterSet());
+  const m = measurer(font);
   const header = [`From: ${e.from}`, `To: ${e.to.join(', ')}`, `Date: ${shownTime(e.receivedAt)}`, `Subject: ${e.subject}`, ''];
-  const paragraphs = [...header, ...e.text.replace(/\r\n?/g, '\n').split('\n')].map((p) => showable(p, font));
-  const lines = paragraphs.flatMap((p) => wrap(p, font));
   const room = EMAIL_PDF_MAX_PAGES * LINES_PER_PAGE;
+  const lines: string[] = [];
+  // Wrapping stops once the pages are full and one line more shows that something is left out.
+  for (const p of [...header, ...e.text.replace(/\r\n?/g, '\n').split('\n')]) {
+    if (lines.length > room) break;
+    lines.push(...wrap(showable(p, known), m, room + 1 - lines.length));
+  }
   const kept = lines.length > room ? [...lines.slice(0, room - 1), EMAIL_PDF_CUT_LINE] : lines;
   const pages: string[][] = [];
   for (let i = 0; i < kept.length; i += LINES_PER_PAGE) pages.push(kept.slice(i, i + LINES_PER_PAGE));

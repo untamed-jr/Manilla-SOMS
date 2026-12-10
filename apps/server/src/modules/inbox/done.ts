@@ -19,7 +19,7 @@ import {
   type OwedMove,
 } from './mail-items.ts';
 import { afterFiling, MOVE_AFTER_FILING_MS, runOwedMove } from './mover.ts';
-import { viaMailbox } from './service.ts';
+import { mailboxDeadline, viaMailbox } from './service.ts';
 
 /**
  * "Done with this email" (owner's answer 3): a person says the attachments not filed are not needed, so the email may
@@ -33,9 +33,10 @@ export async function markEmailDone(
   ref: MailRef,
 ): Promise<{ email: EmailAfterFiling; attachments: AttachmentsFiled }> {
   requireFiler(ctx);
-  const m = await viaMailbox(() => mail.open(ref));
+  const left = mailboxDeadline();
+  const m = await viaMailbox(() => mail.open(ref), left());
   if (!m) throw new AppError('NOT_FOUND', EMAIL_MOVED_MESSAGE);
-  const target = await moveTarget(db, ctx, mail, m.ref);
+  const target = await moveTarget(db, ctx, mail, m.ref, left);
 
   const { itemId, owed, counts } = await db.transaction(async (tx) => {
     await lockMailItem(tx, ctx, m.key);

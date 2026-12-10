@@ -3,6 +3,7 @@ import { eq } from 'drizzle-orm';
 import { buildApp } from '../../app.ts';
 import { mailItems, organizations, users } from '../../db/schema.ts';
 import { createTestApp, TEST_ORG_ID } from '../../test/helpers.ts';
+import { MailUnavailable } from '../mail/connector.ts';
 import type { FakeMailbox } from '../mail/test/fake-mailbox.ts';
 import { runOwedMove, runOwedMoves } from './mover.ts';
 import { allItems, audits, fileFrom, inv, pdf, SLOW, trayMailbox, whereIs } from './test/tray.ts';
@@ -27,10 +28,11 @@ const MINUTE = 60_000;
 const later = (ms: number) => new Date(Date.now() + ms);
 
 /** Files the invoice of a new email while the mailbox refuses the move once, so the move is owed. */
-async function filedButNotMoved(subject = 'Invoice 2044') {
+async function filedButNotMoved(subject = 'Invoice 2044', messageId?: string) {
   const ref = fake.addEmail('INBOX', {
     from: 'billing@cedar-ridge.example',
     subject,
+    messageId,
     attachments: [{ filename: 'Invoice.pdf', mime: 'application/pdf', bytes: await pdf() }],
   });
   fake.failNextMove = true;
@@ -61,6 +63,10 @@ describe('a move that failed stays owed (spec 6.6)', () => {
       expect(await whereIs(fake, 'Invoice 2044')).toEqual([expect.objectContaining({ folder: 'RECEIVED', seen: true })]);
       const [moved] = await audits(t.db, 'mail.moved');
       expect(moved).toMatchObject({ userName: 'Test filer 1', entityId: item.id });
+      // Marking it read is recorded with the move (owner, answer 6).
+      expect(moved!.summary).toBe(
+        'The email from billing@cedar-ridge.example "Invoice 2044" moved to RECEIVED and was marked as read after Test filer 1 filed it',
+      );
       expect((await allItems(t.db))[0]).toMatchObject({ moveTo: null, moveWhen: null, moveBy: null, moveAttempts: 0, moveNextTryAt: null });
     },
     SLOW,
@@ -143,7 +149,7 @@ describe('where the retrier looks (plan D5)', () => {
       expect(move).not.toHaveBeenCalled();
       const [moved] = await audits(t.db, 'mail.moved');
       expect(moved!.summary).toBe(
-        'The email from billing@cedar-ridge.example "Invoice 2044" was already in RECEIVED after Test filer 1 filed it',
+        'The email from billing@cedar-ridge.example "Invoice 2044" was already in RECEIVED and was marked as read after Test filer 1 filed it',
       );
       expect((await allItems(t.db))[0]!.moveTo).toBeNull();
     },
@@ -194,3 +200,113 @@ describe('where the retrier looks (plan D5)', () => {
     SLOW,
   );
 });
+
+describe('which email the retrier moves (review of Task 4)', () => {
+  it(
+    'moves the email that was filed, by where it was, not a newer email with the same Message-ID',
+    async () => {
+      const { item } = await filedButNotMoved('Invoice 2044', '<resent-2044@cedar-ridge.example>');
+      fake.addEmail('INBOX', {
+        from: 'billing@cedar-ridge.example',
+        subject: 'Reminder 2044',
+        messageId: '<resent-2044@cedar-ridge.example>',
+      });
+      expect(await runOwedMove(t.db, fake, TEST_ORG_ID, item.id)).toBe('moved');
+      expect(await whereIs(fake, 'Invoice 2044')).toEqual([expect.objectContaining({ folder: 'RECEIVED', seen: true })]);
+      expect(await whereIs(fake, 'Reminder 2044')).toEqual([expect.objectContaining({ folder: 'INBOX', seen: false })]);
+    },
+    SLOW,
+  );
+
+  it(
+    'still moves an email with no Message-ID that is older than the newest emails a search looks through',
+    async () => {
+      const { item } = await filedButNotMoved();
+      expect(item.messageKey.startsWith('h:')).toBe(true);
+      fake.keyScanLimit = 2;
+      for (const n of [1, 2, 3]) fake.addEmail('INBOX', { from: 'news@harbor-mobility.example', subject: `News ${n}` });
+      expect(await runOwedMove(t.db, fake, TEST_ORG_ID, item.id)).toBe('moved');
+      expect(await whereIs(fake, 'Invoice 2044')).toEqual([expect.objectContaining({ folder: 'RECEIVED', seen: true })]);
+    },
+    SLOW,
+  );
+
+  it(
+    'never copies the email a second time when an earlier move left it in both folders; the copy in the filing folder stays',
+    async () => {
+      const { item } = await filedButNotMoved('Invoice 2044', '<half-moved@cedar-ridge.example>');
+      fake.addEmail('RECEIVED', {
+        from: 'billing@cedar-ridge.example',
+        subject: 'Invoice 2044',
+        messageId: '<half-moved@cedar-ridge.example>',
+      });
+      const move = vi.spyOn(fake, 'move');
+      expect(await runOwedMove(t.db, fake, TEST_ORG_ID, item.id)).toBe('moved');
+      expect(move).not.toHaveBeenCalled();
+      expect((await whereIs(fake, 'Invoice 2044')).map((w) => w.folder).sort()).toEqual(['INBOX', 'RECEIVED']);
+      expect((await allItems(t.db))[0]!.moveTo).toBeNull();
+    },
+    SLOW,
+  );
+});
+
+describe('after the move itself worked (review of Task 4)', () => {
+  it(
+    'records the move when only marking it read failed, and then retries only the marking',
+    async () => {
+      const { item } = await filedButNotMoved();
+      const move = vi.spyOn(fake, 'move');
+      vi.spyOn(fake, 'markSeen').mockRejectedValueOnce(new MailUnavailable('connect'));
+      expect(await runOwedMove(t.db, fake, TEST_ORG_ID, item.id)).toBe('moved');
+      expect(await whereIs(fake, 'Invoice 2044')).toEqual([expect.objectContaining({ folder: 'RECEIVED', seen: false })]);
+      const [moved] = await audits(t.db, 'mail.moved');
+      expect(moved!.summary).toBe(
+        'The email from billing@cedar-ridge.example "Invoice 2044" moved to RECEIVED after Test filer 1 filed it; it is not marked as read yet',
+      );
+      expect((await allItems(t.db))[0]).toMatchObject({ moveTo: 'RECEIVED', folder: 'RECEIVED', moveAttempts: 1 });
+
+      await runOwedMoves(t.db, fake, TEST_ORG_ID, later(MINUTE + 1000));
+      expect(move).toHaveBeenCalledTimes(1);
+      expect(await whereIs(fake, 'Invoice 2044')).toEqual([expect.objectContaining({ folder: 'RECEIVED', seen: true })]);
+      expect((await audits(t.db, 'mail.moved')).map((a) => a.summary)).toContain(
+        'The email from billing@cedar-ridge.example "Invoice 2044" in RECEIVED was marked as read after Test filer 1 filed it',
+      );
+      expect((await allItems(t.db))[0]!.moveTo).toBeNull();
+    },
+    SLOW,
+  );
+
+  it(
+    'treats an email filed in the target folder itself as moved, without sending a move',
+    async () => {
+      const { ref, item } = await filedButNotMoved();
+      await fake.move(ref, 'RECEIVED');
+      const [there] = await whereIs(fake, 'Invoice 2044');
+      await t.db
+        .update(mailItems)
+        .set({ folder: 'RECEIVED', uid: there!.ref.uid, uidValidity: there!.ref.uidValidity })
+        .where(eq(mailItems.id, item.id));
+      const move = vi.spyOn(fake, 'move');
+      expect(await runOwedMove(t.db, fake, TEST_ORG_ID, item.id)).toBe('moved');
+      expect(move).not.toHaveBeenCalled();
+      expect((await allItems(t.db))[0]!.moveTo).toBeNull();
+    },
+    SLOW,
+  );
+});
+
+it(
+  'carries on with the other owed moves when one of them fails in Manila itself',
+  async () => {
+    await filedButNotMoved('Invoice 2044');
+    await filedButNotMoved('Invoice 2045');
+    const real = t.db.transaction.bind(t.db);
+    vi.spyOn(t.db, 'transaction')
+      .mockImplementationOnce(() => Promise.reject(new Error('boom')))
+      .mockImplementation(real);
+    const results = await runOwedMoves(t.db, fake, TEST_ORG_ID, later(MINUTE + 1000));
+    expect(results).toHaveLength(2);
+    expect(await whereIs(fake, 'Invoice 2045')).toEqual([expect.objectContaining({ folder: 'RECEIVED' })]);
+  },
+  SLOW,
+);

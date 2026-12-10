@@ -9,7 +9,7 @@ import {
   type MailSummary,
   type OutgoingMail,
 } from '../connector.ts';
-import { INLINE_DESIGN_PICTURE_MAX } from '../imap.ts';
+import { INLINE_DESIGN_PICTURE_MAX, KEY_SCAN_LIMIT } from '../imap.ts';
 import { messageKey } from '../message-key.ts';
 import { receivedAt } from '../received-at.ts';
 import { cutText, htmlToPlain, PREVIEW_CHARS } from '../text.ts';
@@ -44,6 +44,8 @@ export class FakeMailbox implements MailConnector {
   sent: OutgoingMail[] = [];
   /** Every folder `find` was asked to search, in order (the owed-move retrier may search only two). */
   findLog: string[] = [];
+  /** As ImapConnector: an email with no Message-ID (an h: key) is looked for only among this many newest emails of the folder. */
+  keyScanLimit = KEY_SCAN_LIMIT;
   private folderState = new Map<string, FolderState>();
   private readonly address: string;
 
@@ -192,7 +194,9 @@ export class FakeMailbox implements MailConnector {
     this.up();
     this.findLog.push(folder);
     const f = this.folderState.get(folder);
-    const e = f?.emails.find((x) => x.key === key);
+    // As ImapConnector: the newest match wins, and an h: key is looked for only among the newest emails.
+    const newestFirst = [...(f?.emails ?? [])].sort((a, b) => b.uid - a.uid);
+    const e = (key.startsWith('h:') ? newestFirst.slice(0, this.keyScanLimit) : newestFirst).find((x) => x.key === key);
     return f && e ? { folder, uidValidity: f.uidValidity, uid: e.uid } : null;
   }
 

@@ -112,4 +112,18 @@ describe('the email saved as a PDF (plan D4)', () => {
       'Email from billing@cedar-ridge.example 2027-01-14.pdf',
     );
   });
+
+  it(
+    'stays quick on a hostile text: a 256K-character word, or 256K empty lines, takes well under a second',
+    async () => {
+      for (const text of ['x'.repeat(256 * 1024), '\n'.repeat(256 * 1024)]) {
+        const t0 = performance.now();
+        const first = await emailPdf({ ...EMAIL, text });
+        expect(performance.now() - t0).toBeLessThan(1000);
+        expect(Buffer.from(await emailPdf({ ...EMAIL, text })).equals(Buffer.from(first))).toBe(true);
+        expect((await PDFDocument.load(first)).getPageCount()).toBe(EMAIL_PDF_MAX_PAGES);
+      }
+    },
+    SLOW,
+  );
 });

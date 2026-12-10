@@ -30,7 +30,9 @@ export type OwedMoveResult = 'moved' | 'waiting' | 'stopped' | 'not_due' | 'none
 
 type Item = typeof mailItems.$inferSelect;
 type Owed = Item & { moveTo: string; moveWhen: 'now' | 'attached'; moveBy: string; moveByName: string };
-type Outcome = { done: 'moved' | 'already' | 'gone' } | { failed: MailUnavailableKind };
+/** Where the email is once it is in the target folder, and whether marking it read worked (and if not, why). */
+type InTarget = { at: MailRef | null; seen: true } | { at: MailRef | null; seen: false; kind: MailUnavailableKind };
+type Outcome = ({ done: 'moved' | 'already' } & InTarget) | { done: 'gone' } | { failed: MailUnavailableKind };
 
 /** Owed moves being tried in this process; one email is never tried twice at once. */
 const trying = new Set<string>();
@@ -50,6 +52,15 @@ async function owedUnderLock(tx: Tx, orgId: string, itemId: string): Promise<Owe
   return item?.moveTo ? (item as Owed) : null;
 }
 
+/** The next try: after a failure the wait doubles (1, 2, 4 … at most 15 minutes); after a move that worked, in a minute. */
+async function retryLater(tx: Tx, item: Owed, now: Date, failed: boolean): Promise<void> {
+  const minutes = failed ? Math.min(2 ** item.moveAttempts, LONGEST_WAIT_MINUTES) : 1;
+  await tx
+    .update(mailItems)
+    .set({ moveAttempts: item.moveAttempts + (failed ? 1 : 0), moveNextTryAt: new Date(now.getTime() + minutes * MINUTE) })
+    .where(and(eq(mailItems.id, item.id), eq(mailItems.organizationId, item.organizationId)));
+}
+
 const cleared = { moveTo: null, moveWhen: null, moveBy: null, moveByName: null, moveAttempts: 0, moveNextTryAt: null };
 
 async function finish(tx: Tx, item: Owed, action: 'mail.moved' | 'mail.not_done', summary: string): Promise<void> {
@@ -66,29 +77,59 @@ async function finish(tx: Tx, item: Owed, action: 'mail.moved' | 'mail.not_done'
   });
 }
 
-/** Asks the mailbox, in exactly two folders: where the email was filed (found: move it, then mark it read), then the target. */
+const kindOf = (e: unknown): MailUnavailableKind => (e instanceof MailUnavailable ? e.kind : 'refused');
+
+/** Marks the email read once it is in the target folder (owner's answer 6). A failure here never undoes the move. */
+async function markRead(mail: MailConnector, at: MailRef | null): Promise<InTarget> {
+  if (!at) return { at, seen: false, kind: 'refused' };
+  try {
+    return (await mail.markSeen(at)) ? { at, seen: true } : { at, seen: false, kind: 'refused' };
+  } catch (e) {
+    return { at, seen: false, kind: kindOf(e) };
+  }
+}
+
+/**
+ * Asks the mailbox, and only about two folders: where the email was filed, then the target. The email is first looked
+ * for where Manila last saw it (its folder and uid), checked to be the same email by its key; only if it is not there is
+ * it looked for by its key, in those two folders and nowhere else. An email already in the target folder (moved by
+ * someone, or left there by a move that broke off half-way) is never copied there again, and nothing is deleted.
+ */
 async function tryMove(mail: MailConnector, item: Owed, limitMs: number): Promise<Outcome> {
+  const key = item.messageKey;
+  const same = async (ref: MailRef) => ((await mail.open(ref))?.key === key ? ref : null);
+  const stored: MailRef = { folder: item.folder, uidValidity: item.uidValidity, uid: item.uid };
+  let moved = false;
   let timer: NodeJS.Timeout | undefined;
   const attempt = (async (): Promise<Outcome> => {
-    const at = await mail.find(item.folder, item.messageKey);
-    if (at) {
-      if (!(await mail.move(at, item.moveTo))) return { failed: 'refused' }; // gone from there just now: look again next time
-      const moved = await mail.find(item.moveTo, item.messageKey);
-      if (moved) await mail.markSeen(moved); // read only once it is filed and moved (owner's answer 6)
-      return { done: 'moved' };
+    if (item.folder === item.moveTo) {
+      // Filed in the target folder itself, or moved there already and only marking it read is left.
+      const there = (await same(stored)) ?? (await mail.find(item.moveTo, key));
+      return there ? { done: 'already', ...(await markRead(mail, there)) } : { done: 'gone' };
     }
-    return { done: (await mail.find(item.moveTo, item.messageKey)) ? 'already' : 'gone' };
+    const from = (await same(stored)) ?? (await mail.find(item.folder, key));
+    const there = await mail.find(item.moveTo, key);
+    if (there) return { done: 'already', ...(await markRead(mail, there)) };
+    if (!from) return { done: 'gone' };
+    if (!(await mail.move(from, item.moveTo))) return { failed: 'refused' }; // gone from there just now: look again next time
+    moved = true;
+    const at = await mail.find(item.moveTo, key).catch(() => null);
+    return { done: 'moved', ...(await markRead(mail, at)) };
   })();
   attempt.catch(() => {});
   try {
     return await Promise.race([
       attempt,
       new Promise<Outcome>((resolve) => {
-        timer = setTimeout(() => resolve({ failed: 'timeout' }), limitMs);
+        // Out of time after the move itself worked: the move is done, only marking it read is left.
+        timer = setTimeout(
+          () => resolve(moved ? { done: 'moved', at: null, seen: false, kind: 'timeout' } : { failed: 'timeout' }),
+          limitMs,
+        );
       }),
     ]);
   } catch (e) {
-    return { failed: e instanceof MailUnavailable ? e.kind : 'refused' };
+    return { failed: kindOf(e) };
   } finally {
     clearTimeout(timer);
   }
@@ -130,28 +171,52 @@ export async function runOwedMove(
     return await db.transaction(async (tx): Promise<OwedMoveResult> => {
       const item = await owedUnderLock(tx, orgId, itemId);
       if (!item || item.moveTo !== check.moveTo) return 'none';
-      const lead = `${named(item)}`;
-      if ('done' in outcome) {
-        if (outcome.done === 'gone') {
-          await finish(
-            tx,
-            item,
-            'mail.not_done',
-            `${lead} was not moved to ${item.moveTo} after ${item.moveByName} filed it: it was moved elsewhere or deleted in the mailbox`,
-          );
-          return 'stopped';
-        }
-        const how = outcome.done === 'moved' ? 'moved to' : 'was already in';
-        await finish(tx, item, 'mail.moved', `${lead} ${how} ${item.moveTo} after ${item.moveByName} filed it`);
+      const lead = named(item);
+      const by = `after ${item.moveByName} filed it`;
+      const now = opts.now ?? new Date();
+      if ('failed' in outcome) {
+        await retryLater(tx, item, now, true);
+        opts.log?.(outcome.failed);
+        return 'waiting';
+      }
+      if (outcome.done === 'gone') {
+        await finish(
+          tx,
+          item,
+          'mail.not_done',
+          `${lead} was not moved to ${item.moveTo} ${by}: it was moved elsewhere or deleted in the mailbox`,
+        );
+        return 'stopped';
+      }
+      const marked = item.folder === item.moveTo; // it was in the target folder already: only marking it read was left
+      const where = outcome.done === 'moved' ? `moved to ${item.moveTo}` : marked ? `in ${item.moveTo}` : `was already in ${item.moveTo}`;
+      if (outcome.seen) {
+        await finish(
+          tx,
+          item,
+          'mail.moved',
+          marked ? `${lead} ${where} was marked as read ${by}` : `${lead} ${where} and was marked as read ${by}`,
+        );
         return 'moved';
       }
-      const wait = Math.min(2 ** item.moveAttempts, LONGEST_WAIT_MINUTES) * MINUTE;
+      // The email is in the target folder but not marked read: the move is recorded now, and only the marking is tried again.
+      if (!marked) {
+        await recordAudit(tx, asMover(item), {
+          action: 'mail.moved',
+          entityType: 'mail_item',
+          entityId: item.id,
+          summary: `${lead} ${where} ${by}; it is not marked as read yet`,
+          before: { folder: item.folder },
+          after: { folder: item.moveTo },
+        });
+      }
       await tx
         .update(mailItems)
-        .set({ moveAttempts: item.moveAttempts + 1, moveNextTryAt: new Date((opts.now ?? new Date()).getTime() + wait) })
+        .set({ folder: item.moveTo, ...(outcome.at ? { uidValidity: outcome.at.uidValidity, uid: outcome.at.uid } : {}) })
         .where(and(eq(mailItems.id, item.id), eq(mailItems.organizationId, orgId)));
-      opts.log?.(outcome.failed);
-      return 'waiting';
+      await retryLater(tx, item, now, marked);
+      if (marked) opts.log?.(outcome.kind);
+      return 'moved';
     });
   } finally {
     trying.delete(itemId);
@@ -164,7 +229,7 @@ export async function runOwedMoves(
   mail: MailConnector,
   orgId: string,
   now: Date = new Date(),
-  log?: (kind: MailUnavailableKind) => void,
+  log?: (kind: MailUnavailableKind | 'error') => void,
 ): Promise<OwedMoveResult[]> {
   if (sweeping) return [];
   sweeping = true;
@@ -181,7 +246,15 @@ export async function runOwedMoves(
       )
       .orderBy(asc(mailItems.createdAt));
     const results: OwedMoveResult[] = [];
-    for (const { id } of due) results.push(await runOwedMove(db, mail, orgId, id, { now, log }));
+    for (const { id } of due) {
+      // One owed move that fails in Manila itself never holds up the others; it is tried again on the next pass.
+      try {
+        results.push(await runOwedMove(db, mail, orgId, id, { now, log }));
+      } catch {
+        log?.('error');
+        results.push('waiting');
+      }
+    }
     return results;
   } finally {
     sweeping = false;

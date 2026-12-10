@@ -2,10 +2,10 @@ schema_version: 1
 project_id: 'manilla'
 repository: 'untamed-jr/manilla'
 name: 'Manila'
-status: 'working'
-waiting_on: ''
+status: 'needs-you'
+waiting_on: 'Try the Inbox tray against a real test mailbox using docs/checklists/plan-4-owner-checklist.md (needs a test mailbox, the rehab forwarding address and the server mailbox settings).'
 phase: 'coding'
-version: '0.4.1'
+version: '0.5.0'
 deployment: 'none'
 summary: "Manila (working name) is a private digital filing cabinet for vendor invoices, built for Example Medical Supplies. It files invoices, receipts and credit memos by vendor and year, bundles receipts with invoices, keeps an audit trail, works on phones with a camera scan, and runs only on the company's own server. Plans 1, 1b and 2 are built and merged; Plan 3 (automatic reading of invoices) is built and about to be merged."
 current_focus: 'Plan 4 (the inbox tray): tasks 1 and 2 are done and reviewed (the owner decided that photos placed inside an email stay fileable); task 3 (labels and the classifier) is next.'

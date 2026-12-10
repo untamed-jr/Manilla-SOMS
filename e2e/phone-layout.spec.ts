@@ -115,7 +115,7 @@ test('the Menu reaches every screen and closes after a choice', async ({ page })
   await expect(nav).toBeHidden();
   await menu.tap();
   await expect(nav).toBeVisible();
-  await expect(nav.getByRole('link')).toHaveText(['Home', 'Open Bills', 'Trash']);
+  await expect(nav.getByRole('link')).toHaveText(['Home', 'Open Bills', 'Inbox', 'Trash']);
   await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible();
   await expectPhoneFriendly(page, 'the open Menu');
 
@@ -145,7 +145,7 @@ test.describe('at computer width', () => {
   test('the top bar shows its links and no Menu button', async ({ page }) => {
     await signInOnPhone(page, 'filer');
     await expect(page.getByRole('button', { name: 'Menu' })).toBeHidden();
-    await expect(page.getByRole('navigation', { name: 'Main' }).getByRole('link')).toHaveText(['Home', 'Open Bills', 'Trash']);
+    await expect(page.getByRole('navigation', { name: 'Main' }).getByRole('link')).toHaveText(['Home', 'Open Bills', 'Inbox', 'Trash']);
     await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible();
   });
 });
@@ -791,5 +791,62 @@ test.describe('a bill on hold on a phone', () => {
       .tap();
     await expect(page.getByRole('dialog', { name: 'Clear hold' })).toBeVisible();
     await expectPhoneFriendly(page, 'Clear hold question');
+  });
+});
+
+// The Inbox tray on a phone (plan 4). The emails are the test mailbox's invented ones (see e2e/server.ts); nothing here files,
+// moves or deletes one, so the 390 and the 320 project both find them. The label is changed and put back.
+test.describe('the Inbox tray', () => {
+  const emailRow = (page: Page, subject: string) => page.getByRole('button', { name: new RegExp(subject) }).first();
+
+  test('the list, an open email, its frame, Back and File this fit a phone', async ({ page }) => {
+    await signInOnPhone(page, 'filer');
+    await goTo(page, 'Inbox', 'Inbox');
+    await expect(emailRow(page, 'Invoice FH-100 from Fernhill Supply')).toBeVisible();
+    // On a phone the folders are a picker at the top, not a column.
+    await expect(page.getByLabel('Mail folder')).toBeVisible();
+    await expect(page.getByRole('navigation', { name: 'Mail folders' })).toHaveCount(0);
+    await expectPhoneFriendly(page, 'Inbox list');
+
+    await emailRow(page, 'Invoice FH-100 from Fernhill Supply').tap();
+    const view = page.getByRole('region', { name: 'Open email' });
+    await expect(view.getByRole('heading', { name: 'Invoice FH-100 from Fernhill Supply' })).toBeVisible();
+    // The email is its own view: the list is out of the way until Back.
+    await expect(page.getByRole('list', { name: 'Emails' })).toHaveCount(0);
+    await expectPhoneFriendly(page, 'An open email');
+
+    // The label: one tap opens the five, choosing one changes it, and it is put back.
+    await view.getByRole('button', { name: /^Label: Invoice/ }).tap();
+    await view.getByRole('group', { name: 'Choose a label' }).getByRole('button', { name: 'Other' }).tap();
+    await expect(view.getByRole('button', { name: /^Label: Other/ })).toBeVisible();
+    await view.getByRole('button', { name: /^Label: Other/ }).tap();
+    await view.getByRole('group', { name: 'Choose a label' }).getByRole('button', { name: 'Invoice' }).tap();
+    await expect(view.getByRole('button', { name: /^Label: Invoice/ })).toBeVisible();
+
+    // File this opens the sheet; closing it files nothing.
+    await view.getByRole('button', { name: 'File this invoice-fh-100.pdf' }).tap();
+    await expect(page.getByRole('dialog', { name: 'Add document' }).getByLabel('Invoice number')).toHaveValue('FH-100');
+    await expectSheetFitsPhone(page, 'Add document', 'File this');
+    await page.getByRole('dialog', { name: 'Add document' }).getByRole('button', { name: 'Cancel' }).tap();
+    await expect(page.getByRole('dialog')).toBeHidden();
+
+    await view.getByRole('button', { name: 'Back' }).tap();
+    await expect(page.getByRole('list', { name: 'Emails' })).toBeVisible();
+    await expect(emailRow(page, 'Invoice FH-100 from Fernhill Supply')).toBeVisible();
+
+    // An email with its own layout: the frame fits the screen, and the page does not scroll sideways.
+    await emailRow(page, 'Spring price list').tap();
+    const frame = page.locator('iframe[title="The email as the sender laid it out"]');
+    await expect(frame).toBeVisible();
+    await expect(
+      page.frameLocator('iframe[title="The email as the sender laid it out"]').getByRole('heading', { name: 'Spring price list' }),
+    ).toBeVisible();
+    // Its own colours show, and nothing in it ran.
+    const inside = page.frameLocator('iframe[title="The email as the sender laid it out"]');
+    await expect(inside.getByRole('heading', { name: 'Spring price list' })).toHaveCSS('color', 'rgb(200, 16, 46)');
+    await expect(inside.locator('body')).not.toHaveAttribute('data-ran', /./);
+    const box = (await frame.boundingBox())!;
+    expect(box.x + box.width).toBeLessThanOrEqual(page.viewportSize()!.width + 1);
+    await expectPhoneFriendly(page, 'An email with its own layout');
   });
 });

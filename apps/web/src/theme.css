@@ -1569,8 +1569,17 @@ input[type='search'] {
   font-weight: 700;
 }
 .mail-row__tick {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--target);
+  min-height: var(--target);
+  cursor: pointer;
+}
+.mail-row__tick input {
   width: 1.5rem;
   height: 1.5rem;
+  accent-color: var(--bar);
 }
 .mail-row__open {
   display: grid;

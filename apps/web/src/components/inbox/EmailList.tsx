@@ -22,13 +22,14 @@ export function EmailList({ emails, ticked, openKey, onTick, onOpen, onLabel }: 
         const key = refKey(e.ref);
         return (
           <li key={key} className="mail-row" data-open={key === openKey} data-unread={!e.seen}>
-            <input
-              type="checkbox"
-              className="mail-row__tick"
-              checked={ticked.has(key)}
-              aria-label={`Select email from ${senderOf(e)}: ${e.subject}`}
-              onChange={(ev) => onTick(e, ev.target.checked)}
-            />
+            <label className="mail-row__tick">
+              <input
+                type="checkbox"
+                checked={ticked.has(key)}
+                aria-label={`Select email from ${senderOf(e)}: ${e.subject}`}
+                onChange={(ev) => onTick(e, ev.target.checked)}
+              />
+            </label>
             <button type="button" className="mail-row__open" onClick={() => onOpen(e)}>
               <span className="mail-row__sender">{senderOf(e)}</span>
               <span className="mail-row__subject">{e.subject}</span>

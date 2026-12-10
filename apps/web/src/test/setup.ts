@@ -1,7 +1,13 @@
 import '@testing-library/jest-dom/vitest';
-import { cleanup } from '@testing-library/react';
+import { cleanup, configure } from '@testing-library/react';
 import { afterAll, afterEach, beforeAll } from 'vitest';
 import { server } from './server.ts';
+
+// How long a `findBy…` or `waitFor` waits for something that needs the mock server. The library's own 1 second is too short
+// for the first wait of a test: opening a page there is a sign-in check plus several mock-server round trips, then a
+// role query over the whole page, and on a busy machine that took 1.0 to 1.7 seconds (measured; it made the first test of
+// Inbox.file.test.tsx fail now and then). A wait that succeeds still ends the moment the thing appears, so a passing run is no slower.
+configure({ asyncUtilTimeout: 5000 });
 
 // Node's fetch cannot resolve '/api/...' on its own; the browser would resolve it against the page address.
 const realFetch = globalThis.fetch;

@@ -35,7 +35,7 @@ export type InboxFake = {
   moveResult?: { done: number; notDone: number };
   deleteResult?: { done: number; notDone: number };
   /** What reading an attachment answers (by its part id, `body` for the email itself). Without it the reader finds nothing. */
-  reading?: Reading | ((part: string) => Reading);
+  reading?: Reading | ((part: string, ref: MailRef) => Reading);
   /** What happens to the email after a filing (default `moved`; a receipt always stays until attached). */
   afterFiling?: EmailAfterFiling;
   /** How many forwards to rehab fail first, with the answer the server gives when the mail server does not confirm. */
@@ -256,7 +256,7 @@ export function inboxHandlers(opts: InboxFake, getRole: () => Role | undefined, 
       const down = mailboxDown();
       if (down) return down;
       const answer = opts.reading ?? { status: 'nothing' as const };
-      return HttpResponse.json(typeof answer === 'function' ? answer(body.part) : answer);
+      return HttpResponse.json(typeof answer === 'function' ? answer(body.part, body.ref) : answer);
     }),
     http.post('/api/inbox/file', async ({ request }) => {
       const body = (await request.json()) as { ref: MailRef; part: string; meta: Record<string, unknown> };
@@ -283,10 +283,17 @@ export function inboxHandlers(opts: InboxFake, getRole: () => Role | undefined, 
       const { document } = (await answer.json()) as { document: unknown };
       email.filedParts.push({ part: body.part, split });
       const receipt = body.meta.kind === 'receipt';
+      const after = receipt ? 'stays' : (opts.afterFiling ?? 'moved');
       if (receipt) email.state = 'receipt_waiting';
+      else if (after === 'waiting_to_move') email.state = 'waiting_to_move';
+      else if (after === 'moved') {
+        // As the server does: the filed email is in the filed folder from now on.
+        email.state = 'filed';
+        email.ref = { ...email.ref, folder: settings.mail_filed_folder };
+      }
       return HttpResponse.json({
         document,
-        email: receipt ? 'stays' : (opts.afterFiling ?? 'moved'),
+        email: after,
         attachments: { filed: email.filedParts.length, total: email.attachments.length },
       });
     }),
@@ -294,6 +301,12 @@ export function inboxHandlers(opts: InboxFake, getRole: () => Role | undefined, 
       const body = (await request.json()) as { ref: MailRef };
       sent.moveNows.push(body.ref);
       if (!allowed()) return forbidden();
+      // Its receipt is attached, so the email goes to the filed folder (as the server does).
+      const email = find(body.ref);
+      if (email) {
+        email.state = 'filed';
+        email.ref = { ...email.ref, folder: settings.mail_filed_folder };
+      }
       return HttpResponse.json({ email: 'moved' });
     }),
     http.post('/api/inbox/forward-rehab', async ({ request }) => {

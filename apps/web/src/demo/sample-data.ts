@@ -325,6 +325,7 @@ export function demoInbox(mailbox: 'ok' | 'unreachable' | 'not_set_up' = 'ok'): 
         label: 'invoice',
         state: 'filed',
         filedParts: [{ part: '2', split: null }],
+        filedAttachments: ['2'],
         seen: true,
       }),
     ],

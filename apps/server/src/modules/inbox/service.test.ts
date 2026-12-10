@@ -263,7 +263,7 @@ describe('state of an email, and other organizations', () => {
   async function fileRows(
     orgId: string,
     key: string,
-    o: { location: 'open_bills' | 'trash'; moveWhen?: 'now' | 'attached'; part?: string; split?: [number, number] },
+    o: { location: 'open_bills' | 'trash'; moveWhen?: 'now' | 'attached'; part?: string; split?: [number, number]; of?: number },
   ) {
     const [user] = await t.db
       .insert(users)
@@ -316,6 +316,7 @@ describe('state of an email, and other organizations', () => {
       part: o.part ?? '2',
       splitFirst: o.split?.[0],
       splitLast: o.split?.[1],
+      splitOf: o.split ? (o.of ?? o.split[1]) : undefined,
       documentId: d!.id,
       createdBy: user!.id,
     });
@@ -330,7 +331,11 @@ describe('state of an email, and other organizations', () => {
     const ref = fake.addEmail('INBOX', { from: 'a@x.example', subject: 's', text: 't' });
     const key = (await fake.open(ref))!.key;
     await fileRows(TEST_ORG_ID, key, { location: 'open_bills', part: '2', split: [1, 2] });
-    expect(await list()).toMatchObject({ state: 'filed', filedParts: [{ part: '2', split: { first: 1, last: 2 } }] });
+    expect(await list()).toMatchObject({
+      state: 'filed',
+      filedParts: [{ part: '2', split: { first: 1, last: 2 } }],
+      filedAttachments: ['2'],
+    });
     await t.db
       .update(mailItems)
       .set({ moveTo: 'RECEIVED', moveWhen: 'now', moveBy: (await t.db.select().from(users).limit(1))[0]!.id, moveByName: 'U' })
@@ -338,6 +343,12 @@ describe('state of an email, and other organizations', () => {
     expect(await list()).toMatchObject({ state: 'waiting_to_move' });
     await t.db.update(mailItems).set({ moveWhen: 'attached' }).where(eq(mailItems.messageKey, key));
     expect(await list()).toMatchObject({ state: 'receipt_waiting' });
+  });
+
+  it('counts an attachment as filed only when every page of it is filed', async () => {
+    const ref = fake.addEmail('INBOX', { from: 'a@x.example', subject: 's', text: 't' });
+    await fileRows(TEST_ORG_ID, (await fake.open(ref))!.key, { location: 'open_bills', part: '2', split: [1, 1], of: 2 });
+    expect(await list()).toMatchObject({ state: 'filed', filedParts: [{ part: '2', split: { first: 1, last: 1 } }], filedAttachments: [] });
   });
 
   it("a document in Manila's Trash no longer counts as filed", async () => {

@@ -81,7 +81,7 @@ export async function liveFilings(tx: Tx | Db, orgId: string, itemId: string): P
 }
 
 /** Every page of the part is filed: as one document, or as parts that together cover page 1 to its last page. */
-function partFiled(filings: LiveFiling[]): boolean {
+export function partFiled(filings: Pick<LiveFiling, 'splitFirst' | 'splitLast' | 'splitOf'>[]): boolean {
   if (filings.some((f) => f.splitFirst === null)) return true;
   const ranges = filings.map((f) => ({ first: f.splitFirst!, last: f.splitLast!, of: f.splitOf! })).sort((a, b) => a.first - b.first);
   const pages = Math.max(...ranges.map((r) => r.of));

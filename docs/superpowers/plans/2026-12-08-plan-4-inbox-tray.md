@@ -158,7 +158,7 @@ New and changed files only.
 packages/shared/src/
   errors.ts                      MAILBOX_UNAVAILABLE, EMAIL_ALREADY_FILED                         (Task 2)
   inbox.ts                       MailRef (Task 1); labels, InboxStatus, tray DTOs, Zod schemas     (Tasks 1 to 5)
-  rehab.ts                       isRehabPo, rehabPo, rehabSubject                                  (Task 5)
+  rehab.ts                       isRehabPo, rehabSubject                                         (Task 5)
   messages.ts                    tray wording                                                       (Tasks 2 to 7)
 apps/server/src/
   app.ts                         buildApp({ mail? })                                                (Task 2)
@@ -233,9 +233,9 @@ docs/checklists/plan-4-owner-checklist.md                                       
 - `message-key.test.ts`: `<ABC@x.example>` and `abc@x.example` give the same key; no Message-ID gives a stable `h:` key.
 - With a wrong password on GreenMail, `MailUnavailable` has kind `sign_in` and neither the message nor any log line contains the user name or password.
 
-- [ ] **Step 1:** Write the failing tests. **Step 2:** Run `pnpm --filter @manila/server test`: FAIL.
-- [ ] **Step 3:** Implement; add the GreenMail service (`greenmail/standalone`, a pinned tag) and `MANILA_TEST_MAIL_URL` to the `server-tests-postgres` job. **Step 4:** Run the server tests and `pnpm typecheck`: PASS; push and see the contract suite pass in CI against GreenMail.
-- [ ] **Step 5:** Commit `feat: the mail connector, a test mailbox, and a connection check`.
+- [x] **Step 1:** Write the failing tests. **Step 2:** Run `pnpm --filter @manila/server test`: FAIL.
+- [x] **Step 3:** Implement; add the GreenMail service (`greenmail/standalone`, a pinned tag) and `MANILA_TEST_MAIL_URL` to the `server-tests-postgres` job. **Step 4:** Run the server tests and `pnpm typecheck`: PASS; push and see the contract suite pass in CI against GreenMail.
+- [x] **Step 5:** Commit `feat: the mail connector, a test mailbox, and a connection check`.
 
 ### Task 2: Mail records and reading the tray
 
@@ -255,7 +255,7 @@ docs/checklists/plan-4-owner-checklist.md                                       
 
 **Tests (write first):** a Viewer gets 403 on every route; status `not_set_up` without a connector and `unreachable` with the fake switched off, and every other route answers 503 `MAILBOX_UNAVAILABLE` within 25 s; folders and a page of emails come from the fake; search narrows the page; an email filed in another organization shows as `new` here; opening an HTML-only email sends plain text; an attachment that sniffs as PDF is served inline as `application/pdf`, a `.pdf` that is really HTML is served as `application/octet-stream` download with `nosniff`; a stale reference answers 404 with `EMAIL_MOVED_MESSAGE`; the settings accept and audit the three keys and refuse a bad address; the migration applies on a real PostgreSQL 16 and the unique and check constraints hold.
 
-- [ ] **Steps 1 to 5** as Task 1, plus the PostgreSQL run. Commit `feat: the Inbox tray lists the mailbox's folders and emails`.
+- [x] **Steps 1 to 5** as Task 1, plus the PostgreSQL run. Commit `feat: the Inbox tray lists the mailbox's folders and emails`.
 
 ### Task 3: Labels and the classifier
 
@@ -309,7 +309,7 @@ docs/checklists/plan-4-owner-checklist.md                                       
 **Files:** create `packages/shared/src/rehab.ts`, `rehab.test.ts`, `inbox/actions.ts`, `inbox/actions.test.ts`; modify `inbox/routes.ts`, `bundles/suggestions.ts` and `routes.ts` (D12), `suggestions.test.ts`, `shared/inbox.ts`, `messages.ts`.
 
 **Interfaces:**
-- `isRehabPo(po: string | null): boolean`, `rehabPo(po: string): string`, `rehabSubject(vendorName: string, invoiceNumber: string, po: string | null): string` (D11).
+- `isRehabPo(po: string | null): boolean`, `rehabSubject(vendorName: string, invoiceNumber: string): string` (D11; the subject has no PO).
 - `moveEmails(db, ctx, mail, input: { refs: MailRef[]; to: string })`, `deleteEmails(db, ctx, mail, input: { refs: MailRef[]; permanently: boolean })`: 1 to 100 emails; audit first, then act, then `mail.not_done` for each that failed (D6); answer `{ done: number; notDone: number }`. `permanently: true` is refused unless the emails are already in the deleted-items folder or the mailbox has none (question 5). Moving or deleting an email that has an owed move cancels that move (recorded in the same audit entry).
 - `forwardEmail(db, ctx, mail, input: { ref: MailRef; to: string /* z.email() */ })` (question 12): subject `Fwd: <subject>`, text `---------- Forwarded message ----------` then From, Date, Subject, To lines, a blank line and the email's text; the original attachments, together at most 25 MB (more: `VALIDATION`, "These attachments are too large to forward. Forward it from the mail provider's portal."); `saveToSent: true`.
 - `forwardToRehab(db, ctx, mail, dataDir, input: { documentId: string })`: the document must be this organization's invoice, not in the Trash; `rehab_forward_address` must be set (else `VALIDATION`, "The rehab forwarding address is not set. An Admin sets it in Inbox settings."); the subject from `rehabSubject`; the text `Invoice attached.`; the stored file attached under its stored name. Answers `{ sent: true }` only after `send` resolves.
@@ -358,7 +358,7 @@ docs/checklists/plan-4-owner-checklist.md                                       
 - **Attach to bills** (spec 6.3) opens the same dialog with Receipt chosen (for `part: 'body'`, the file named "The email itself, saved as a PDF"); after the receipt saves, the existing `AttachWaitingReceiptDialog` opens for that receipt (Suggested and **Accept suggestions** as in Plan 3; the server now adds the email's words). When the bundle is filed the screen calls `move-now` for the email and refreshes the tray. Cancelling leaves the receipt in Receipts waiting and the email tagged **Receipt saved, waiting to be attached**.
 - An attachment already filed shows **Filed** instead of **File this**; an `EMAIL_ALREADY_FILED` answer shows its message and refreshes.
 
-**Tests (write first):** File this reads through the tray route and fills the boxes with Read by Manila; Save sends `/api/inbox/file` with `ref` and `part` and no upload key; a vendor question and a folder question are asked and repeated with the answers; the three `email` outcomes show their sentences; a split offer saves part 1 then part 2 through the tray route; the rehab box is ticked for `12345PM` and not for `4417-3`, shows the subject `… PO # 12345-PM`, and is not shown for a credit memo, an Add document upload, or an empty address; a failed forward shows **Try again** and never "Sent."; Attach to bills on a body-only email saves the email PDF as a receipt and then opens the attach window with suggestions; cancelling the attach shows the receipt-waiting tag; a held bill in the attach window cannot be ticked (Plan 3 behaviour unchanged).
+**Tests (write first):** File this reads through the tray route and fills the boxes with Read by Manila; Save sends `/api/inbox/file` with `ref` and `part` and no upload key; a vendor question and a folder question are asked and repeated with the answers; the three `email` outcomes show their sentences; a split offer saves part 1 then part 2 through the tray route; the rehab box is ticked for `12345PM` and not for `4417-3`, shows the subject `VENDOR INVOICE # <number>` (no PO), and is not shown for a credit memo, an Add document upload, or an empty address; a failed forward shows **Try again** and never "Sent."; Attach to bills on a body-only email saves the email PDF as a receipt and then opens the attach window with suggestions; cancelling the attach shows the receipt-waiting tag; a held bill in the attach window cannot be ticked (Plan 3 behaviour unchanged).
 
 - [x] **Steps 1 to 5** with `pnpm --filter @manila/web test`. Commit `feat: File this and Attach to bills from the Inbox tray`.
 
@@ -390,6 +390,8 @@ docs/checklists/plan-4-owner-checklist.md                                       
 ## Carry-overs from reviews
 
 (Filled in while building.)
+
+- **Final review (December 10, 2026):** migration 0013's `mail_filings_split_shape` does not refuse a split range whose `split_of` is empty (the comparison is unknown, so it passes); the migration is applied and left as is, `docs/BACKEND_SCHEMA.md` now says so, and a later migration may tighten it.
 
 - **Task 2 (December 9, 2026, owner's decision):** a picture inside an email with a Content-ID and no `attachment` disposition is hidden from the attachment list only when it is under 50 KB (a logo or signature image); a larger one (a phone photo of a receipt, as Apple Mail and Gmail send them) is listed and fileable, named `picture.<ext>` when it has no file name. Task 4 must file such a photo like any attachment, and spec 6.3's "no attachment" path does not apply to an email that has one.
 - **Task 5 review (December 10, 2026):** a person's move or delete cancels an owed move before the mailbox is asked, so if that action then fails, the filed email stays where it is and is not moved automatically afterwards. The owner is to be told.

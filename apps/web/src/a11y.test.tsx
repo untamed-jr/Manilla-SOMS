@@ -53,6 +53,7 @@ describe('keyboard and screen reader basics', () => {
             subject: 'Invoice 100',
             attachments: [{ part: '2', filename: 'inv-100.pdf', mime: 'application/pdf', size: 52_000 }],
             filedParts: [{ part: '2', split: null }],
+            filedAttachments: ['2'],
             html: { srcdoc: '<p>x</p>', sandbox: 'allow-popups', csp: "default-src 'none'", remotePictures: 2, picturesShown: false },
           },
         ],

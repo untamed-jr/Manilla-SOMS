@@ -78,9 +78,9 @@ export function useChangeLabel() {
 }
 
 /** An email with attachments that are neither filed nor marked "Done with this email": Manila warns before it is moved (owner's answer 3). */
-export function hasUnfiledAttachments(e: Pick<TrayEmail, 'attachments' | 'filedParts' | 'done'>): boolean {
+export function hasUnfiledAttachments(e: Pick<TrayEmail, 'attachments' | 'filedAttachments' | 'done'>): boolean {
   if (e.done || e.attachments.length === 0) return false;
-  return new Set(e.filedParts.map((p) => p.part)).size < e.attachments.length;
+  return e.filedAttachments.length < e.attachments.length;
 }
 
 /** The mail settings a filing needs. They come with the Inbox status, which Filers can read (the settings page is Admin-only). */

@@ -222,6 +222,16 @@ describe('File this: from an attachment', () => {
     expect(row.queryByRole('button', { name: /File this/ })).not.toBeInTheDocument();
   });
 
+  it('still offers File this and Done when only part 1 of a 2-part PDF is saved', async () => {
+    const partly = { ...INVOICE_EMAIL, filedParts: [{ part: '2', split: { first: 1, last: 1 } }], filedAttachments: [] };
+    const { view } = await openEmail('Invoice 123456', 'filer', {}, [partly]);
+    const row = within(attachmentRow(view, 'inv-123456.pdf'));
+    expect(row.queryByText(FILED_TAG)).not.toBeInTheDocument();
+    expect(row.getByRole('button', { name: /File this/ })).toBeInTheDocument();
+    expect(screen.getByText('0 of 2 attachments filed.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Done with this email' })).toBeInTheDocument();
+  });
+
   it('shows the already-filed message and reads the tray again', async () => {
     const { sent, user, view } = await openEmail('Invoice 123456', 'filer', {
       inbox: { refusal: { code: 'EMAIL_ALREADY_FILED', message: EMAIL_ALREADY_FILED_MESSAGE, status: 409 } },

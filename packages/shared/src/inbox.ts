@@ -57,6 +57,8 @@ export type TrayEmail = {
   /** A person pressed "Done with this email": attachments not filed are not needed (owner's answer 3). */
   done: boolean;
   filedParts: { part: string; split: { first: number; last: number } | null }[];
+  /** The attachments (part ids) the server counts as filed: every page of each is filed. The screen shows this and does not work it out. */
+  filedAttachments: string[];
 };
 export type TrayEmailOpen = TrayEmail & { text: string; textCut: boolean; html: EmailHtml | null };
 

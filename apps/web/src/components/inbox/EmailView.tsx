@@ -164,7 +164,7 @@ function EmailBody({ email, onShowPictures }: { email: TrayEmailOpen; onShowPict
 /** How many attachments are filed, and "Done with this email" for the rest (owner's answer 3). */
 function Progress({ email }: { email: TrayEmailOpen }) {
   const client = useQueryClient();
-  const filed = new Set(email.filedParts.map((p) => p.part)).size;
+  const filed = email.filedAttachments.length;
   const total = email.attachments.length;
   const done = useMutation({
     mutationFn: () => api.post('/api/inbox/done', { ref: email.ref }),

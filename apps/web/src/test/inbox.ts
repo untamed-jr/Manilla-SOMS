@@ -71,6 +71,8 @@ export function fakeEmail(o: FakeEmail): TrayEmailOpen {
     state: 'new',
     done: false,
     filedParts: [],
+    // Unless a test says otherwise, a whole document filed counts as the attachment filed (as the server decides).
+    filedAttachments: (o.filedParts ?? []).filter((f) => f.split === null).map((f) => f.part),
     text: 'Please find the invoice attached.',
     textCut: false,
     html: null,
@@ -246,7 +248,7 @@ export function inboxHandlers(opts: InboxFake, getRole: () => Role | undefined, 
       if (email) email.done = true;
       return HttpResponse.json({
         email: 'stays',
-        attachments: { filed: email?.filedParts.length ?? 0, total: email?.attachments.length ?? 0 },
+        attachments: { filed: email?.filedAttachments.length ?? 0, total: email?.attachments.length ?? 0 },
       });
     }),
     http.post('/api/inbox/read', async ({ request }) => {
@@ -282,6 +284,8 @@ export function inboxHandlers(opts: InboxFake, getRole: () => Role | undefined, 
       if (!answer.ok) return answer;
       const { document } = (await answer.json()) as { document: unknown };
       email.filedParts.push({ part: body.part, split });
+      // The server counts a part filed once every page is: a whole document counts at once, a split part never does here.
+      if (!split) email.filedAttachments.push(body.part);
       const receipt = body.meta.kind === 'receipt';
       const after = receipt ? 'stays' : (opts.afterFiling ?? 'moved');
       if (receipt) email.state = 'receipt_waiting';
@@ -294,7 +298,7 @@ export function inboxHandlers(opts: InboxFake, getRole: () => Role | undefined, 
       return HttpResponse.json({
         document,
         email: after,
-        attachments: { filed: email.filedParts.length, total: email.attachments.length },
+        attachments: { filed: email.filedAttachments.length, total: email.attachments.length },
       });
     }),
     http.post('/api/inbox/move-now', async ({ request }) => {

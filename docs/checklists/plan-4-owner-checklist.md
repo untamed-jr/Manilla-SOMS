@@ -39,7 +39,7 @@ You are the one who needs to arrange the mailbox. The person who runs the server
 
 ### What to get ready (you and your mail provider)
 
-1. **A test mailbox** at your mail provider, with its own address (for example `manila-test@yourcompany.com`). Ask your provider to make one. It can be removed afterwards.
+1. **A test mailbox** at your mail provider, with its own address (for example `manila-test@example.com`). Ask your provider to make one. It can be removed afterwards.
 2. **Ask your mail provider these questions** and write the answers down:
    - Can a program sign in to this mailbox with its normal password, or does the provider require a separate **"app password"** made just for programs? (If an app password is needed, the provider's website has a place to make one. It is a long password, shown once.)
    - What are the provider's **IMAP** server name and **SMTP** server name? (They look like `mail.yourprovider.com`.) Manila uses IMAP port 993 and SMTP port 465, both encrypted.

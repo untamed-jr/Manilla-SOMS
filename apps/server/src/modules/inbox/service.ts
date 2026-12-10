@@ -24,6 +24,7 @@ import { sniffMime, type StoredMime } from '../files/sniff.ts';
 import { MailUnavailable, type MailConnector, type MailMessage, type MailSummary } from '../mail/connector.ts';
 import { cleanEmailHtml, pictureMime } from './html.ts';
 import { manilaLabel, setLabel, shownLabel } from './labels.ts';
+import { partFiled } from './mail-items.ts';
 
 /** The mailbox of this installation: the connector (null when it is not set up), its address, and whether its settings are incomplete. */
 export type MailSetup = { connector: MailConnector | null; address?: string | null; incomplete?: boolean };
@@ -98,6 +99,7 @@ async function trayEmails(db: Db, ctx: Ctx, messages: MailSummary[]): Promise<Tr
           part: mailFilings.part,
           first: mailFilings.splitFirst,
           last: mailFilings.splitLast,
+          of: mailFilings.splitOf,
           documentId: documents.id,
         })
         .from(mailItems)
@@ -132,6 +134,9 @@ async function trayEmails(db: Db, ctx: Ctx, messages: MailSummary[]): Promise<Tr
       ...shown,
       state: !live.length ? 'new' : owed === 'now' ? 'waiting_to_move' : owed === 'attached' ? 'receipt_waiting' : 'filed',
       done: (mine[0]?.doneAt ?? null) !== null,
+      filedAttachments: [...new Set(live.map((r) => r.part!))].filter((p) =>
+        partFiled(live.filter((r) => r.part === p).map((r) => ({ splitFirst: r.first, splitLast: r.last, splitOf: r.of }))),
+      ),
       filedParts: live.map((r) => ({
         part: r.part!,
         split: r.first !== null && r.last !== null ? { first: r.first, last: r.last } : null,

@@ -18,7 +18,7 @@ type Props = {
 
 /** One attachment: its name, size, whether it is filed, Open, and File this (and, on a receipt, Attach to bills). */
 export function AttachmentRow({ email, attachment, onFile }: Props) {
-  const filed = email.filedParts.some((p) => p.part === attachment.part);
+  const filed = email.filedAttachments.includes(attachment.part);
   const fileable = isDocumentAttachment(attachment);
   return (
     <li className="mail-attachment">

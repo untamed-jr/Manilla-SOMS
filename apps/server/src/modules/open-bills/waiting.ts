@@ -35,7 +35,13 @@ export async function countOpenBills(db: Db, ctx: Ctx): Promise<{ openBills: num
     .select({ n: count() })
     .from(documents)
     .innerJoin(vendors, and(eq(vendors.id, documents.vendorId), eq(vendors.organizationId, ctx.orgId)))
-    .where(and(eq(documents.organizationId, ctx.orgId), inArray(documents.type, ['invoice', 'credit_memo']), eq(documents.location, 'open_bills')));
+    .where(
+      and(
+        eq(documents.organizationId, ctx.orgId),
+        inArray(documents.type, ['invoice', 'credit_memo']),
+        eq(documents.location, 'open_bills'),
+      ),
+    );
   let receiptsWaiting: number | null = null;
   if (mayFile(ctx)) {
     const [waiting] = await db

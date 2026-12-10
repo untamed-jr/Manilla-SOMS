@@ -34,14 +34,30 @@ export function ReceiptsWaiting({ receipts, onAttach, onSaved }: Props) {
             <div className="bill__main">
               <span className="bill__number">{r.vendorName}</span>
               <dl className="facts">
-                {r.docDate && <div className="facts__item"><dt>Payment date</dt><dd>{formatDate(r.docDate)}</dd></div>}
-                {r.totalCents !== null && <div className="facts__item"><dt>Amount</dt><dd className="mono"><Amount cents={r.totalCents} /></dd></div>}
+                {r.docDate && (
+                  <div className="facts__item">
+                    <dt>Payment date</dt>
+                    <dd>{formatDate(r.docDate)}</dd>
+                  </div>
+                )}
+                {r.totalCents !== null && (
+                  <div className="facts__item">
+                    <dt>Amount</dt>
+                    <dd className="mono">
+                      <Amount cents={r.totalCents} />
+                    </dd>
+                  </div>
+                )}
               </dl>
             </div>
             <SplitFrom document={r} canOpen />
             <div className="bill__actions">
               <a href={fileHref(`/api/documents/${r.id}/file`)} target={fileLinkTarget()} rel="noopener noreferrer" className="bill__link">
-                Open original<span className="sr-only"> of {nameOf(r)} {fileLinkNote()}</span>
+                Open original
+                <span className="sr-only">
+                  {' '}
+                  of {nameOf(r)} {fileLinkNote()}
+                </span>
               </a>
               <button type="button" className="button" onClick={() => onAttach(r)}>
                 Attach to bills<span className="sr-only"> {nameOf(r)}</span>

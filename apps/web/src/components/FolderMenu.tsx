@@ -73,13 +73,21 @@ export function FolderMenu({ folderTitle, archived, canEdit, canRename, canDelet
       </button>
       {open && (
         <div id={listId} ref={list} className="folder-menu__list">
-          {canEdit && canRename && <button type="button" className="folder-menu__item" onClick={choose(onRename)}>Rename</button>}
+          {canEdit && canRename && (
+            <button type="button" className="folder-menu__item" onClick={choose(onRename)}>
+              Rename
+            </button>
+          )}
           {canEdit && (
             <button type="button" className="folder-menu__item" onClick={choose(onToggleArchive)}>
               {archived ? 'Restore' : 'Archive'}
             </button>
           )}
-          {canDelete && <button type="button" className="folder-menu__item" onClick={choose(onDelete)}>Delete</button>}
+          {canDelete && (
+            <button type="button" className="folder-menu__item" onClick={choose(onDelete)}>
+              Delete
+            </button>
+          )}
         </div>
       )}
     </div>

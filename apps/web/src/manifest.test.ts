@@ -7,8 +7,15 @@ import { PRODUCT_NAME } from './config.ts';
 const web = join(__dirname, '..');
 const read = (path: string) => readFileSync(join(web, path), 'utf8');
 const manifest = JSON.parse(read('public/manifest.webmanifest')) as {
-  id: string; name: string; short_name: string; start_url: string; scope: string; display: string;
-  background_color: string; theme_color: string; icons: { src: string; sizes: string; type: string; purpose: string }[];
+  id: string;
+  name: string;
+  short_name: string;
+  start_url: string;
+  scope: string;
+  display: string;
+  background_color: string;
+  theme_color: string;
+  icons: { src: string; sizes: string; type: string; purpose: string }[];
 };
 const index = read('index.html');
 const metaContent = (name: string) => new RegExp(`<meta\\s+name="${name}"\\s+content="([^"]*)"`).exec(index)?.[1];
@@ -46,7 +53,14 @@ describe('the app manifest and the home page', () => {
   });
 
   it('opens full screen, with no outside address and no service worker', () => {
-    expect(manifest).toMatchObject({ id: '/', start_url: '/', scope: '/', display: 'standalone', background_color: '#e7e3da', theme_color: '#2f363c' });
+    expect(manifest).toMatchObject({
+      id: '/',
+      start_url: '/',
+      scope: '/',
+      display: 'standalone',
+      background_color: '#e7e3da',
+      theme_color: '#2f363c',
+    });
     expect(JSON.stringify(manifest)).not.toMatch(/https?:|serviceworker|shortcuts/i);
     expect(metaContent('apple-mobile-web-app-capable')).toBe('yes');
     expect(metaContent('mobile-web-app-capable')).toBe('yes');

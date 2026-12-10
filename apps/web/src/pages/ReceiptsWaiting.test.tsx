@@ -34,7 +34,12 @@ const dialog = () => within(screen.getByRole('dialog'));
 
 describe('Receipts waiting on Home', () => {
   it('shows "2 receipts waiting" on the Open Bills folder', async () => {
-    useFakeApi({ user: makeUser('filer'), years: [{ year: 2027, status: 'open', folderCount: 1 }], openBills: 7, receiptsWaiting: [...receipts(), ...receipts()] });
+    useFakeApi({
+      user: makeUser('filer'),
+      years: [{ year: 2027, status: 'open', folderCount: 1 }],
+      openBills: 7,
+      receiptsWaiting: [...receipts(), ...receipts()],
+    });
     renderApp('/');
     const folder = await within(await screen.findByRole('main')).findByRole('link', { name: /Open Bills/ });
     await waitFor(() => expect(folder).toHaveTextContent('7 open'));
@@ -42,7 +47,12 @@ describe('Receipts waiting on Home', () => {
   });
 
   it('says "1 receipt waiting" for one, and nothing for none', async () => {
-    useFakeApi({ user: makeUser('admin'), years: [{ year: 2027, status: 'open', folderCount: 1 }], openBills: 3, receiptsWaiting: receipts() });
+    useFakeApi({
+      user: makeUser('admin'),
+      years: [{ year: 2027, status: 'open', folderCount: 1 }],
+      openBills: 3,
+      receiptsWaiting: receipts(),
+    });
     const view = renderApp('/');
     expect(await within(await screen.findByRole('main')).findByRole('link', { name: /Open Bills.*1 receipt waiting/ })).toBeInTheDocument();
     view.unmount();
@@ -54,7 +64,13 @@ describe('Receipts waiting on Home', () => {
   });
 
   it('does not tell a viewer about waiting receipts', async () => {
-    useFakeApi({ user: makeUser('viewer'), years: [{ year: 2027, status: 'open', folderCount: 1 }], openBills: bills(), receiptsWaiting: receipts(), viewersSeeOpenBills: true });
+    useFakeApi({
+      user: makeUser('viewer'),
+      years: [{ year: 2027, status: 'open', folderCount: 1 }],
+      openBills: bills(),
+      receiptsWaiting: receipts(),
+      viewersSeeOpenBills: true,
+    });
     renderApp('/');
     const folder = await within(await screen.findByRole('main')).findByRole('link', { name: /Open Bills/ });
     await waitFor(() => expect(folder).toHaveTextContent('4 open'));
@@ -126,7 +142,7 @@ describe('Attach to bills', () => {
   }
   const tick = (user: ReturnType<typeof userEvent.setup>, name: RegExp | string) => user.click(dialog().getByRole('checkbox', { name }));
 
-  it('names the receipt and lists only that vendor\'s open credit memos (on top) and invoices, unticked', async () => {
+  it("names the receipt and lists only that vendor's open credit memos (on top) and invoices, unticked", async () => {
     await openAttach();
     expect(screen.getByRole('heading', { name: 'Attach to bills' })).toBeInTheDocument();
     expect(dialog().getByText('Receipt from Palmwood paid on Jan 14, 2027 for $4,210.00. Tick the bills it paid.')).toBeInTheDocument();
@@ -206,7 +222,9 @@ describe('Attach to bills', () => {
     await user.click(dialog().getByRole('button', { name: 'Attach and file' }));
     expect(await screen.findByRole('heading', { name: 'Amounts do not match' })).toBeInTheDocument();
     expect(
-      screen.getByText('The receipt says $4,210.00, but the bills you ticked come to $500.50 (invoices $1,000.50 minus credits $500.00). Attach anyway?'),
+      screen.getByText(
+        'The receipt says $4,210.00, but the bills you ticked come to $500.50 (invoices $1,000.50 minus credits $500.00). Attach anyway?',
+      ),
     ).toBeInTheDocument();
     expect(sent.bills.bundleRequests).toHaveLength(1);
     expect(sent.bills.bundleRequests[0]!.body).not.toHaveProperty('confirmAmountMismatch');
@@ -225,14 +243,17 @@ describe('Attach to bills', () => {
     expect(dialog().getByRole('checkbox', { name: /INV-200/ })).toBeChecked();
   });
 
-  it('offers the vendor\'s other waiting receipts, unticked, and asks the receipts question when one is ticked', async () => {
-    const { sent, user } = await openAttach({
-      receiptsWaiting: [
-        { id: 'r-palmwood', vendorName: 'Palmwood', docDate: '2027-01-14', totalCents: 200000 },
-        { id: 'r-second', vendorName: 'Palmwood', docDate: '2027-01-20', totalCents: 221000, originalName: 'second.pdf' },
-        { id: 'r-other', vendorName: 'Ironbark', docDate: '2027-01-21', totalCents: 5, originalName: 'other-vendor.pdf' },
-      ],
-    }, 1);
+  it("offers the vendor's other waiting receipts, unticked, and asks the receipts question when one is ticked", async () => {
+    const { sent, user } = await openAttach(
+      {
+        receiptsWaiting: [
+          { id: 'r-palmwood', vendorName: 'Palmwood', docDate: '2027-01-14', totalCents: 200000 },
+          { id: 'r-second', vendorName: 'Palmwood', docDate: '2027-01-20', totalCents: 221000, originalName: 'second.pdf' },
+          { id: 'r-other', vendorName: 'Ironbark', docDate: '2027-01-21', totalCents: 5, originalName: 'other-vendor.pdf' },
+        ],
+      },
+      1,
+    );
     const others = dialog().getByRole('checkbox', { name: /second\.pdf/ });
     expect(others).not.toBeChecked();
     expect(dialog().queryByText(/other-vendor/)).not.toBeInTheDocument();
@@ -264,8 +285,14 @@ describe('Attach to bills', () => {
     expect(first).toMatchObject({ receiptIds: ['r-palmwood', 'r-second'] });
 
     // Someone else uses the other receipt and the credit memo while the question is open, and both lists are read again.
-    sent.model.unattached.splice(sent.model.unattached.findIndex((d) => d.id === 'r-second'), 1);
-    sent.model.openBills.splice(sent.model.openBills.findIndex((d) => d.invoiceNumber === 'CM-1'), 1);
+    sent.model.unattached.splice(
+      sent.model.unattached.findIndex((d) => d.id === 'r-second'),
+      1,
+    );
+    sent.model.openBills.splice(
+      sent.model.openBills.findIndex((d) => d.invoiceNumber === 'CM-1'),
+      1,
+    );
     const reads = sent.bills.waitingRequests;
     act(() => {
       focusManager.setFocused(false);
@@ -376,7 +403,10 @@ describe('Suggested bills in Attach to bills (spec 5.4)', () => {
     await dialog().findByText('INV-100', { exact: false });
     return page;
   }
-  const names = () => dialog().getAllByRole('checkbox').map((b) => b.closest('label')?.textContent ?? '');
+  const names = () =>
+    dialog()
+      .getAllByRole('checkbox')
+      .map((b) => b.closest('label')?.textContent ?? '');
 
   it('puts the suggested bill on top with the Suggested tag, ticks nothing, and Accept suggestions ticks only the suggested ones', async () => {
     const { sent, user } = await open({ reader: { suggestions: { 'r-palmwood': { invoiceIds: ['b-200'], creditMemoIds: [] } } } });
@@ -384,7 +414,11 @@ describe('Suggested bills in Attach to bills (spec 5.4)', () => {
     expect(names()[0]).toContain('INV-200');
     expect(names()[0]).toContain('Suggested');
     expect(dialog().getAllByText('Suggested')).toHaveLength(1);
-    expect(dialog().getAllByRole('checkbox').every((b) => !(b as HTMLInputElement).checked)).toBe(true);
+    expect(
+      dialog()
+        .getAllByRole('checkbox')
+        .every((b) => !(b as HTMLInputElement).checked),
+    ).toBe(true);
     expect(dialog().getByText('Nothing ticked yet.')).toBeInTheDocument();
     await user.click(dialog().getByRole('button', { name: 'Accept suggestions' }));
     expect(dialog().getByRole('checkbox', { name: /INV-200/ })).toBeChecked();
@@ -410,7 +444,18 @@ describe('Suggested bills in Attach to bills (spec 5.4)', () => {
 
 describe('A receipt that was split from a PDF', () => {
   it('says which pages of which file it was made from, with a link to the original', async () => {
-    await openPage('filer', { receiptsWaiting: [{ id: 'r-split', vendorName: 'Palmwood', docDate: '2027-01-14', totalCents: 1000, originalName: 'part.pdf', splitFrom: { first: 2, last: 3, originalName: 'bundle.pdf' } }] });
+    await openPage('filer', {
+      receiptsWaiting: [
+        {
+          id: 'r-split',
+          vendorName: 'Palmwood',
+          docDate: '2027-01-14',
+          totalCents: 1000,
+          originalName: 'part.pdf',
+          splitFrom: { first: 2, last: 3, originalName: 'bundle.pdf' },
+        },
+      ],
+    });
     expect(await screen.findByText('Made from pages 2 to 3 of bundle.pdf')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Open the original/ })).toHaveAttribute('href', '/api/documents/r-split/original');
   });

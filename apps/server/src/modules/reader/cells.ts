@@ -46,7 +46,12 @@ export function buildDoc(words: Word[]): Doc {
   for (const line of linesOf(dedupe(words))) {
     const cells = line.cells.map((c) => ({ ...c, text: clean(c.text) })).filter((c) => c.text !== '');
     if (cells.length === 0 || MASKED_CARD.test(cells.map((c) => c.text).join(' '))) continue; // card details never reach a field
-    lines.push({ page: line.page, y: line.y, header: false, cells: cells.map((c) => ({ ...c, tokens: tokensOf(c.text), labelLike: false })) });
+    lines.push({
+      page: line.page,
+      y: line.y,
+      header: false,
+      cells: cells.map((c) => ({ ...c, tokens: tokensOf(c.text), labelLike: false })),
+    });
   }
   const matches: Match[] = [];
   lines.forEach((line, li) => line.cells.forEach((cell, ci) => scanCell(lines, li, ci, cell, matches)));
@@ -56,7 +61,12 @@ export function buildDoc(words: Word[]): Doc {
 
 /** A glyph read as no character (some PDFs print a dash as one) is dropped, leaving the words around it apart. */
 function clean(text: string): string {
-  return /[\u0000-\u001f\u007f]/.test(text) ? text.replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim() : text;
+  return /[\u0000-\u001f\u007f]/.test(text)
+    ? text
+        .replace(/[\u0000-\u001f\u007f]+/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim()
+    : text;
 }
 
 /** Words drawn twice a fraction of a point apart (fake bold type) are kept once. */
@@ -98,14 +108,15 @@ function scanCell(lines: L[], li: number, ci: number, cell: C, matches: Match[])
   const above = labelAbove(lines, li, cell);
   if (above) {
     cell.labelLike = true;
-    if (!('other' in above.roles) && matches.length < MAX_MATCHES) matches.push({ li, ci, start: 0, end: cell.tokens.length, key: above.key, roles: above.roles, rest: '' });
+    if (!('other' in above.roles) && matches.length < MAX_MATCHES)
+      matches.push({ li, ci, start: 0, end: cell.tokens.length, key: above.key, roles: above.roles, rest: '' });
     return;
   }
   // Labels are looked for among the first MAX_CELL_TOKENS words only, each word normalised once, and only from a word
   // starting with a letter (every label does), so a cell of many tiny words stays cheap.
   const keys = cell.tokens.slice(0, MAX_CELL_TOKENS).map(normalizeLabel);
   const found: Match[] = [];
-  for (let i = 0; i < keys.length; ) {
+  for (let i = 0; i < keys.length;) {
     if (!/^[a-z]/.test(keys[i]!)) {
       i++;
       continue;

@@ -34,6 +34,8 @@ describe('error mapping', () => {
       BILL_ON_HOLD: 409,
       TOO_MANY_ATTEMPTS: 429,
       SERVICE_BUSY: 503,
+      MAILBOX_UNAVAILABLE: 503,
+      EMAIL_ALREADY_FILED: 409,
       INTERNAL: 500,
     };
     expect(Object.keys(expected).sort()).toEqual([...ERROR_CODES].sort());
@@ -96,7 +98,7 @@ describe('error mapping', () => {
   });
 
   // Relies on Fastify's default 1 MB bodyLimit; revisit if buildApp ever sets its own.
-  it('maps Fastify\'s payload-too-large to 413 FILE_TOO_LARGE', async () => {
+  it("maps Fastify's payload-too-large to 413 FILE_TOO_LARGE", async () => {
     const t = await createTestApp();
     close = t.close;
     t.app.post('/test/big', async () => ({ ok: true }));

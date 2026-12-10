@@ -16,7 +16,12 @@ import { usePageTitle } from '../usePageTitle.ts';
 /** How long typing must pause before the server is asked. */
 const TYPING_PAUSE_MS = 150;
 
-type DialogState = { kind: 'new' } | { kind: 'archive'; folder: FolderListItem } | { kind: 'rename'; folder: FolderListItem } | { kind: 'delete'; folder: FolderListItem } | null;
+type DialogState =
+  | { kind: 'new' }
+  | { kind: 'archive'; folder: FolderListItem }
+  | { kind: 'rename'; folder: FolderListItem }
+  | { kind: 'delete'; folder: FolderListItem }
+  | null;
 
 function listPath(year: number, p: { archived: boolean; q: string; letter: string | null }): string {
   const query = new URLSearchParams();
@@ -30,7 +35,9 @@ function Message({ error, retry }: { error: Error; retry: () => void }) {
   return (
     <div role="alert" className="message message--error">
       <p>{error.message}</p>
-      <button type="button" className="button" onClick={retry}>Try again</button>
+      <button type="button" className="button" onClick={retry}>
+        Try again
+      </button>
     </div>
   );
 }
@@ -93,7 +100,9 @@ export function Drawer() {
       <>
         <h1>{yearText}</h1>
         <p className="card">There is no drawer for {yearText} yet.</p>
-        <p><Link to="/">Back to the cabinet</Link></p>
+        <p>
+          <Link to="/">Back to the cabinet</Link>
+        </p>
       </>
     );
   }
@@ -103,23 +112,40 @@ export function Drawer() {
   const total = all.data?.length ?? 0;
   return (
     <>
-      <p className="crumb"><Link to="/">Back to the cabinet</Link></p>
+      <p className="crumb">
+        <Link to="/">Back to the cabinet</Link>
+      </p>
       <div className="page-head">
         <h1>{year}</h1>
         {yearInfo?.status === 'closed' && <span className="tag">Closed</span>}
         {canEdit && open && (
-          <button type="button" className="button page-head__action" onClick={() => setDialog({ kind: 'new' })}>+ New folder</button>
+          <button type="button" className="button page-head__action" onClick={() => setDialog({ kind: 'new' })}>
+            + New folder
+          </button>
         )}
       </div>
 
       {years.isError && <Message error={years.error} retry={() => void years.refetch()} />}
-      {notice && <p role="alert" className="message message--error">{notice}</p>}
+      {notice && (
+        <p role="alert" className="message message--error">
+          {notice}
+        </p>
+      )}
 
       {yearInfo && (
         <>
           <label className="field">
             <span>Find a vendor folder</span>
-            <input type="search" value={text} onChange={(e) => setText(e.target.value)} autoComplete="off" enterKeyHint="search" autoCapitalize="none" autoCorrect="off" spellCheck={false} />
+            <input
+              type="search"
+              value={text}
+              onChange={(e) => setText(e.target.value)}
+              autoComplete="off"
+              enterKeyHint="search"
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
+            />
           </label>
           <LetterStrip available={available} selected={letter} onSelect={setLetter} />
           <label className="check">
@@ -138,7 +164,11 @@ export function Drawer() {
           {all.isError && <Message error={all.error} retry={() => void all.refetch()} />}
           {refreshing && <p role="status">Loading the folders…</p>}
           {narrowed && found.isError && <Message error={found.error} retry={() => void found.refetch()} />}
-          {all.data && total > 0 && shown && !refreshing && <p className="muted" role="status">Showing {shown.length} of {total} folders</p>}
+          {all.data && total > 0 && shown && !refreshing && (
+            <p className="muted" role="status">
+              Showing {shown.length} of {total} folders
+            </p>
+          )}
           {all.data && total === 0 && (
             <p className="card">
               {archived
@@ -146,7 +176,9 @@ export function Drawer() {
                 : `This drawer has no folders yet.${canEdit ? ' Use + New folder to add one.' : ''}`}
             </p>
           )}
-          {total > 0 && shown?.length === 0 && !refreshing && !found.isError && <p className="card">No folders match. Try fewer letters, or choose All.</p>}
+          {total > 0 && shown?.length === 0 && !refreshing && !found.isError && (
+            <p className="card">No folders match. Try fewer letters, or choose All.</p>
+          )}
           {shown && shown.length > 0 && (
             <ul className="folders" aria-label="Folders">
               {shown.map((f) => (

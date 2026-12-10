@@ -3,7 +3,17 @@ import { normalizeInvoiceNumber, normalizeVendorName } from './normalize.ts';
 
 describe('normalizeVendorName', () => {
   it('normalizes vendor name variants to one key', () => {
-    for (const s of ['Palmwood', 'PALMWOOD ', ' palmwood', 'Palmwood, Inc.', 'Palmwood  Inc', 'palmwood LLC', 'Palmwood Corp.', 'Palmwood Co.', 'Palmwood,'])
+    for (const s of [
+      'Palmwood',
+      'PALMWOOD ',
+      ' palmwood',
+      'Palmwood, Inc.',
+      'Palmwood  Inc',
+      'palmwood LLC',
+      'Palmwood Corp.',
+      'Palmwood Co.',
+      'Palmwood,',
+    ])
       expect(normalizeVendorName(s)).toBe('palmwood');
   });
   it('collapses inner whitespace and lower-cases', () => {

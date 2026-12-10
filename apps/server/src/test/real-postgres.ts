@@ -41,7 +41,9 @@ async function admin<T>(run: (c: pg.Client) => Promise<T>): Promise<T> {
 function ensureTemplate(seed: (db: Db) => Promise<void>): Promise<string> {
   template ??= (async () => {
     const hash = createHash('sha256');
-    for (const f of readdirSync(migrationsFolder).filter((n) => n.endsWith('.sql')).sort()) {
+    for (const f of readdirSync(migrationsFolder)
+      .filter((n) => n.endsWith('.sql'))
+      .sort()) {
       hash.update(f).update(readFileSync(`${migrationsFolder}/${f}`));
     }
     hash.update(seed.toString());

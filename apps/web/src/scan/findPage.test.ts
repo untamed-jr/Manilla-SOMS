@@ -36,7 +36,8 @@ describe('findPage', () => {
     for (const [w, h] of SIZES) {
       const truth = page(w, h, 3, 0.06);
       const result = found(findPage(scene(w, h, { corners: truth, text: { seed: 3, rules: true } }).gray));
-      for (const k of KEYS) expect(Math.hypot(result.corners[k].x - truth[k].x, result.corners[k].y - truth[k].y), `${w}x${h} ${k}`).toBeLessThanOrEqual(1.5);
+      for (const k of KEYS)
+        expect(Math.hypot(result.corners[k].x - truth[k].x, result.corners[k].y - truth[k].y), `${w}x${h} ${k}`).toBeLessThanOrEqual(1.5);
       expect(result.score).toBeGreaterThan(0.3);
       expect(result.score).toBeLessThanOrEqual(1);
     }
@@ -68,9 +69,15 @@ describe('findPage', () => {
     for (const [w, h] of SIZES) {
       const truth = page(w, h, 5);
       const right = { x: (truth.tr.x + truth.br.x) / 2, y: (truth.tr.y + truth.br.y) / 2 };
-      for (const [strength, size] of [[0.6, 0.1], [0.9, 0.15], [1, 0.25]] as const) {
+      for (const [strength, size] of [
+        [0.6, 0.1],
+        [0.9, 0.15],
+        [1, 0.25],
+      ] as const) {
         const r = size * Math.min(w, h);
-        const result = findPage(scene(w, h, { corners: truth, text: { seed: 6 }, glare: { x: right.x, y: right.y, rx: r, ry: r * 1.4, strength } }).gray);
+        const result = findPage(
+          scene(w, h, { corners: truth, text: { seed: 6 }, glare: { x: right.x, y: right.y, rx: r, ry: r * 1.4, strength } }).gray,
+        );
         expectRightOrNotFound(result, truth, w, h);
         if (result.corners) foundCount++;
       }
@@ -127,13 +134,17 @@ describe('findPage', () => {
         const at = (k: number) => (wide ? w : h) * 0.05 + span / 2 + k * (span + gap);
         const [a, b] = [0, 1].map((k) => (wide ? pageCorners(at(k), h / 2, span, h * 0.8) : pageCorners(w / 2, at(k), w * 0.8, span)));
         const result = findPage(scene(w, h, { corners: a!, secondPage: b!, text: { seed: 30 + gap } }).gray);
-        if (result.corners) expect(Math.min(cornerError(result.corners, a!, w, h), cornerError(result.corners, b!, w, h)), `gap ${gap}`).toBeLessThanOrEqual(0.03);
+        if (result.corners)
+          expect(Math.min(cornerError(result.corners, a!, w, h), cornerError(result.corners, b!, w, h)), `gap ${gap}`).toBeLessThanOrEqual(
+            0.03,
+          );
       }
       // Turned against each other so that they touch at one corner: the outline round both dips in where they meet.
       const a = wide ? pageCorners(w * 0.27, h / 2, w * 0.42, h * 0.8, 3) : pageCorners(w / 2, h * 0.27, w * 0.8, h * 0.42, 3);
       const b = wide ? pageCorners(w * 0.72, h / 2, w * 0.42, h * 0.8, -3) : pageCorners(w / 2, h * 0.72, w * 0.8, h * 0.42, -3);
       const result = findPage(scene(w, h, { corners: a, secondPage: b, text: { seed: 33 } }).gray);
-      if (result.corners) expect(Math.min(cornerError(result.corners, a, w, h), cornerError(result.corners, b, w, h))).toBeLessThanOrEqual(0.03);
+      if (result.corners)
+        expect(Math.min(cornerError(result.corners, a, w, h), cornerError(result.corners, b, w, h))).toBeLessThanOrEqual(0.03);
     }
   });
 
@@ -161,8 +172,19 @@ describe('findPage', () => {
       };
       for (let k = 0; k <= 400; k++) {
         const s = 0.15 + (0.7 * k) / 400;
-        for (const p of [toPage(s, 0.2), toPage(s, 0.85), toPage(0.15, 0.2 + (s - 0.15) * (0.65 / 0.7)), toPage(0.85, 0.2 + (s - 0.15) * (0.65 / 0.7))]) {
-          for (const [dx, dy] of [[0, 0], [1, 0], [0, 1], [1, 1]]) gray.data[(Math.floor(p.y) + dy!) * w + Math.floor(p.x) + dx!] = 30;
+        for (const p of [
+          toPage(s, 0.2),
+          toPage(s, 0.85),
+          toPage(0.15, 0.2 + (s - 0.15) * (0.65 / 0.7)),
+          toPage(0.85, 0.2 + (s - 0.15) * (0.65 / 0.7)),
+        ]) {
+          for (const [dx, dy] of [
+            [0, 0],
+            [1, 0],
+            [0, 1],
+            [1, 1],
+          ])
+            gray.data[(Math.floor(p.y) + dy!) * w + Math.floor(p.x) + dx!] = 30;
         }
       }
       expect(cornerError(found(findPage(gray)).corners, truth, w, h)).toBeLessThan(0.005);
@@ -199,7 +221,9 @@ describe('findPage', () => {
       // And 18 per cent is found.
       const big = Math.sqrt(0.18 * w * h);
       const truth = pageCorners(w / 2, h / 2, big * 0.8, big / 0.8, 3);
-      expect(cornerError(found(findPage(scene(w, h, { corners: truth, text: { seed: 15 } }).gray)).corners, truth, w, h)).toBeLessThan(0.005);
+      expect(cornerError(found(findPage(scene(w, h, { corners: truth, text: { seed: 15 } }).gray)).corners, truth, w, h)).toBeLessThan(
+        0.005,
+      );
     }
   });
 
@@ -213,7 +237,11 @@ describe('findPage', () => {
   });
 
   it('takes under 300 ms for a 640 by 480 picture', () => {
-    const { gray } = scene(640, 480, { corners: page(640, 480, 9, 0.05), background: { kind: 'wood', seed: 5 }, text: { seed: 17, rules: true } });
+    const { gray } = scene(640, 480, {
+      corners: page(640, 480, 9, 0.05),
+      background: { kind: 'wood', seed: 5 },
+      text: { seed: 17, rules: true },
+    });
     findPage(gray); // the first call also compiles the code
     const times = Array.from({ length: 5 }, () => {
       const start = performance.now();
@@ -226,15 +254,32 @@ describe('findPage', () => {
 
 describe('findPageInPhoto', () => {
   it('finds the page on the small copy and gives its corners on the photo itself, whatever its size', () => {
-    for (const [w, h] of [[2016, 1512], [1500, 2000], [1999, 1333], [641, 480], [600, 400]] as const) {
+    for (const [w, h] of [
+      [2016, 1512],
+      [1500, 2000],
+      [1999, 1333],
+      [641, 480],
+      [600, 400],
+    ] as const) {
       const k = Math.max(w, h) / 640;
       const truth = page(w, h, 7, 0.05);
-      const photo = drawScene({ width: w, height: h, corners: truth, background: { kind: 'wood', seed: 21 }, page: 235, text: { seed: 22 }, noise: { seed: 23, sigma: 3 } });
+      const photo = drawScene({
+        width: w,
+        height: h,
+        corners: truth,
+        background: { kind: 'wood', seed: 21 },
+        page: 235,
+        text: { seed: 22 },
+        noise: { seed: 23, sigma: 3 },
+      });
       const result = findPageInPhoto(photo.rgba);
       if (!result.corners) throw new Error(`${w}x${h}: ${result.hint}`);
       // About one pixel of the working copy, measured on the photo.
       for (const key of KEYS) {
-        expect(Math.hypot(result.corners[key].x - truth[key].x, result.corners[key].y - truth[key].y), `${w}x${h} ${key}`).toBeLessThanOrEqual(1.5 * Math.max(1, k));
+        expect(
+          Math.hypot(result.corners[key].x - truth[key].x, result.corners[key].y - truth[key].y),
+          `${w}x${h} ${key}`,
+        ).toBeLessThanOrEqual(1.5 * Math.max(1, k));
       }
     }
   });

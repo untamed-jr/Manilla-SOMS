@@ -190,7 +190,19 @@ describe('cleanPo: a PO as printed', () => {
     expect(parseNumber('4111111111112')).toBeNull();
   });
 
-  it.each([['4111111111111111'], ['4111 1111 1111 1111'], ['4111-1111-1111-1111'], ['PO# 4000-0000-0002'], ['4111111111111'], [''], ['PO#'], ['PO:'], ['INV:12345678 PO:'], ['Service Visit No:'], ['x'.repeat(41)]])('%j gives blank', (text) => {
+  it.each([
+    ['4111111111111111'],
+    ['4111 1111 1111 1111'],
+    ['4111-1111-1111-1111'],
+    ['PO# 4000-0000-0002'],
+    ['4111111111111'],
+    [''],
+    ['PO#'],
+    ['PO:'],
+    ['INV:12345678 PO:'],
+    ['Service Visit No:'],
+    ['x'.repeat(41)],
+  ])('%j gives blank', (text) => {
     expect(cleanPo(text)).toBeNull();
   });
 });

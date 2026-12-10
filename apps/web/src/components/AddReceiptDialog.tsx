@@ -71,7 +71,10 @@ export function AddReceiptDialog({ bundle, onClose: finish, onLeftSaved }: Props
    * The final request, with the second-receipt answer already given. The bills are the ticks as they were when Add receipt
    * was chosen; every later question (amounts, folder) is answered for exactly these.
    */
-  async function send(flags: ConfirmFlags, { path: where, receiptId: id, chosen }: { path: string; receiptId: string | null; chosen: DocumentDto[] }) {
+  async function send(
+    flags: ConfirmFlags,
+    { path: where, receiptId: id, chosen }: { path: string; receiptId: string | null; chosen: DocumentDto[] },
+  ) {
     try {
       await api.post(where, {
         receiptId: id,
@@ -109,11 +112,29 @@ export function AddReceiptDialog({ bundle, onClose: finish, onLeftSaved }: Props
   if (step === 'invoices') {
     return (
       <Dialog title="Which invoices does this receipt pay?" onClose={onClose} locked={add.busy}>
-        <InvoiceChoice bundle={bundle} receiptId={receiptId()} ticked={ticked} onTick={setTicked} onOffer={setOffered} disabled={add.busy} />
-        {add.error && <p role="alert" className="message message--error">{add.error.message}</p>}
+        <InvoiceChoice
+          bundle={bundle}
+          receiptId={receiptId()}
+          ticked={ticked}
+          onTick={setTicked}
+          onOffer={setOffered}
+          disabled={add.busy}
+        />
+        {add.error && (
+          <p role="alert" className="message message--error">
+            {add.error.message}
+          </p>
+        )}
         <div className="dialog__actions">
-          <button type="button" className="button button--light" disabled={add.busy} onClick={onClose}>Cancel</button>
-          <button type="button" className="button" disabled={add.busy} onClick={() => !add.busy && add.start({ path, receiptId: receiptId(), chosen: offered.filter((b) => ticked.has(b.id)) })}>
+          <button type="button" className="button button--light" disabled={add.busy} onClick={onClose}>
+            Cancel
+          </button>
+          <button
+            type="button"
+            className="button"
+            disabled={add.busy}
+            onClick={() => !add.busy && add.start({ path, receiptId: receiptId(), chosen: offered.filter((b) => ticked.has(b.id)) })}
+          >
             {add.busy ? 'Working…' : 'Add receipt'}
           </button>
         </div>
@@ -122,7 +143,9 @@ export function AddReceiptDialog({ bundle, onClose: finish, onLeftSaved }: Props
   }
   return (
     <Dialog title="Add another receipt" onClose={onClose} locked={ask.isPending}>
-      <p>For the {bundle.vendorName} bundle paid on {formatDate(bundle.receiptDate)}.</p>
+      <p>
+        For the {bundle.vendorName} bundle paid on {formatDate(bundle.receiptDate)}.
+      </p>
       <ReceiptFiles uploads={uploads} busy={ask.isPending} />
       {ask.error && (
         <p role="alert" className="message message--error">
@@ -131,8 +154,15 @@ export function AddReceiptDialog({ bundle, onClose: finish, onLeftSaved }: Props
         </p>
       )}
       <div className="dialog__actions">
-        <button type="button" className="button button--light" disabled={ask.isPending} onClick={onClose}>Cancel</button>
-        <button type="button" className="button" disabled={uploads.entries.length === 0 || ask.isPending} onClick={() => !ask.isPending && ask.mutate()}>
+        <button type="button" className="button button--light" disabled={ask.isPending} onClick={onClose}>
+          Cancel
+        </button>
+        <button
+          type="button"
+          className="button"
+          disabled={uploads.entries.length === 0 || ask.isPending}
+          onClick={() => !ask.isPending && ask.mutate()}
+        >
           {ask.isPending ? 'Working…' : 'Continue'}
         </button>
       </div>
@@ -180,9 +210,17 @@ function InvoiceChoice({ bundle, receiptId, ticked, onTick, onOffer, disabled }:
           </li>
         ))}
       </ul>
-      <AcceptSuggestions ids={bills.filter((b) => suggested.has(b.id)).map((b) => b.id)} onAccept={(ids) => onTick(new Set([...ticked, ...ids]))} disabled={disabled} />
+      <AcceptSuggestions
+        ids={bills.filter((b) => suggested.has(b.id)).map((b) => b.id)}
+        onAccept={(ids) => onTick(new Set([...ticked, ...ids]))}
+        disabled={disabled}
+      />
       {open.isPending && <p role="status">Loading open bills…</p>}
-      {open.isError && <p role="alert" className="message message--error">{open.error.message}</p>}
+      {open.isError && (
+        <p role="alert" className="message message--error">
+          {open.error.message}
+        </p>
+      )}
       {open.data && bills.length === 0 && <p className="muted">There are no other open bills for {bundle.vendorName}.</p>}
       {bills.length > 0 && (
         <ul className="choice-list" aria-label={`Open bills from ${bundle.vendorName}`}>
@@ -201,7 +239,11 @@ function InvoiceChoice({ bundle, receiptId, ticked, onTick, onOffer, disabled }:
                 {suggested.has(b.id) && <span className="tag">{SUGGESTED_TAG}</span>}
               </label>
               {b.docDate && <span>{formatDate(b.docDate)}</span>}
-              {b.totalCents !== null && <span className="mono"><Amount cents={b.totalCents} /></span>}
+              {b.totalCents !== null && (
+                <span className="mono">
+                  <Amount cents={b.totalCents} />
+                </span>
+              )}
             </li>
           ))}
         </ul>

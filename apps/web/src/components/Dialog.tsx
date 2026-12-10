@@ -2,7 +2,8 @@ import { useEffect, useId, useRef, type DragEvent, type KeyboardEvent, type Reac
 import { createPortal } from 'react-dom';
 import { isTouchFirst } from '../touch.ts';
 
-const FOCUSABLE = 'a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])';
+const FOCUSABLE =
+  'a[href], button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])';
 
 /** How many dialogs hold the page still. The page is locked when the first opens and let go when the last closes, in any order. */
 let openDialogs = 0;
@@ -141,7 +142,9 @@ export function Dialog({ title, onClose, children, initialFocus, locked = false,
   return createPortal(
     <div ref={backdrop} className="dialog-backdrop" {...dropProps}>
       <div ref={box} role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1} className="dialog" onKeyDown={onKeyDown}>
-        <h2 id={titleId} className="dialog__title">{title}</h2>
+        <h2 id={titleId} className="dialog__title">
+          {title}
+        </h2>
         <div className="dialog__body">{children}</div>
       </div>
     </div>,

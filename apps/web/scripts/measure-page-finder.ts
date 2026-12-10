@@ -14,6 +14,18 @@ console.log('scenario | expect | right | wrong | not found | cut-off hint | turn
 for (const s of SCENARIOS.filter((s) => s.name.includes(only))) {
   const r = await measure(s, trials, firstSeed);
   console.log(
-    [r.name, r.expect, share(r.right), `${share(r.wrong)} (${r.wrong})`, share(r.notFound), share(r.cutOff), r.turned, pct(r.meanError), pct(r.p95Error), pct(r.worstWrong), r.meanMs.toFixed(1)].join(' | '),
+    [
+      r.name,
+      r.expect,
+      share(r.right),
+      `${share(r.wrong)} (${r.wrong})`,
+      share(r.notFound),
+      share(r.cutOff),
+      r.turned,
+      pct(r.meanError),
+      pct(r.p95Error),
+      pct(r.worstWrong),
+      r.meanMs.toFixed(1),
+    ].join(' | '),
   );
 }

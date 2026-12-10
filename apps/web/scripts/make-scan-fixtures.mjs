@@ -26,8 +26,12 @@ const GLYPHS = {
 
 /** The 3 by 3 matrix taking the unit square to the quad (corners in order tl, tr, br, bl). */
 function squareToQuad([p0, p1, p2, p3]) {
-  const dx1 = p1.x - p2.x, dx2 = p3.x - p2.x, dx3 = p0.x - p1.x + p2.x - p3.x;
-  const dy1 = p1.y - p2.y, dy2 = p3.y - p2.y, dy3 = p0.y - p1.y + p2.y - p3.y;
+  const dx1 = p1.x - p2.x,
+    dx2 = p3.x - p2.x,
+    dx3 = p0.x - p1.x + p2.x - p3.x;
+  const dy1 = p1.y - p2.y,
+    dy2 = p3.y - p2.y,
+    dy3 = p0.y - p1.y + p2.y - p3.y;
   const den = dx1 * dy2 - dx2 * dy1;
   const g = (dx3 * dy2 - dx2 * dy3) / den;
   const h = (dx1 * dy3 - dx3 * dy1) / den;
@@ -35,7 +39,9 @@ function squareToQuad([p0, p1, p2, p3]) {
 }
 function invert(m) {
   const [a, b, c, d, e, f, g, h, i] = m;
-  const A = e * i - f * h, B = -(d * i - f * g), C = d * h - e * g;
+  const A = e * i - f * h,
+    B = -(d * i - f * g),
+    C = d * h - e * g;
   const det = a * A + b * B + c * C;
   return [A, -(b * i - c * h), b * f - c * e, B, a * i - c * g, -(a * f - c * d), C, -(a * h - b * g), a * e - b * d].map((v) => v / det);
 }
@@ -45,7 +51,8 @@ function paper(u, v, label) {
   const chars = [...label];
   const cell = 0.78 / (chars.length * 6);
   if (v > 0.07 && v < 0.07 + 7 * cell * 0.66) {
-    const col = Math.floor((u - 0.11) / cell), row = Math.floor((v - 0.07) / (cell * 0.66));
+    const col = Math.floor((u - 0.11) / cell),
+      row = Math.floor((v - 0.07) / (cell * 0.66));
     const ch = chars[Math.floor(col / 6)];
     if (col >= 0 && col % 6 < 5 && ch && GLYPHS[ch]?.[row]?.[col % 6] === '1') return 20;
   }
@@ -68,11 +75,15 @@ function photo(quad, label, table = [58, 48, 42]) {
       const o = (y * W + x) * 3;
       if (u >= 0 && u <= 1 && v >= 0 && v <= 1) {
         const s = label === null ? 255 : paper(u, v, label);
-        raw[o] = s; raw[o + 1] = s; raw[o + 2] = s;
+        raw[o] = s;
+        raw[o + 1] = s;
+        raw[o + 2] = s;
       } else {
         // a little wood grain so the table is not flat
         const n = table[0] > 200 ? 0 : ((x * 7 + y * 13) % 11) - 5;
-        raw[o] = table[0] + n; raw[o + 1] = table[1] + n; raw[o + 2] = table[2] + n;
+        raw[o] = table[0] + n;
+        raw[o + 1] = table[1] + n;
+        raw[o + 2] = table[2] + n;
       }
     }
   }
@@ -81,9 +92,24 @@ function photo(quad, label, table = [58, 48, 42]) {
 const jpeg = (raw) => sharp(raw, { raw: { width: W, height: H, channels: 3 } });
 
 // The corners in the upright 1500 by 2000 picture, about Letter proportions (8.5 by 11) with a mild slant.
-const Q1 = [{ x: 250, y: 260 }, { x: 1250, y: 300 }, { x: 1215, y: 1640 }, { x: 205, y: 1590 }];
-const Q2 = [{ x: 230, y: 300 }, { x: 1240, y: 250 }, { x: 1270, y: 1620 }, { x: 260, y: 1680 }];
-const Q3 = [{ x: 280, y: 240 }, { x: 1260, y: 270 }, { x: 1240, y: 1600 }, { x: 240, y: 1570 }];
+const Q1 = [
+  { x: 250, y: 260 },
+  { x: 1250, y: 300 },
+  { x: 1215, y: 1640 },
+  { x: 205, y: 1590 },
+];
+const Q2 = [
+  { x: 230, y: 300 },
+  { x: 1240, y: 250 },
+  { x: 1270, y: 1620 },
+  { x: 260, y: 1680 },
+];
+const Q3 = [
+  { x: 280, y: 240 },
+  { x: 1260, y: 270 },
+  { x: 1240, y: 1600 },
+  { x: 240, y: 1570 },
+];
 
 const corners = {};
 const record = (name, q) => (corners[name] = { tl: q[0], tr: q[1], br: q[2], bl: q[3] });
@@ -98,8 +124,15 @@ await jpeg(photo(Q3, 'PAGE 3')).rotate(270).withMetadata({ orientation: 6 }).jpe
 record('table-exif6.jpg', Q3); // in the upright picture
 
 // A blank white page on a white table: no edge to find.
-const WQ = [{ x: 250, y: 260 }, { x: 1250, y: 260 }, { x: 1250, y: 1540 }, { x: 250, y: 1540 }];
-await jpeg(photo(WQ, null, [254, 254, 254])).jpeg({ quality: 90 }).toFile(join(out, 'white-on-white.jpg'));
+const WQ = [
+  { x: 250, y: 260 },
+  { x: 1250, y: 260 },
+  { x: 1250, y: 1540 },
+  { x: 250, y: 1540 },
+];
+await jpeg(photo(WQ, null, [254, 254, 254]))
+  .jpeg({ quality: 90 })
+  .toFile(join(out, 'white-on-white.jpg'));
 
 // 8000 by 6000 drawn in plain shapes, so the file stays small.
 const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="8000" height="6000"><rect width="8000" height="6000" fill="#3a302a"/><polygon points="1600,700 6500,900 6300,5200 1500,5000" fill="#fff"/><rect x="2200" y="1400" width="3200" height="300" fill="#222"/></svg>`;

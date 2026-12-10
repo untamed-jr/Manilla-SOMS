@@ -87,7 +87,10 @@ describe('countPdfPages: the guarded PDF check', () => {
 
   it('says a password-locked PDF is locked and a broken one unreadable', async () => {
     const plain = await phoneScan(1);
-    const locked = Buffer.from(plain.toString('latin1').replace('/Root', '/Encrypt << /Filter /Standard /V 1 /R 2 /O (x) /U (y) /P -1 >> /Root'), 'latin1');
+    const locked = Buffer.from(
+      plain.toString('latin1').replace('/Root', '/Encrypt << /Filter /Standard /V 1 /R 2 /O (x) /U (y) /P -1 >> /Root'),
+      'latin1',
+    );
     expect(await countPdfPages(locked, 50)).toEqual({ refused: 'locked' });
     expect(await countPdfPages(Buffer.from('%PDF-1.4\nthis is not really a pdf\n'), 50)).toEqual({ refused: 'unreadable' });
   });
@@ -111,7 +114,7 @@ describe('countPdfPages: the guarded PDF check', () => {
     expect(longestPauseMs).toBeLessThan(250);
   });
 
-  it('stops a lone bomb of raw memory (spaces) by the worker\'s own memory', SLOW, async () => {
+  it("stops a lone bomb of raw memory (spaces) by the worker's own memory", SLOW, async () => {
     const bomb = objectStreamBomb(768, 'spaces'); // under 1 MB on disk, 768 MB once unpacked
     const { result, ms, longestPauseMs } = await withLoopWatch(() => countPdfPages(bomb, 500));
     // Stopped by memory, which comes before the time limit.
@@ -194,20 +197,24 @@ describe('countPdfPages: the guarded PDF check', () => {
   });
 });
 
-describe('countPdfPages for a scan: the structure Manila\'s phone always makes', () => {
-  it('refuses object streams and cross-reference streams by their real type, also with escaped names, without unpacking them', SLOW, async () => {
-    for (const bomb of [objectStreamBomb(60), objectStreamBomb(60, 'zeros', { escapedName: true })]) {
-      const { result, ms } = await withLoopWatch(() => countPdfPages(bomb, 50, SCAN));
-      expect(result).toEqual({ refused: 'structure' });
-      expect(ms).toBeLessThan(1500);
-    }
-    expect(await countPdfPages(crossReferenceStreamDecoy(), 50, SCAN)).toEqual({ refused: 'structure' });
-    // The same decoy is an ordinary, readable PDF when it is not a scan.
-    expect(await countPdfPages(crossReferenceStreamDecoy(), 50)).toEqual({ pages: 1 });
-    const fromOtherApp = await PDFDocument.create();
-    fromOtherApp.addPage();
-    expect(await countPdfPages(Buffer.from(await fromOtherApp.save()), 50, SCAN)).toEqual({ refused: 'structure' });
-  });
+describe("countPdfPages for a scan: the structure Manila's phone always makes", () => {
+  it(
+    'refuses object streams and cross-reference streams by their real type, also with escaped names, without unpacking them',
+    SLOW,
+    async () => {
+      for (const bomb of [objectStreamBomb(60), objectStreamBomb(60, 'zeros', { escapedName: true })]) {
+        const { result, ms } = await withLoopWatch(() => countPdfPages(bomb, 50, SCAN));
+        expect(result).toEqual({ refused: 'structure' });
+        expect(ms).toBeLessThan(1500);
+      }
+      expect(await countPdfPages(crossReferenceStreamDecoy(), 50, SCAN)).toEqual({ refused: 'structure' });
+      // The same decoy is an ordinary, readable PDF when it is not a scan.
+      expect(await countPdfPages(crossReferenceStreamDecoy(), 50)).toEqual({ pages: 1 });
+      const fromOtherApp = await PDFDocument.create();
+      fromOtherApp.addPage();
+      expect(await countPdfPages(Buffer.from(await fromOtherApp.save()), 50, SCAN)).toEqual({ refused: 'structure' });
+    },
+  );
 
   it('refuses a scan with more objects than allowed, stopping as soon as it has too many', SLOW, async () => {
     const stuffed = manyTinyObjects(5000);
@@ -235,7 +242,7 @@ describe('runPdfWorker: the time of each step', () => {
     expect(performance.now() - t0).toBeLessThan(BOUND_MS);
   });
 
-  it('stops a step at the caller\'s own time, shorter than the default', SLOW, async () => {
+  it("stops a step at the caller's own time, shorter than the default", SLOW, async () => {
     const t0 = performance.now();
     expect(await runPdfWorker(timed, { delaysMs: [], never: true }, { ...limits, stepMs: 400 })).toEqual({ stopped: 'timeout', step: 0 });
     expect(performance.now() - t0).toBeLessThan(1500);
@@ -244,7 +251,36 @@ describe('runPdfWorker: the time of each step', () => {
   it('lets each step take longer than the default when the caller says so, and restarts the clock at every step', SLOW, async () => {
     // Two steps of 2.2 s are 4.4 s together: more than one default step, but each is within the caller's 3.5 s.
     expect(await runPdfWorker(timed, { delaysMs: [2200, 2200] }, { ...limits, stepMs: 3500 })).toEqual({ done: 'finished' });
-    expect(await runPdfWorker(timed, { delaysMs: [100, 200], never: true }, { ...limits, stepMs: 600 })).toEqual({ stopped: 'timeout', step: 1 });
+    expect(await runPdfWorker(timed, { delaysMs: [100, 200], never: true }, { ...limits, stepMs: 600 })).toEqual({
+      stopped: 'timeout',
+      step: 1,
+    });
+  });
+
+  it(
+    'does not count the time a worker takes to start (loading its libraries) against the first step, when it says ready',
+    SLOW,
+    async () => {
+      // Starting takes 700 ms here, more than the 300 ms step limit: a slow machine's start-up must not look like a slow file.
+      const opts = { ...limits, stepMs: 300, awaitReady: true };
+      expect(await runPdfWorker(timed, { bootMs: 700, delaysMs: [100] }, opts)).toEqual({ done: 'finished' });
+    },
+  );
+
+  it('still stops the first step at its own time once the worker is ready, and a worker that never gets ready', SLOW, async () => {
+    const opts = { ...limits, stepMs: 300, awaitReady: true };
+    expect(await runPdfWorker(timed, { bootMs: 50, delaysMs: [], never: true }, opts)).toEqual({ stopped: 'timeout', step: 0 });
+    const t0 = performance.now();
+    // Never starting says nothing about the file: it is a failed worker (PdfWorkerFailed), never a 'timeout' verdict on the file.
+    await expect(runPdfWorker(timed, { neverReady: true }, { ...opts, bootMs: 600 })).rejects.toBeInstanceOf(PdfWorkerFailed);
+    expect(performance.now() - t0).toBeLessThan(2000);
+  });
+
+  it('keeps timing from the start for a worker that does not say ready (the old behaviour)', SLOW, async () => {
+    expect(await runPdfWorker(timed, { bootMs: 700, delaysMs: [100] }, { ...limits, stepMs: 300 })).toEqual({
+      stopped: 'timeout',
+      step: 0,
+    });
   });
 
   it('stops a job whose steps are each fast but together take too long (totalMs)', SLOW, async () => {

@@ -39,16 +39,19 @@ function matcher(field: DetailName, saved: SavedDetails): ((text: string) => boo
   if (field === 'number') return saved.number === null ? null : (s) => parseNumber(s) === saved.number!.trim();
   if (field === 'date') return saved.date === null ? null : (s) => parseDate(s, NO_LIMIT) === saved.date;
   if (field === 'po') return saved.poNumber === null || saved.poNumber.trim() === '' ? null : (s) => cleanPo(s) === saved.poNumber!.trim();
-  return saved.totalCents === null ? null : (s) => {
-    const cents = parseMoney(s);
-    return cents !== null && Math.abs(cents) === Math.abs(saved.totalCents!);
-  };
+  return saved.totalCents === null
+    ? null
+    : (s) => {
+        const cents = parseMoney(s);
+        return cents !== null && Math.abs(cents) === Math.abs(saved.totalCents!);
+      };
 }
 
 /** A label as stored: normalised, 1 to 40 characters, with a letter, never a run of 4 digits. */
 function usableAnchor(text: string, words: number): string | null {
   const anchor = normalizeLabel(text);
-  if (words > MAX_LABEL_WORDS || anchor.length < 1 || anchor.length > MAX_ANCHOR || DIGIT_RUN.test(anchor) || !/[a-z]/.test(anchor)) return null;
+  if (words > MAX_LABEL_WORDS || anchor.length < 1 || anchor.length > MAX_ANCHOR || DIGIT_RUN.test(anchor) || !/[a-z]/.test(anchor))
+    return null;
   return anchor;
 }
 
@@ -103,7 +106,12 @@ export function learnHints(reading: CachedReading, saved: SavedDetails, orgName 
     po: reading.fields.poNumber,
     total: reading.fields.totalCents,
   };
-  const savedValue: Record<DetailName, string | number | null> = { number: saved.number, date: saved.date, po: saved.poNumber, total: saved.totalCents };
+  const savedValue: Record<DetailName, string | number | null> = {
+    number: saved.number,
+    date: saved.date,
+    po: saved.poNumber,
+    total: saved.totalCents,
+  };
   for (const field of DETAILS) {
     if (saved.type === 'receipt' && (field === 'number' || field === 'po')) continue;
     const matches = matcher(field, saved);
@@ -127,7 +135,9 @@ export function learnHints(reading: CachedReading, saved: SavedDetails, orgName 
     const text = doc.lines.map((l) => l.cells.map((c) => c.text).join(' ')).join(' ');
     const own = normalizeVendorName(orgName).replace(/\s+/g, '');
     const isOwn = (d: string) => own.length >= 4 && d.replace(/[^a-z0-9]/g, '').includes(own);
-    out.markers = domainsIn(text).filter((d) => d.length <= MAX_ANCHOR && !isOwn(d)).slice(0, MAX_MARKERS);
+    out.markers = domainsIn(text)
+      .filter((d) => d.length <= MAX_ANCHOR && !isOwn(d))
+      .slice(0, MAX_MARKERS);
     if (out.markers.length > 0) out.learned.push('vendor');
   }
   return out;
@@ -200,7 +210,14 @@ export async function learnFromReading(
   const [org] = await tx.select({ name: organizations.name }).from(organizations).where(eq(organizations.id, ctx.orgId));
   const learning = learnHints(
     reading,
-    { type: saved.type, vendorId: saved.vendorId, number: saved.invoiceNumber, date: saved.docDate, poNumber: saved.poNumber, totalCents: saved.totalCents },
+    {
+      type: saved.type,
+      vendorId: saved.vendorId,
+      number: saved.invoiceNumber,
+      date: saved.docDate,
+      poNumber: saved.poNumber,
+      totalCents: saved.totalCents,
+    },
     org?.name ?? '',
   );
   await saveHints(tx, ctx, saved.vendorId, learning);

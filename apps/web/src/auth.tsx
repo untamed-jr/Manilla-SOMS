@@ -79,10 +79,19 @@ export function useSession(): Session {
 /** Signed-out people go to sign in. People in the wrong role are told so; the server still enforces every rule. */
 export function RequireRole({ roles, children }: { roles?: Role[]; children: ReactNode }) {
   const { user, loading } = useSession();
-  if (loading) return <p className="status" role="status">Loading…</p>;
+  if (loading)
+    return (
+      <p className="status" role="status">
+        Loading…
+      </p>
+    );
   if (!user) return <Navigate to="/login" replace />;
   if (roles && !roles.includes(user.role)) {
-    return <p className="status" role="alert">You do not have access to this page.</p>;
+    return (
+      <p className="status" role="alert">
+        You do not have access to this page.
+      </p>
+    );
   }
   return <>{children}</>;
 }

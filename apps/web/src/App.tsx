@@ -6,6 +6,7 @@ import { Footer } from './components/Footer.tsx';
 import { Drawer } from './pages/Drawer.tsx';
 import { Folder } from './pages/Folder.tsx';
 import { Home } from './pages/Home.tsx';
+import { Inbox } from './pages/Inbox.tsx';
 import { Login } from './pages/Login.tsx';
 import { OpenBills } from './pages/OpenBills.tsx';
 import { Audit } from './pages/Audit.tsx';
@@ -50,13 +51,70 @@ export function App() {
         <main id="main" ref={main} tabIndex={-1} className="main">
           <Routes>
             <Route path="/login" element={<Login />} />
-            <Route path="/" element={<RequireRole><Home /></RequireRole>} />
-            <Route path="/years/:year" element={<RequireRole><Drawer /></RequireRole>} />
-            <Route path="/folders/:id" element={<RequireRole><Folder /></RequireRole>} />
-            <Route path="/open-bills" element={<RequireRole><OpenBills /></RequireRole>} />
-            <Route path="/trash" element={<RequireRole roles={['admin', 'filer']}><Trash /></RequireRole>} />
-            <Route path="/users" element={<RequireRole roles={['admin']}><Users /></RequireRole>} />
-            <Route path="/audit" element={<RequireRole roles={['admin']}><Audit /></RequireRole>} />
+            <Route
+              path="/"
+              element={
+                <RequireRole>
+                  <Home />
+                </RequireRole>
+              }
+            />
+            <Route
+              path="/years/:year"
+              element={
+                <RequireRole>
+                  <Drawer />
+                </RequireRole>
+              }
+            />
+            <Route
+              path="/folders/:id"
+              element={
+                <RequireRole>
+                  <Folder />
+                </RequireRole>
+              }
+            />
+            <Route
+              path="/open-bills"
+              element={
+                <RequireRole>
+                  <OpenBills />
+                </RequireRole>
+              }
+            />
+            <Route
+              path="/inbox"
+              element={
+                <RequireRole roles={['admin', 'filer']}>
+                  <Inbox />
+                </RequireRole>
+              }
+            />
+            <Route
+              path="/trash"
+              element={
+                <RequireRole roles={['admin', 'filer']}>
+                  <Trash />
+                </RequireRole>
+              }
+            />
+            <Route
+              path="/users"
+              element={
+                <RequireRole roles={['admin']}>
+                  <Users />
+                </RequireRole>
+              }
+            />
+            <Route
+              path="/audit"
+              element={
+                <RequireRole roles={['admin']}>
+                  <Audit />
+                </RequireRole>
+              }
+            />
             <Route path="*" element={<NotFound />} />
           </Routes>
         </main>

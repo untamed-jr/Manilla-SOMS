@@ -36,13 +36,22 @@ const NOW = new Date(2027, 0, 14, 10, 32);
 function upload(meta: unknown, file: Uint8Array, filename: string) {
   const boundary = '----manilaphonescan';
   const part = (name: string, value: Buffer, filenameAttr = '') =>
-    Buffer.concat([Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="${name}"${filenameAttr}\r\n\r\n`), value, Buffer.from('\r\n')]);
+    Buffer.concat([
+      Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="${name}"${filenameAttr}\r\n\r\n`),
+      value,
+      Buffer.from('\r\n'),
+    ]);
   const payload = Buffer.concat([
     part('meta', Buffer.from(JSON.stringify(meta))),
     part('file', Buffer.from(file.buffer, file.byteOffset, file.byteLength), `; filename="${filename}"`),
     Buffer.from(`--${boundary}--\r\n`),
   ]);
-  return filer.inject({ method: 'POST', url: '/api/documents', payload, headers: { 'content-type': `multipart/form-data; boundary=${boundary}` } });
+  return filer.inject({
+    method: 'POST',
+    url: '/api/documents',
+    payload,
+    headers: { 'content-type': `multipart/form-data; boundary=${boundary}` },
+  });
 }
 
 /**
@@ -52,18 +61,28 @@ function upload(meta: unknown, file: Uint8Array, filename: string) {
 async function largestPage(): Promise<Uint8Array> {
   const background = { r: 232, g: 228, b: 218 };
   const grain = { type: 'gaussian' as const, mean: 200, sigma: 28 };
-  return new Uint8Array(await sharp({ create: { width: 3000, height: 2250, channels: 3, background, noise: grain } }).blur(1.2).jpeg({ quality: 85 }).toBuffer());
+  return new Uint8Array(
+    await sharp({ create: { width: 3000, height: 2250, channels: 3, background, noise: grain } })
+      .blur(1.2)
+      .jpeg({ quality: 85 })
+      .toBuffer(),
+  );
 }
 
 describe('scans made by the phone', () => {
-  it('passes the server\'s guarded check and the upload route at the largest size: 50 pages of 3000-pixel photos', async () => {
+  it("passes the server's guarded check and the upload route at the largest size: 50 pages of 3000-pixel photos", async () => {
     const jpeg = await largestPage();
-    const pdf = await makeScanPdf(Array.from({ length: MAX_SCAN_PAGES }, (_, i) => ({ jpeg, width: 3000, height: 2250, turn: ((i % 4) * 90) as 0 | 90 | 180 | 270 })), scanTakenAt(NOW));
+    const pdf = await makeScanPdf(
+      Array.from({ length: MAX_SCAN_PAGES }, (_, i) => ({ jpeg, width: 3000, height: 2250, turn: ((i % 4) * 90) as 0 | 90 | 180 | 270 })),
+      scanTakenAt(NOW),
+    );
     // As large as one upload may be: close to the 50 MB limit, and no larger.
     expect(pdf.length).toBeGreaterThan(0.85 * MAX_UPLOAD_BYTES);
     expect(pdf.length).toBeLessThanOrEqual(MAX_UPLOAD_BYTES);
     // About 153 objects, against the server's cap of 520.
-    expect((await PDFDocument.load(pdf, { updateMetadata: false })).context.enumerateIndirectObjects().length).toBeLessThanOrEqual(3 * MAX_SCAN_PAGES + 3);
+    expect((await PDFDocument.load(pdf, { updateMetadata: false })).context.enumerateIndirectObjects().length).toBeLessThanOrEqual(
+      3 * MAX_SCAN_PAGES + 3,
+    );
     expect(MAX_SCAN_OBJECTS).toBe(520);
 
     const started = performance.now();
@@ -71,7 +90,19 @@ describe('scans made by the phone', () => {
     // Well inside the worker's time limit, so a slower server does not refuse it either.
     expect(performance.now() - started).toBeLessThan(PDF_CHECK_TIMEOUT_MS);
 
-    const res = await upload({ kind: 'receipt', vendorName: 'Palmwood', confirmNewVendor: true, paymentDate: '2027-01-14', totalCents: 5000, source: 'scan', uploadKey: newUploadKey() }, pdf, scanFileName(NOW));
+    const res = await upload(
+      {
+        kind: 'receipt',
+        vendorName: 'Palmwood',
+        confirmNewVendor: true,
+        paymentDate: '2027-01-14',
+        totalCents: 5000,
+        source: 'scan',
+        uploadKey: newUploadKey(),
+      },
+      pdf,
+      scanFileName(NOW),
+    );
     expect(res.statusCode, res.body).toBe(200);
     expect(res.json().document).toMatchObject({ source: 'scan', mime: 'application/pdf', originalName: 'Scan 2027-01-14 10.32.pdf' });
     const [row] = await t.db.select().from(documents);
@@ -87,7 +118,17 @@ describe('scans made by the phone', () => {
     const pdf = await makeScanPdf(pages, scanTakenAt(NOW));
     const key = newUploadKey();
     const res = await upload(
-      { kind: 'invoice', vendorName: 'Palmwood', confirmNewVendor: true, invoiceNumber: '100', invoiceDate: '2027-01-14', totalCents: 5000, destination: 'open_bills', source: 'scan', uploadKey: key },
+      {
+        kind: 'invoice',
+        vendorName: 'Palmwood',
+        confirmNewVendor: true,
+        invoiceNumber: '100',
+        invoiceDate: '2027-01-14',
+        totalCents: 5000,
+        destination: 'open_bills',
+        source: 'scan',
+        uploadKey: key,
+      },
       pdf,
       scanFileName(NOW),
     );
@@ -104,7 +145,16 @@ describe('scans made by the phone', () => {
 
     // A retry sends the same bytes with the same key: the server answers with what it already saved.
     const again = await upload(
-      { kind: 'invoice', vendorName: 'Palmwood', invoiceNumber: '100', invoiceDate: '2027-01-14', totalCents: 5000, destination: 'open_bills', source: 'scan', uploadKey: key },
+      {
+        kind: 'invoice',
+        vendorName: 'Palmwood',
+        invoiceNumber: '100',
+        invoiceDate: '2027-01-14',
+        totalCents: 5000,
+        destination: 'open_bills',
+        source: 'scan',
+        uploadKey: key,
+      },
       pdf,
       scanFileName(NOW),
     );
@@ -119,7 +169,14 @@ describe('scans made by the phone', () => {
     for (const part of parts) {
       const pdf = await makeScanPdf(part.pages, scanTakenAt(NOW));
       const res = await upload(
-        { kind: 'misc', folderId: folder!.id, label: 'Statement', source: 'scan', uploadKey: newUploadKey(), scanPart: { index: part.index, of: part.of } },
+        {
+          kind: 'misc',
+          folderId: folder!.id,
+          label: 'Statement',
+          source: 'scan',
+          uploadKey: newUploadKey(),
+          scanPart: { index: part.index, of: part.of },
+        },
         pdf,
         scanFileName(NOW, part),
       );

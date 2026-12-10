@@ -12,7 +12,9 @@ export function HoldNotice({ hold, id, canFile }: { hold: BillHold; id?: string;
       <span className="hold__tag">{HOLD_TAG}</span>
       <p className="hold__line">Asked for by {hold.askedBy}</p>
       {hold.notes && <p className="hold__line">Notes: {hold.notes}</p>}
-      <p className="hold__line muted">Marked by {hold.byName} on {formatMoment(hold.at, true)}</p>
+      <p className="hold__line muted">
+        Marked by {hold.byName} on {formatMoment(hold.at, true)}
+      </p>
       {canFile && <p className="hold__line">{HOLD_REASON}. It cannot be ticked for a receipt until the hold is cleared.</p>}
     </div>
   );

@@ -12,4 +12,6 @@
   margin: 1rem auto 0;
   padding: 0 var(--gutter);
 }
-.demo-hint p { margin: 0 0 0.5rem; }
+.demo-hint p {
+  margin: 0 0 0.5rem;
+}

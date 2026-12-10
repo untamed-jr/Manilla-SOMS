@@ -23,11 +23,7 @@ export async function requireOpenBillsAccess(db: Db, ctx: Ctx): Promise<void> {
   }
 }
 
-export async function listOpenBills(
-  db: Db,
-  ctx: Ctx,
-  input: { q?: string; vendorId?: string },
-): Promise<OpenBillsResult> {
+export async function listOpenBills(db: Db, ctx: Ctx, input: { q?: string; vendorId?: string }): Promise<OpenBillsResult> {
   await requireOpenBillsAccess(db, ctx);
 
   // An office has a few dozen to a few hundred open bills, so they are loaded together; searching and sorting
@@ -36,7 +32,13 @@ export async function listOpenBills(
     .select({ d: documents, vendorName: vendors.name })
     .from(documents)
     .innerJoin(vendors, and(eq(vendors.id, documents.vendorId), eq(vendors.organizationId, ctx.orgId)))
-    .where(and(eq(documents.organizationId, ctx.orgId), inArray(documents.type, ['invoice', 'credit_memo']), eq(documents.location, 'open_bills')));
+    .where(
+      and(
+        eq(documents.organizationId, ctx.orgId),
+        inArray(documents.type, ['invoice', 'credit_memo']),
+        eq(documents.location, 'open_bills'),
+      ),
+    );
   const all = rows.map((r) => toDto(r.d, r.vendorName));
 
   const counts = new Map<string, { vendorId: string; vendorName: string; count: number }>();

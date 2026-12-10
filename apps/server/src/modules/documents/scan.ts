@@ -82,5 +82,8 @@ export function storedLabel(type: DocumentType, label: string, origin: DocumentO
 /** What the audit entry adds for a scan: " (scanned, 3 pages)" at the end of the summary, and the pages and part in `after`. */
 export function scanAudit(origin: DocumentOrigin): { suffix: string; after: { pages?: number; part?: ScanPart } } {
   if (origin.source !== 'scan') return { suffix: '', after: {} };
-  return { suffix: ` (scanned, ${plural(origin.pages, 'page')})`, after: { pages: origin.pages, ...(origin.part ? { part: origin.part } : {}) } };
+  return {
+    suffix: ` (scanned, ${plural(origin.pages, 'page')})`,
+    after: { pages: origin.pages, ...(origin.part ? { part: origin.part } : {}) },
+  };
 }

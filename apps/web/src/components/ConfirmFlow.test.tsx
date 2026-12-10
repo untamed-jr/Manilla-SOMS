@@ -17,7 +17,9 @@ function Harness({ done }: { done: (r: string) => void }) {
   );
   return (
     <>
-      <button type="button" onClick={() => flow.start(['a', 'b'])}>Go</button>
+      <button type="button" onClick={() => flow.start(['a', 'b'])}>
+        Go
+      </button>
       {flow.error && <p role="alert">{flow.error.message}</p>}
       {flow.busy && <p role="status">busy</p>}
       {flow.dialog}
@@ -55,7 +57,11 @@ function renderHarness() {
 }
 const dialog = () => within(screen.getByRole('dialog'));
 
-const VENDOR = { code: 'VENDOR_NOT_FOUND', message: 'I don\'t know a vendor called "Palmwodo".', answeredBy: ['confirmNewVendor', 'vendorName'] };
+const VENDOR = {
+  code: 'VENDOR_NOT_FOUND',
+  message: 'I don\'t know a vendor called "Palmwodo".',
+  answeredBy: ['confirmNewVendor', 'vendorName'],
+};
 const folderMissing = (extra: Record<string, unknown> = {}) => ({
   code: 'FOLDER_NOT_FOUND',
   message: 'Palmwood has no folder in 2027 yet.',
@@ -68,7 +74,11 @@ const ARCHIVED = {
   details: { folderId: 'f1', title: 'Palmwood', year: 2027 },
   answeredBy: ['confirmUnarchive'],
 };
-const MISMATCH = { code: 'AMOUNT_MISMATCH', message: 'The receipt says $10.00, but the bills you ticked come to $20.00. Attach anyway?', answeredBy: ['confirmAmountMismatch'] };
+const MISMATCH = {
+  code: 'AMOUNT_MISMATCH',
+  message: 'The receipt says $10.00, but the bills you ticked come to $20.00. Attach anyway?',
+  answeredBy: ['confirmAmountMismatch'],
+};
 const WITH_AMOUNT = {
   code: 'FILE_WITH_AMOUNT',
   message: 'Are you sure you want to file away an invoice with a dollar amount?',
@@ -97,7 +107,16 @@ describe('useConfirmFlow', () => {
 
   it('asks which vendor, with a button per suggestion, and resends the same ids with the chosen name only', async () => {
     const requests = script([
-      { ...VENDOR, details: { typed: 'Palmwodo', suggestions: [{ id: 'v1', name: 'Palmwood' }, { id: 'v2', name: 'Palmwoode' }] } },
+      {
+        ...VENDOR,
+        details: {
+          typed: 'Palmwodo',
+          suggestions: [
+            { id: 'v1', name: 'Palmwood' },
+            { id: 'v2', name: 'Palmwoode' },
+          ],
+        },
+      },
     ]);
     const { done, user } = renderHarness();
     await user.click(screen.getByRole('button', { name: 'Go' }));
@@ -142,11 +161,7 @@ describe('useConfirmFlow', () => {
   });
 
   it('keeps earlier answers: vendor, then amounts, then folder each add only their own flag', async () => {
-    const requests = script([
-      { ...VENDOR, details: { typed: 'Zzz', suggestions: [] } },
-      MISMATCH,
-      folderMissing(),
-    ]);
+    const requests = script([{ ...VENDOR, details: { typed: 'Zzz', suggestions: [] } }, MISMATCH, folderMissing()]);
     const { done, user } = renderHarness();
     await user.click(screen.getByRole('button', { name: 'Go' }));
     await user.click(await dialog().findByRole('button', { name: 'Create new vendor' }));
@@ -182,8 +197,17 @@ describe('useConfirmFlow', () => {
 
   it('asks the duplicate and second-receipt questions with their own words', async () => {
     const requests = script([
-      { code: 'DUPLICATE_INVOICE', message: 'This vendor already has an invoice with that number.', details: { existingId: 'x' }, answeredBy: ['confirmDuplicate'] },
-      { code: 'MULTIPLE_RECEIPTS', message: "You've selected two receipts for this bundle. Did you mean to include both?", answeredBy: ['confirmMultipleReceipts'] },
+      {
+        code: 'DUPLICATE_INVOICE',
+        message: 'This vendor already has an invoice with that number.',
+        details: { existingId: 'x' },
+        answeredBy: ['confirmDuplicate'],
+      },
+      {
+        code: 'MULTIPLE_RECEIPTS',
+        message: "You've selected two receipts for this bundle. Did you mean to include both?",
+        answeredBy: ['confirmMultipleReceipts'],
+      },
     ]);
     const { done, user } = renderHarness();
     await user.click(screen.getByRole('button', { name: 'Go' }));
@@ -233,15 +257,17 @@ describe('useConfirmFlow', () => {
       handMadeCandidates: [{ id: 'f-m', title: 'Marlowe', archived: false }],
     });
 
-    it('lists the matching hand-made folders first, then the rest A to Z, marking archived ones, and never another vendor\'s', async () => {
+    it("lists the matching hand-made folders first, then the rest A to Z, marking archived ones, and never another vendor's", async () => {
       script([ask], folders);
       const { user } = renderHarness();
       await user.click(screen.getByRole('button', { name: 'Go' }));
       expect(await screen.findByRole('heading', { name: 'No folder yet' })).toBeInTheDocument();
       expect(dialog().getByText('Palmwood has no folder in 2027 yet.')).toBeInTheDocument();
       await user.click(dialog().getByRole('button', { name: 'Use an existing folder' }));
-      await screen.findByText('Matches the vendor\'s name');
-      const buttons = dialog().getAllByRole('button').map((b) => b.textContent);
+      await screen.findByText("Matches the vendor's name");
+      const buttons = dialog()
+        .getAllByRole('button')
+        .map((b) => b.textContent);
       expect(buttons).toEqual(['Marlowe', 'Alpha Supply', 'Marlowe Old (archived)', 'Zebra Co', 'Back']);
     });
 
@@ -330,7 +356,13 @@ describe('useConfirmFlow', () => {
     });
 
     it('uses the credit memo wording the server sent', async () => {
-      script([{ ...WITH_AMOUNT, message: 'Are you sure you want to file away a credit memo with a dollar amount?', details: { type: 'credit_memo', totalCents: -500 } }]);
+      script([
+        {
+          ...WITH_AMOUNT,
+          message: 'Are you sure you want to file away a credit memo with a dollar amount?',
+          details: { type: 'credit_memo', totalCents: -500 },
+        },
+      ]);
       const { user } = renderHarness();
       await user.click(screen.getByRole('button', { name: 'Go' }));
       expect(await screen.findByText('Are you sure you want to file away a credit memo with a dollar amount?')).toBeInTheDocument();
@@ -348,7 +380,12 @@ describe('useConfirmFlow', () => {
     // The button that was clicked is gone; focus is still in the dialog, not lost to the page.
     expect(screen.getByRole('dialog')).toContainElement(document.activeElement as HTMLElement);
     await user.click(dialog().getByRole('radio', { name: 'A refund was issued to our credit card' }));
-    server.use(http.post('/api/test', async () => { await held; return HttpResponse.json({ ok: 'filed' }); }));
+    server.use(
+      http.post('/api/test', async () => {
+        await held;
+        return HttpResponse.json({ ok: 'filed' });
+      }),
+    );
     await user.click(dialog().getByRole('button', { name: 'File it' }));
     await screen.findByRole('button', { name: 'Working…' });
     expect(screen.getByRole('dialog')).toContainElement(document.activeElement as HTMLElement);

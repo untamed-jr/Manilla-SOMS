@@ -19,7 +19,11 @@ const reasonInWords = (d: DocumentDto) =>
 const FIELDS: Field[] = [
   { field: 'vendorName', name: () => 'vendor', show: (d) => d.vendorName },
   { field: 'invoiceNumber', name: numberName, show: (d) => d.invoiceNumber },
-  { field: 'totalCents', name: (d) => (d.type === 'invoice' ? 'total' : 'amount'), show: (d) => (d.totalCents === null ? null : formatCents(d.totalCents)) },
+  {
+    field: 'totalCents',
+    name: (d) => (d.type === 'invoice' ? 'total' : 'amount'),
+    show: (d) => (d.totalCents === null ? null : formatCents(d.totalCents)),
+  },
   { field: 'docDate', name: dateName, show: (d) => d.docDate },
   { field: 'poNumber', name: () => 'PO number', show: (d) => d.poNumber },
   { field: 'label', name: () => '"What is it?"', show: (d) => d.label },

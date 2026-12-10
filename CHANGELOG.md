@@ -6,6 +6,25 @@ What changed in each version, in plain English. Versions follow the owner's rule
 
 Nothing yet.
 
+## v0.5.0 (December 10, 2026): Plan 4, the Inbox tray
+
+The shared mailbox now lives inside Manila. Not yet installed on the office server, and not yet tried on a real mailbox: the owner checklist says how.
+
+- **The Inbox tray.** Admins and Filers see the shared mailbox and all of its mail folders. Manila reads it live from the mail provider, so a change made on the provider's website shows within a minute (the Inbox refreshes itself), and a change made in Manila shows on the provider's website at once. You can search a folder by sender or subject.
+- **Every email has a label** (Invoice, Receipt, Other, Likely junk, Ask the Accountant). One click changes it, and Manila remembers your correction for that sender.
+- **File this** saves an invoice or credit memo from an email: the same window as Add document, with what Manila read already filled in and the usual questions (a new vendor, a new folder). The document goes to Open Bills or is filed directly, and the email moves to RECEIVED. An email cannot be filed twice. An email with several attachments stays until each one is dealt with, and **Done with this email** covers the rest.
+- **Attach to bills** saves a receipt from an email, even one that is only the email's own words (Manila saves it as a PDF), and opens the window that suggests which bills it paid. Until the receipt is attached, the email shows "Receipt saved, waiting to be attached" and stays where it is.
+- **Forward to rehab.** After an invoice is filed from the Inbox, Manila offers to forward it to the rehab address an Admin set in **Inbox settings**. The box is ticked for a rehab PO (five numbers and two letters), you press **Done** to send, and "Sent." shows only when the mail server accepts it. The subject is the vendor and the invoice number, with no PO.
+- **Forward, move and delete emails.** Delete sends an email to the mailbox's deleted items, where the mail provider's website can bring it back; deleting from there asks "Delete forever?".
+- **Emails keep their own look.** An email shows with its layout and colours in a locked frame that cannot run anything or send anything. Pictures that sit on the internet are not loaded. Opening an email does not change it in the mailbox; Manila marks it as read only when it is filed.
+- **When the mailbox cannot be reached,** the Inbox says so with **Retry** and the rest of Manila keeps working. A move that failed is tried again until it works.
+- **Manila never files, moves or deletes an email by itself.** A person always starts it. Nothing is sent outside the server except a forward that you send.
+- **The demo shows the Inbox,** with invented emails. Add `?mailbox=down` to the end of the demo's address (and reload the page) to see the message for an unreachable mailbox.
+- A test in the screens that failed now and then on a busy machine is steadier.
+- This release shows as **Beta 0.5.0**.
+
+Known limits: pictures that sit on the internet are never loaded (there is no **Show pictures** button; the owner decided this on December 10, 2026), and only an Admin sees the mailbox's own address; the open email shows no **To** line; if you move or delete a filed email yourself and the mailbox does not answer, Manila does not move it afterwards on its own.
+
 ## v0.4.1 (December 8, 2026): the DO NOT PAY hold
 
 An addition to Plan 3. Not yet installed on the office server.

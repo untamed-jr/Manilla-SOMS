@@ -30,7 +30,9 @@ export function ScanPageList({ pages, viewing, busy, onView, onTurn, onRetake, o
           <img src={jpegDataUrl(shown.jpeg)} alt={`Page ${n}, larger`} style={turned(shown)} />
         </div>
         <div className="dialog__actions">
-          <button type="button" className="button" onClick={() => onView(null)}>Close</button>
+          <button type="button" className="button" onClick={() => onView(null)}>
+            Close
+          </button>
         </div>
       </section>
     );
@@ -52,19 +54,63 @@ export function ScanPageList({ pages, viewing, busy, onView, onTurn, onRetake, o
                     <img src={page.thumbnail} alt={`Page ${n}`} style={turned(page)} />
                   </button>
                   <div className="scan-page__body">
-                    <p className="scan-page__name">Page {n} of {total}</p>
+                    <p className="scan-page__name">
+                      Page {n} of {total}
+                    </p>
                     {page.use === 'whole' && <p className="tag">Whole photo</p>}
                     {line && <p className="muted">{line}</p>}
                     <div className="scan-page__actions">
-                      <button type="button" className="button button--light" aria-label={`Turn page ${n}`} onClick={() => onTurn(page.id)}>Turn</button>
-                      <button type="button" className="button button--light" aria-label={`Retake page ${n}`} disabled={busy} onClick={() => onRetake(page.id)}>Retake</button>
-                      {n > 1 && <button type="button" className="button button--light" aria-label={`Move page ${n} up`} onClick={() => onMoveUp(page.id)}>Move up</button>}
-                      <button type="button" className="button button--light" aria-label={`Remove page ${n}`} onClick={() => onRemove(page.id)}>Remove</button>
+                      <button type="button" className="button button--light" aria-label={`Turn page ${n}`} onClick={() => onTurn(page.id)}>
+                        Turn
+                      </button>
+                      <button
+                        type="button"
+                        className="button button--light"
+                        aria-label={`Retake page ${n}`}
+                        disabled={busy}
+                        onClick={() => onRetake(page.id)}
+                      >
+                        Retake
+                      </button>
+                      {n > 1 && (
+                        <button
+                          type="button"
+                          className="button button--light"
+                          aria-label={`Move page ${n} up`}
+                          onClick={() => onMoveUp(page.id)}
+                        >
+                          Move up
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        className="button button--light"
+                        aria-label={`Remove page ${n}`}
+                        onClick={() => onRemove(page.id)}
+                      >
+                        Remove
+                      </button>
                       {page.use === 'page' && (
-                        <button type="button" className="button button--light" aria-label={`Use the whole photo for page ${n}`} disabled={busy} onClick={() => onSwitch(page.id, 'whole')}>Use the whole photo</button>
+                        <button
+                          type="button"
+                          className="button button--light"
+                          aria-label={`Use the whole photo for page ${n}`}
+                          disabled={busy}
+                          onClick={() => onSwitch(page.id, 'whole')}
+                        >
+                          Use the whole photo
+                        </button>
                       )}
                       {page.use === 'whole' && page.corners && (
-                        <button type="button" className="button button--light" aria-label={`Use the found page for page ${n}`} disabled={busy} onClick={() => onSwitch(page.id, 'page')}>Use the found page</button>
+                        <button
+                          type="button"
+                          className="button button--light"
+                          aria-label={`Use the found page for page ${n}`}
+                          disabled={busy}
+                          onClick={() => onSwitch(page.id, 'page')}
+                        >
+                          Use the found page
+                        </button>
                       )}
                     </div>
                   </div>

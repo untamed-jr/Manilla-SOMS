@@ -15,7 +15,9 @@ export function LetterStrip({ available, selected, onSelect }: Props) {
   const strip = useStripScroll<HTMLDivElement>(selected);
   return (
     <div ref={strip} role="group" aria-label="Filter by first letter" className="letters strip">
-      <button type="button" className="letters__button" aria-pressed={selected === null} onClick={() => onSelect(null)}>All</button>
+      <button type="button" className="letters__button" aria-pressed={selected === null} onClick={() => onSelect(null)}>
+        All
+      </button>
       {LETTERS.map((l) => (
         <button
           key={l}

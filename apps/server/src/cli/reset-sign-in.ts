@@ -8,7 +8,8 @@ import { loginOrgId } from '../modules/auth/service.ts';
 import { resetEverything, resetUsername, usernameKey } from '../modules/auth/throttle.ts';
 import { recordSystemAudit } from '../modules/audit/service.ts';
 
-const USAGE = 'Usage: pnpm --filter @manila/server reset-sign-in <username>   (or --all to clear every wait; -- <username> for a username that starts with a dash)';
+const USAGE =
+  'Usage: pnpm --filter @manila/server reset-sign-in <username>   (or --all to clear every wait; -- <username> for a username that starts with a dash)';
 
 /**
  * The emergency way out of a sign-in wait (for example when the only Admin is waiting). Run on the server.

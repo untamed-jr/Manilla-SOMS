@@ -32,7 +32,19 @@ const bundle27 = () =>
     creditMemos: [{ id: 'c1', invoiceNumber: 'CM-1', docDate: '2027-01-04', totalCents: -1000, ...PM }],
   });
 const direct27 = () =>
-  documentItem({ id: 'd1', type: 'invoice', ...PM, invoiceNumber: 'INV-9', docDate: '2027-01-20', totalCents: 0, noPayment: true, folderId: 'pm-2027' }, '2027-01-20');
+  documentItem(
+    {
+      id: 'd1',
+      type: 'invoice',
+      ...PM,
+      invoiceNumber: 'INV-9',
+      docDate: '2027-01-20',
+      totalCents: 0,
+      noPayment: true,
+      folderId: 'pm-2027',
+    },
+    '2027-01-20',
+  );
 const bundleOf = (f: FakeFolder) => (f.items![0] as { bundle: { year: number; folderId: string; receiptDate: string } }).bundle;
 
 async function refused(run: Promise<unknown>): Promise<ApiError> {
@@ -44,7 +56,8 @@ async function refused(run: Promise<unknown>): Promise<ApiError> {
   }
   throw new Error('Expected the server to refuse, but it said yes.');
 }
-const patch = (id: string, body: Record<string, unknown>) => api.patch<{ document: { docDate: string }; moved: { title: string; year: number } | null }>(`/api/documents/${id}`, body);
+const patch = (id: string, body: Record<string, unknown>) =>
+  api.patch<{ document: { docDate: string }; moved: { title: string; year: number } | null }>(`/api/documents/${id}`, body);
 
 describe('Edit details fake: a receipt date moves its whole bundle (spec 5.6)', () => {
   it('refuses a date in a closed year with the plain message and changes nothing', async () => {
@@ -87,8 +100,15 @@ describe('Edit details fake: a receipt date moves its whole bundle (spec 5.6)', 
 
   it('uses the earliest receipt of several, so a later receipt moving does not move the bundle', async () => {
     const two = bundleItem({
-      id: 'bundle-2', folderId: 'pm-2027', year: 2027, ...PM, receiptDate: '2027-01-14',
-      receipts: [{ id: 'r1', docDate: '2027-01-14', totalCents: 5000, ...PM }, { id: 'r2', docDate: '2027-01-16', totalCents: 5000, ...PM }],
+      id: 'bundle-2',
+      folderId: 'pm-2027',
+      year: 2027,
+      ...PM,
+      receiptDate: '2027-01-14',
+      receipts: [
+        { id: 'r1', docDate: '2027-01-14', totalCents: 5000, ...PM },
+        { id: 'r2', docDate: '2027-01-16', totalCents: 5000, ...PM },
+      ],
       invoices: [{ id: 'i1', invoiceNumber: 'INV-1', docDate: '2027-01-03', totalCents: 10000, ...PM }],
     });
     const f27 = palmwood(2027, 'pm-2027', [two]);
@@ -149,7 +169,22 @@ describe('Edit details fake: a directly filed document moves by its own date', (
 
 describe('Edit details fake: the other edit rules', () => {
   it('asks the duplicate question when an invoice number is changed to one the vendor already has, and a confirm lets it through', async () => {
-    const f27 = palmwood(2027, 'pm-2027', [direct27(), documentItem({ id: 'd2', type: 'invoice', ...PM, invoiceNumber: 'INV-10', docDate: '2027-01-21', totalCents: 0, noPayment: true, folderId: 'pm-2027' }, '2027-01-21')]);
+    const f27 = palmwood(2027, 'pm-2027', [
+      direct27(),
+      documentItem(
+        {
+          id: 'd2',
+          type: 'invoice',
+          ...PM,
+          invoiceNumber: 'INV-10',
+          docDate: '2027-01-21',
+          totalCents: 0,
+          noPayment: true,
+          folderId: 'pm-2027',
+        },
+        '2027-01-21',
+      ),
+    ]);
     useFakeApi({ user: makeUser('filer'), folders: [f27], years: years(open(2027)), openBills: 0 });
     const e = await refused(patch('d1', { invoiceNumber: ' inv-10 ' }));
     expect(e.code).toBe('DUPLICATE_INVOICE');
@@ -166,9 +201,28 @@ describe('Edit details fake: the other edit rules', () => {
 
   it('asks the vendor question first, then the duplicate question, then the folder question', async () => {
     const f27 = palmwood(2027, 'pm-2027', [direct27()]);
-    const med27: FakeFolder = { id: 'med-2027', year: 2027, title: 'Marlowe', vendorId: 'v-ml', items: [
-      documentItem({ id: 'm1', type: 'invoice', vendorId: 'v-ml', vendorName: 'Marlowe', invoiceNumber: 'INV-9', docDate: '2027-01-02', totalCents: 0, noPayment: true, folderId: 'med-2027' }, '2027-01-02'),
-    ] };
+    const med27: FakeFolder = {
+      id: 'med-2027',
+      year: 2027,
+      title: 'Marlowe',
+      vendorId: 'v-ml',
+      items: [
+        documentItem(
+          {
+            id: 'm1',
+            type: 'invoice',
+            vendorId: 'v-ml',
+            vendorName: 'Marlowe',
+            invoiceNumber: 'INV-9',
+            docDate: '2027-01-02',
+            totalCents: 0,
+            noPayment: true,
+            folderId: 'med-2027',
+          },
+          '2027-01-02',
+        ),
+      ],
+    };
     useFakeApi({ user: makeUser('filer'), folders: [f27, med27], years: years(open(2027), open(2025)), openBills: 0 });
     const body = { vendorName: 'Medlin', docDate: '2025-02-02' };
     expect((await refused(patch('d1', body))).message).toBe(vendorNotFoundMessage('Medlin'));
@@ -184,22 +238,34 @@ describe('Edit details fake: the other edit rules', () => {
     useFakeApi({ user: makeUser('filer'), folders: [f27], years: years(open(2027)), openBills: 0 });
     const e = await refused(patch('i1', { vendorName: 'Somebody New' }));
     expect(e.code).toBe('VALIDATION');
-    expect(e.message).toBe('This document is part of a bundle, and a bundle has one vendor. Unfile the bundle first, then change the vendor.');
+    expect(e.message).toBe(
+      'This document is part of a bundle, and a bundle has one vendor. Unfile the bundle first, then change the vendor.',
+    );
     expect((await patch('i1', { vendorName: 'palmwood' })).document).toBeTruthy();
   });
 
   it('refuses edits in a closed year and fields the type does not have', async () => {
-    const f26 = palmwood(2026, 'pm-2026', [bundleItem({
-      id: 'b26', folderId: 'pm-2026', year: 2026, ...PM, receiptDate: '2026-02-02',
-      receipts: [{ id: 'r26', docDate: '2026-02-02', totalCents: 100, ...PM }],
-      invoices: [{ id: 'i26', invoiceNumber: 'X', docDate: '2026-02-01', totalCents: 100, ...PM }],
-    })]);
+    const f26 = palmwood(2026, 'pm-2026', [
+      bundleItem({
+        id: 'b26',
+        folderId: 'pm-2026',
+        year: 2026,
+        ...PM,
+        receiptDate: '2026-02-02',
+        receipts: [{ id: 'r26', docDate: '2026-02-02', totalCents: 100, ...PM }],
+        invoices: [{ id: 'i26', invoiceNumber: 'X', docDate: '2026-02-01', totalCents: 100, ...PM }],
+      }),
+    ]);
     const f27 = palmwood(2027, 'pm-2027', [bundle27(), documentItem({ id: 'note', label: 'Lease', folderId: 'pm-2027' }, '2027-01-05')]);
     useFakeApi({ user: makeUser('filer'), folders: [f26, f27], years: years(open(2027), closed(2026)), openBills: 0 });
     expect((await refused(patch('r26', { totalCents: 200 }))).code).toBe('YEAR_CLOSED');
-    expect((await refused(patch('note', { totalCents: 200 }))).message).toBe('An other document has only its "What is it?" label to change.');
+    expect((await refused(patch('note', { totalCents: 200 }))).message).toBe(
+      'An other document has only its "What is it?" label to change.',
+    );
     expect((await refused(patch('i1', { label: 'x' }))).message).toBe('Only an other document has a "What is it?" label.');
-    expect((await refused(patch('r1', { invoiceNumber: 'x' }))).message).toBe('Only an invoice or a credit memo has a number or a PO number.');
+    expect((await refused(patch('r1', { invoiceNumber: 'x' }))).message).toBe(
+      'Only an invoice or a credit memo has a number or a PO number.',
+    );
   });
 
   it('uses the server words for a total of the wrong sign', async () => {

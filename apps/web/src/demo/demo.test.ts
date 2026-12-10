@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -8,6 +8,7 @@ import { spawnSync } from 'node:child_process';
 import { createElement } from 'react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { MAILBOX_UNAVAILABLE_MESSAGE } from '@manila/shared';
 import { setStandalone } from '../standalone.ts';
 import { fileHref, ROUTER_FUTURE, scanDemo, setFileHref, setScanDemo } from '../config.ts';
 import { ScanPages } from '../components/ScanPages.tsx';
@@ -18,9 +19,26 @@ import { DEMO_PASSWORD, demoOptions, demoReading } from './sample-data.ts';
 
 // Names of real companies in the trade. None may appear in the demo.
 const REAL_VENDORS = [
-  'sunrise medical', 'quickie', 'drive medical', 'mckesson', 'cardinal health',
-  'owens', 'graham-field', 'pride mobility', 'ottobock', 'hoveround', 'stryker', 'hill-rom', 'medical depot',
-  'compass health', 'ki mobility', 'tilite', 'motion composites', 'golden technologies', 'handicare', 'hoyer',
+  'sunrise medical',
+  'quickie',
+  'drive medical',
+  'mckesson',
+  'cardinal health',
+  'owens',
+  'graham-field',
+  'pride mobility',
+  'ottobock',
+  'hoveround',
+  'stryker',
+  'hill-rom',
+  'medical depot',
+  'compass health',
+  'ki mobility',
+  'tilite',
+  'motion composites',
+  'golden technologies',
+  'handicare',
+  'hoyer',
   'trash test',
 ];
 
@@ -37,7 +55,11 @@ afterEach(() => {
 function openDemo(route = '/login') {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 0 } } });
   return render(
-    createElement(QueryClientProvider, { client }, createElement(MemoryRouter, { initialEntries: [route], future: ROUTER_FUTURE }, createElement(DemoApp))),
+    createElement(
+      QueryClientProvider,
+      { client },
+      createElement(MemoryRouter, { initialEntries: [route], future: ROUTER_FUTURE }, createElement(DemoApp)),
+    ),
   );
 }
 
@@ -66,6 +88,61 @@ describe('demo sample data', () => {
     expect(o.receiptsWaiting!.length).toBeGreaterThan(0);
     expect(o.admin!.trash!.items.length).toBeGreaterThan(0);
     expect(o.admin!.audit!.entries.length).toBeGreaterThan(0);
+  });
+});
+
+describe("the demo's Inbox tray", () => {
+  afterEach(() => window.history.replaceState(null, '', '/'));
+
+  it('shows invented emails with their labels, and File this reads the invoice and fills the boxes', async () => {
+    restore = installDemoApi();
+    openDemo();
+    await signIn('filer');
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('link', { name: 'Inbox' }));
+    const row = (await screen.findByText('Invoice CR-7201 from Cedar Ridge Supply')).closest('li')!;
+    expect(within(row).getByRole('button', { name: /^Label: Invoice/ })).toBeInTheDocument();
+    const junk = screen.getByText('Weekly deals on seat cushions').closest('li')!;
+    expect(within(junk).getByRole('button', { name: /^Label: Likely junk/ })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /Invoice CR-7201/ }));
+    await user.click(await screen.findByRole('button', { name: 'File this invoice-cr-7201.pdf' }));
+    const dialog = within(await screen.findByRole('dialog'));
+    await waitFor(() => expect(dialog.getByLabelText('Invoice number')).toHaveValue('CR-7201'));
+    expect(dialog.getByLabelText('PO number (optional)')).toHaveValue('30215-PM');
+  });
+
+  it('shows its own cleaned page for the email with its own layout, in a frame that cannot run anything', async () => {
+    restore = installDemoApi();
+    openDemo();
+    await signIn('filer');
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('link', { name: 'Inbox' }));
+    await user.click(await screen.findByRole('button', { name: /Spring price list/ }));
+    const frame = await screen.findByTitle('The email as the sender laid it out');
+    expect(frame).toHaveAttribute('sandbox', 'allow-popups allow-popups-to-escape-sandbox');
+    expect(frame.getAttribute('srcdoc')).not.toMatch(/<script/i);
+  });
+
+  it('shows the "cannot be reached" message with Retry when the address ends with ?mailbox=down, and the rest keeps working', async () => {
+    window.history.replaceState(null, '', '/?mailbox=down');
+    restore = installDemoApi();
+    openDemo();
+    await signIn('filer');
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('link', { name: 'Inbox' }));
+    expect(await screen.findByText(MAILBOX_UNAVAILABLE_MESSAGE)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument();
+    await user.click(screen.getByRole('link', { name: 'Open Bills' }));
+    expect(await screen.findByRole('heading', { level: 1, name: 'Open Bills' })).toBeInTheDocument();
+  });
+
+  it('says the mailbox is not set up when the address ends with ?mailbox=not-set-up after the # of the demo page', async () => {
+    window.history.replaceState(null, '', '/#/login?mailbox=not-set-up');
+    restore = installDemoApi();
+    openDemo();
+    await signIn('filer');
+    await userEvent.setup().click(await screen.findByRole('link', { name: 'Inbox' }));
+    expect(await screen.findByText(/The mailbox is not set up yet/)).toBeInTheDocument();
   });
 });
 
@@ -126,8 +203,16 @@ describe('the demo', () => {
 });
 
 const stubPage = (id: string): ScanPage => ({
-  id, source: new File(['x'], 's.jpg'), jpeg: new Uint8Array([1, 2, 3]), width: 10, height: 14, turn: 0,
-  thumbnail: 'data:image/jpeg;base64,AAAA', corners: null, use: 'whole', hint: 'not-found',
+  id,
+  source: new File(['x'], 's.jpg'),
+  jpeg: new Uint8Array([1, 2, 3]),
+  width: 10,
+  height: 14,
+  turn: 0,
+  thumbnail: 'data:image/jpeg;base64,AAAA',
+  corners: null,
+  use: 'whole',
+  hint: 'not-found',
 });
 
 describe('the scan demo', () => {
@@ -177,7 +262,9 @@ describe('the scan demo', () => {
     const out = mkdtempSync(join(tmpdir(), 'manila-demo-'));
     try {
       // A separate process: the build tool cannot start inside the test's simulated browser.
-      const run = spawnSync('pnpm', ['exec', 'vite', 'build', '--mode', 'demo', '--outDir', out, '--emptyOutDir', '--logLevel', 'error'], { encoding: 'utf8' });
+      const run = spawnSync('pnpm', ['exec', 'vite', 'build', '--mode', 'demo', '--outDir', out, '--emptyOutDir', '--logLevel', 'error'], {
+        encoding: 'utf8',
+      });
       expect(run.stderr + run.stdout).not.toMatch(/error/i);
       expect(run.status).toBe(0);
       expect(readdirSync(out)).toEqual(['index.html']);
@@ -201,14 +288,22 @@ describe("the demo's stand-in reader", () => {
 
   it('reads its sample page, as a picture, with the details of the page', async () => {
     expect(await ask('scan')).toMatchObject({
-      status: 'read', type: 'invoice', fromPicture: true, parts: null,
+      status: 'read',
+      type: 'invoice',
+      fromPicture: true,
+      parts: null,
       fields: { vendorName: 'Cedar Ridge Supply', number: 'CR-2044', date: '2027-01-11', poNumber: '30215-PM', totalCents: 31840 },
     });
   });
 
   it('reads any other file as one invoice, and offers two documents for a file named "two"', async () => {
     expect(await ask('upload')).toMatchObject({ status: 'read', fromPicture: false, parts: null });
-    expect(demoReading('two-invoices.pdf', 'upload')).toMatchObject({ parts: [{ first: 1, last: 1 }, { first: 2, last: 2 }] });
+    expect(demoReading('two-invoices.pdf', 'upload')).toMatchObject({
+      parts: [
+        { first: 1, last: 1 },
+        { first: 2, last: 2 },
+      ],
+    });
   });
 
   it('invents no real vendor', () => {

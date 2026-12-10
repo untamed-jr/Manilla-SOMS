@@ -13,6 +13,7 @@ type NavItem = { to: string; label: string; roles?: Role[]; end?: boolean };
 const NAV: NavItem[] = [
   { to: '/', label: 'Home', end: true },
   { to: '/open-bills', label: 'Open Bills' },
+  { to: '/inbox', label: 'Inbox', roles: ['admin', 'filer'] },
   { to: '/trash', label: 'Trash', roles: ['admin', 'filer'] },
   { to: '/users', label: 'Users', roles: ['admin'] },
   { to: '/audit', label: 'Audit', roles: ['admin'] },
@@ -61,11 +62,21 @@ export function AppBar() {
     <header className="app-bar" ref={bar}>
       {showBack && (
         // Back through Manila's own pages; with none before this one (opened from a link, or after leaving the app), Home.
-        <button type="button" className="button button--quiet app-bar__back" onClick={() => (hasEarlierPageInApp() ? navigate(-1) : navigate('/', { replace: true }))}>
-          <span aria-hidden="true" className="app-bar__chevron">‹</span> Back
+        <button
+          type="button"
+          className="button button--quiet app-bar__back"
+          onClick={() => (hasEarlierPageInApp() ? navigate(-1) : navigate('/', { replace: true }))}
+        >
+          <span aria-hidden="true" className="app-bar__chevron">
+            ‹
+          </span>{' '}
+          Back
         </button>
       )}
-      <NavLink to="/" className="app-bar__name"><Logo size={26} />{PRODUCT_NAME}</NavLink>
+      <NavLink to="/" className="app-bar__name">
+        <Logo size={26} />
+        {PRODUCT_NAME}
+      </NavLink>
       {user && (
         <>
           <button
@@ -89,13 +100,19 @@ export function AppBar() {
             }}
           >
             <nav aria-label="Main" className="app-bar__nav">
-              {NAV.filter((item) => (item.to === '/open-bills' ? showOpenBills : !item.roles || item.roles.includes(user.role))).map((item) => (
-                <NavLink key={item.to} to={item.to} end={item.end} className="app-bar__link">{item.label}</NavLink>
-              ))}
+              {NAV.filter((item) => (item.to === '/open-bills' ? showOpenBills : !item.roles || item.roles.includes(user.role))).map(
+                (item) => (
+                  <NavLink key={item.to} to={item.to} end={item.end} className="app-bar__link">
+                    {item.label}
+                  </NavLink>
+                ),
+              )}
             </nav>
             <div className="app-bar__user">
               <span className="app-bar__who">{user.displayName}</span>
-              <button type="button" className="button button--quiet" onClick={() => void signOut()}>Sign out</button>
+              <button type="button" className="button button--quiet" onClick={() => void signOut()}>
+                Sign out
+              </button>
             </div>
           </div>
         </>

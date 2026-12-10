@@ -51,7 +51,10 @@ describe('suggestVendors', () => {
 
   it('never suggests a short name that shares no letter with what was typed', () => {
     const short = [v('1', '3M'), v('2', 'BD'), v('3', 'GE Healthcare', 'gea'), v('4', 'GF')];
-    expect(suggestVendors('ge', short)).toEqual([{ id: '3', name: 'GE Healthcare' }, { id: '4', name: 'GF' }]);
+    expect(suggestVendors('ge', short)).toEqual([
+      { id: '3', name: 'GE Healthcare' },
+      { id: '4', name: 'GF' },
+    ]);
     expect(suggestVendors('xy', short)).toEqual([]);
     expect(suggestVendors('3n', short)).toEqual([{ id: '1', name: '3M' }]);
   });

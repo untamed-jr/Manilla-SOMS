@@ -28,7 +28,10 @@ const suffixOf = (first: number, last: number) => `, ${pagesText(first, last)}.p
  */
 export function partName(cleanName: string, first: number, last: number): string {
   const suffix = suffixOf(first, last);
-  const base = Array.from(cleanName.replace(/\.pdf$/i, '')).slice(0, 255 - suffix.length).join('').trim();
+  const base = Array.from(cleanName.replace(/\.pdf$/i, ''))
+    .slice(0, 255 - suffix.length)
+    .join('')
+    .trim();
   return `${base}${suffix}`;
 }
 
@@ -39,7 +42,10 @@ export function originalNameOf(storedName: string, first: number, last: number):
 }
 
 /** What the audit entry adds for a part: " (pages 3 to 4 of the uploaded file)" and `after.splitFrom`. */
-export function splitAudit(split: SplitFrom | undefined, originalName: string): { suffix: string; after: { splitFrom?: SplitFrom & { originalName: string } } } {
+export function splitAudit(
+  split: SplitFrom | undefined,
+  originalName: string,
+): { suffix: string; after: { splitFrom?: SplitFrom & { originalName: string } } } {
   if (!split) return { suffix: '', after: {} };
   return { suffix: ` (${pagesText(split.first, split.last)} of the uploaded file)`, after: { splitFrom: { ...split, originalName } } };
 }

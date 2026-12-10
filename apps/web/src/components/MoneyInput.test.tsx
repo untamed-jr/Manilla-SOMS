@@ -10,7 +10,14 @@ function Box({ creditMemo = false, initial = '', onValue }: { creditMemo?: boole
     <>
       <label>
         Total
-        <MoneyInput value={value} creditMemo={creditMemo} onValueChange={(v) => { onValue?.(v); setValue(v); }} />
+        <MoneyInput
+          value={value}
+          creditMemo={creditMemo}
+          onValueChange={(v) => {
+            onValue?.(v);
+            setValue(v);
+          }}
+        />
       </label>
       <button type="button">Elsewhere</button>
     </>

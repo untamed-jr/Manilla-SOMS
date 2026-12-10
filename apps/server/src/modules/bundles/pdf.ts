@@ -19,7 +19,8 @@ export const MAX_BUNDLE_PAGES = 500;
 
 export { fitInsideMargins };
 
-const tooManyPages = () => new AppError('VALIDATION', `This bundle has too many pages to combine into one PDF (limit ${MAX_BUNDLE_PAGES}).`);
+const tooManyPages = () =>
+  new AppError('VALIDATION', `This bundle has too many pages to combine into one PDF (limit ${MAX_BUNDLE_PAGES}).`);
 const COMBINE_FAILED_MESSAGE = 'This bundle could not be combined into one PDF. Each document can still be opened on its own.';
 
 async function readOriginal(dataDir: string, sha256: string): Promise<Buffer> {
@@ -56,7 +57,12 @@ async function heicToJpeg(buf: Buffer): Promise<Buffer> {
 /** A picture as a JPEG for one Letter page. sharp works off the main thread, within MAX_IMAGE_PIXELS. */
 async function pictureAsJpeg(original: Buffer, mime: string): Promise<{ bytes: Buffer; width: number; height: number }> {
   // rotate() applies the photo's orientation; flatten() puts transparent PNGs on white. Pictures over MAX_IMAGE_PIXELS are refused.
-  const toJpeg = (b: Buffer) => sharp(b, { limitInputPixels: MAX_IMAGE_PIXELS }).rotate().flatten({ background: '#ffffff' }).jpeg({ quality: 90 }).toBuffer({ resolveWithObject: true });
+  const toJpeg = (b: Buffer) =>
+    sharp(b, { limitInputPixels: MAX_IMAGE_PIXELS })
+      .rotate()
+      .flatten({ background: '#ffffff' })
+      .jpeg({ quality: 90 })
+      .toBuffer({ resolveWithObject: true });
   let result;
   try {
     result = await toJpeg(original);
@@ -164,7 +170,9 @@ export async function buildBundlePdf(dataDir: string, docs: PdfSource[]): Promis
     if (pages > MAX_BUNDLE_PAGES) throw tooManyPages();
   }
   for (let round = 0; ; round++) {
-    const outcome = await pdfSlots.run(() => runPdfWorker<CombineAnswer>(combineWorker, { parts, maxPages: MAX_BUNDLE_PAGES }, COMBINE_LIMITS));
+    const outcome = await pdfSlots.run(() =>
+      runPdfWorker<CombineAnswer>(combineWorker, { parts, maxPages: MAX_BUNDLE_PAGES }, COMBINE_LIMITS),
+    );
     if ('done' in outcome) {
       if ('tooManyPages' in outcome.done) throw tooManyPages();
       return outcome.done.bytes;
@@ -184,7 +192,15 @@ export async function loadBundlePdfSources(db: Db, ctx: Ctx, id: string): Promis
     ? await db
         .select({ id: documents.id, sha256: documents.sha256 })
         .from(documents)
-        .where(and(eq(documents.organizationId, ctx.orgId), inArray(documents.id, ordered.map((d) => d.id))))
+        .where(
+          and(
+            eq(documents.organizationId, ctx.orgId),
+            inArray(
+              documents.id,
+              ordered.map((d) => d.id),
+            ),
+          ),
+        )
     : [];
   const sha = new Map(rows.map((r) => [r.id, r.sha256]));
   return {

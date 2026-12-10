@@ -42,14 +42,22 @@ const optionalText = z
   .transform((s) => (s === '' ? null : s));
 
 /** The short "What is it?" name of an other document: trimmed, 1 to 80 characters. */
-const documentLabel = z.string({ error: 'Say what the document is, for example W-9.' }).trim().min(1, 'Say what the document is, for example W-9.').max(80, 'Keep it to 80 characters or fewer.');
+const documentLabel = z
+  .string({ error: 'Say what the document is, for example W-9.' })
+  .trim()
+  .min(1, 'Say what the document is, for example W-9.')
+  .max(80, 'Keep it to 80 characters or fewer.');
 
 /** Why an invoice or credit memo with a dollar amount was filed without a payment. */
 export const noPaymentReason = z.discriminatedUnion('code', [
   z.strictObject({ code: z.literal('card_refund') }),
   z.strictObject({
     code: z.literal('other'),
-    text: z.string({ error: 'Say why it is filed without a payment.' }).trim().min(1, 'Say why it is filed without a payment.').max(120, 'Keep the reason to 120 characters or fewer.'),
+    text: z
+      .string({ error: 'Say why it is filed without a payment.' })
+      .trim()
+      .min(1, 'Say why it is filed without a payment.')
+      .max(120, 'Keep the reason to 120 characters or fewer.'),
   }),
 ]);
 export type NoPaymentReason = z.infer<typeof noPaymentReason>;
@@ -142,15 +150,17 @@ export const uploadMeta = z.discriminatedUnion('kind', [
     ...uploadOrigin,
     split: splitPages.optional(),
   }),
-  z.strictObject({
-    kind: z.literal('misc'),
-    folderId: z.uuid(),
-    label: documentLabel,
-    confirmUnarchive: z.boolean().optional(),
-    ...uploadOrigin,
-    scanPart: scanPart.optional(),
-    split: splitPages.optional(),
-  }).refine((m) => !(m.scanPart && m.split), SPLIT_WITH_SCAN_PART_MESSAGE),
+  z
+    .strictObject({
+      kind: z.literal('misc'),
+      folderId: z.uuid(),
+      label: documentLabel,
+      confirmUnarchive: z.boolean().optional(),
+      ...uploadOrigin,
+      scanPart: scanPart.optional(),
+      split: splitPages.optional(),
+    })
+    .refine((m) => !(m.scanPart && m.split), SPLIT_WITH_SCAN_PART_MESSAGE),
 ]);
 export type UploadMeta = z.infer<typeof uploadMeta>;
 
@@ -204,7 +214,11 @@ export type PatchDocumentResult = {
  * a blank box means none. Clearing asks how it was settled, which is required and kept in the audit trail.
  */
 export const setHoldInput = z.strictObject({
-  askedBy: z.string({ error: 'Say who asked for the hold.' }).trim().min(1, 'Say who asked for the hold.').max(80, 'Keep it to 80 characters or fewer.'),
+  askedBy: z
+    .string({ error: 'Say who asked for the hold.' })
+    .trim()
+    .min(1, 'Say who asked for the hold.')
+    .max(80, 'Keep it to 80 characters or fewer.'),
   notes: z
     .string()
     .trim()
@@ -215,7 +229,11 @@ export const setHoldInput = z.strictObject({
 export type SetHoldInput = z.infer<typeof setHoldInput>;
 
 /** How a hold was settled: asked by Clear hold, and by File directly on a held bill. Kept in the audit trail. */
-const howSettled = z.string({ error: 'Say how it was settled.' }).trim().min(1, 'Say how it was settled.').max(500, 'Keep it to 500 characters or fewer.');
+const howSettled = z
+  .string({ error: 'Say how it was settled.' })
+  .trim()
+  .min(1, 'Say how it was settled.')
+  .max(500, 'Keep it to 500 characters or fewer.');
 
 export const clearHoldInput = z.strictObject({ howSettled });
 export type ClearHoldInput = z.infer<typeof clearHoldInput>;
@@ -281,7 +299,11 @@ export const addReceiptInput = z.strictObject({
 });
 export type AddReceiptInput = z.infer<typeof addReceiptInput>;
 
-export const replaceReceiptInput = z.strictObject({ newReceiptId: z.uuid(), confirmAmountMismatch: z.boolean().optional(), ...folderChoice.shape });
+export const replaceReceiptInput = z.strictObject({
+  newReceiptId: z.uuid(),
+  confirmAmountMismatch: z.boolean().optional(),
+  ...folderChoice.shape,
+});
 export type ReplaceReceiptInput = z.infer<typeof replaceReceiptInput>;
 
 /** A bundle as it leaves the server, in the order it is shown and printed: receipts, then credit memos, then invoices. */
@@ -305,5 +327,4 @@ export type BundleDto = {
 
 /** One entry in a folder, newest first by sortDate (YYYY-MM-DD). */
 export type FolderItem =
-  | { kind: 'bundle'; sortDate: string; bundle: BundleDto }
-  | { kind: 'document'; sortDate: string; document: DocumentDto };
+  { kind: 'bundle'; sortDate: string; bundle: BundleDto } | { kind: 'document'; sortDate: string; document: DocumentDto };

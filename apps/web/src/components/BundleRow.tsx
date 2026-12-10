@@ -37,7 +37,9 @@ export function BundleRow({ bundle, canFile, canEdit, onSaved }: Props) {
   return (
     <li className="bundle">
       <button type="button" className="bundle__head" aria-expanded={open} aria-controls={panel} onClick={() => setOpen((v) => !v)}>
-        <span className="bundle__chevron" aria-hidden="true">{open ? '▾' : '▸'}</span>
+        <span className="bundle__chevron" aria-hidden="true">
+          {open ? '▾' : '▸'}
+        </span>
         <span className="bundle__vendor">{bundle.vendorName}</span>
         <span className="tag">Paid</span>
         <span className="bundle__meta">Receipt {formatDate(bundle.receiptDate)}</span>
@@ -45,16 +47,41 @@ export function BundleRow({ bundle, canFile, canEdit, onSaved }: Props) {
         {bundle.totalCents !== null && <span className="mono">{formatCentsOrNote(bundle.totalCents)}</span>}
       </button>
       <div className="bundle__actions">
-        <a href={fileHref(`${pdf}?download=1`)} className="button button--light" download>Download bundle</a>
+        <a href={fileHref(`${pdf}?download=1`)} className="button button--light" download>
+          Download bundle
+        </a>
         <a href={fileHref(pdf)} target={fileLinkTarget()} rel="noopener noreferrer" className="button button--light">
           Print or open<span className="sr-only"> {fileLinkNote()}</span>
         </a>
-        {canFile && <button type="button" className="button button--light" onClick={() => { setLeft(false); setAdding(true); }}>Add another receipt</button>}
-        {canFile && <button type="button" className="button button--light" onClick={() => setAsking(true)}>Unfile</button>}
+        {canFile && (
+          <button
+            type="button"
+            className="button button--light"
+            onClick={() => {
+              setLeft(false);
+              setAdding(true);
+            }}
+          >
+            Add another receipt
+          </button>
+        )}
+        {canFile && (
+          <button type="button" className="button button--light" onClick={() => setAsking(true)}>
+            Unfile
+          </button>
+        )}
       </div>
-      {left && <p role="status" className="message message--ok">The receipt was saved but is not attached to a bill yet.</p>}
+      {left && (
+        <p role="status" className="message message--ok">
+          The receipt was saved but is not attached to a bill yet.
+        </p>
+      )}
       {open && (
-        <ul id={panel} className="bundle__files" aria-label={credits > 0 ? 'Receipts, credit memos and invoices in this bundle' : 'Receipts and invoices in this bundle'}>
+        <ul
+          id={panel}
+          className="bundle__files"
+          aria-label={credits > 0 ? 'Receipts, credit memos and invoices in this bundle' : 'Receipts and invoices in this bundle'}
+        >
           {[...bundle.receipts, ...bundle.creditMemos, ...bundle.invoices].map((d) => (
             <DocumentRow
               key={d.id}

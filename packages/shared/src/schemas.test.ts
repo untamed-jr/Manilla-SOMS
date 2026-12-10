@@ -16,13 +16,31 @@ import {
 describe('isCalendarDate', () => {
   it('accepts real dates and rejects impossible ones', () => {
     for (const s of ['2026-12-30', '2028-02-29', '2026-01-01', '2000-02-29']) expect(isCalendarDate(s)).toBe(true);
-    for (const s of ['2026-02-30', '2027-02-29', '2026-13-01', '2026-00-10', '2026-1-1', '2026-04-31', '1900-02-29', '2100-02-29', 'abc', ''])
+    for (const s of [
+      '2026-02-30',
+      '2027-02-29',
+      '2026-13-01',
+      '2026-00-10',
+      '2026-1-1',
+      '2026-04-31',
+      '1900-02-29',
+      '2100-02-29',
+      'abc',
+      '',
+    ])
       expect(isCalendarDate(s)).toBe(false);
   });
 });
 
 describe('uploadMeta', () => {
-  const inv = { kind: 'invoice', vendorName: ' Palmwood ', invoiceNumber: 'INV-1', invoiceDate: '2026-12-30', totalCents: 1000, destination: 'open_bills' };
+  const inv = {
+    kind: 'invoice',
+    vendorName: ' Palmwood ',
+    invoiceNumber: 'INV-1',
+    invoiceDate: '2026-12-30',
+    totalCents: 1000,
+    destination: 'open_bills',
+  };
   it('accepts an invoice and trims strings', () => {
     const m = uploadMeta.parse(inv);
     expect(m.kind === 'invoice' && m.vendorName).toBe('Palmwood');
@@ -44,7 +62,14 @@ describe('uploadMeta', () => {
 
 describe('uploadMeta totals and credit memos', () => {
   const inv = { kind: 'invoice', vendorName: 'Palmwood', invoiceNumber: 'INV-1', invoiceDate: '2026-12-30', destination: 'open_bills' };
-  const cm = { kind: 'credit_memo', vendorName: 'Palmwood', creditMemoNumber: 'CM-1', creditMemoDate: '2026-12-30', totalCents: -25000, destination: 'open_bills' };
+  const cm = {
+    kind: 'credit_memo',
+    vendorName: 'Palmwood',
+    creditMemoNumber: 'CM-1',
+    creditMemoDate: '2026-12-30',
+    totalCents: -25000,
+    destination: 'open_bills',
+  };
   const FOLDER = '00000000-0000-4000-8000-000000000009';
   const message = (r: { success: boolean; error?: { issues: { message: string }[] } }) => r.error?.issues[0]?.message;
 
@@ -88,7 +113,13 @@ describe('noPaymentReason', () => {
   it('is a card refund, or other with 1 to 120 characters of text', () => {
     expect(noPaymentReason.safeParse({ code: 'card_refund' }).success).toBe(true);
     expect(noPaymentReason.parse({ code: 'other', text: '  vendor error ' })).toEqual({ code: 'other', text: 'vendor error' });
-    for (const bad of [{ code: 'other' }, { code: 'other', text: '  ' }, { code: 'other', text: 'x'.repeat(121) }, { code: 'card_refund', text: 'x' }, { code: 'cash' }]) {
+    for (const bad of [
+      { code: 'other' },
+      { code: 'other', text: '  ' },
+      { code: 'other', text: 'x'.repeat(121) },
+      { code: 'card_refund', text: 'x' },
+      { code: 'cash' },
+    ]) {
       expect(noPaymentReason.safeParse(bad).success).toBe(false);
     }
     expect(noPaymentReason.safeParse({ code: 'other', text: '' }).error?.issues[0]?.message).toBe('Say why it is filed without a payment.');
@@ -103,7 +134,14 @@ describe('patchDocumentInput', () => {
   });
 
   it('counts only answers as no change at all', () => {
-    const answers = { confirmNewVendor: true, confirmDuplicate: true, confirmFileWithAmount: true, confirmCreateFolder: true, confirmUnarchive: true, useFolderId: '00000000-0000-4000-8000-000000000001' };
+    const answers = {
+      confirmNewVendor: true,
+      confirmDuplicate: true,
+      confirmFileWithAmount: true,
+      confirmCreateFolder: true,
+      confirmUnarchive: true,
+      useFolderId: '00000000-0000-4000-8000-000000000001',
+    };
     expect(patchDocumentInput.safeParse(answers).success).toBe(false);
     expect(patchDocumentInput.safeParse({ ...answers, docDate: '2027-01-01' }).success).toBe(true);
   });
@@ -150,9 +188,30 @@ describe('bundle requests', () => {
 describe('the answers to the ask-first questions', () => {
   const A = '00000000-0000-4000-8000-00000000000a';
   const B = '00000000-0000-4000-8000-00000000000b';
-  const inv = { kind: 'invoice', vendorName: 'Palmwood', invoiceNumber: 'INV-1', invoiceDate: '2026-12-30', totalCents: 1000, destination: 'direct' };
-  const cm = { kind: 'credit_memo', vendorName: 'Palmwood', creditMemoNumber: 'CM-1', creditMemoDate: '2026-12-30', totalCents: -1000, destination: 'direct' };
-  const answers = { confirmNewVendor: true, confirmFileWithAmount: true, noPaymentReason: { code: 'card_refund' }, confirmCreateFolder: true, useFolderId: A, confirmUnarchive: true };
+  const inv = {
+    kind: 'invoice',
+    vendorName: 'Palmwood',
+    invoiceNumber: 'INV-1',
+    invoiceDate: '2026-12-30',
+    totalCents: 1000,
+    destination: 'direct',
+  };
+  const cm = {
+    kind: 'credit_memo',
+    vendorName: 'Palmwood',
+    creditMemoNumber: 'CM-1',
+    creditMemoDate: '2026-12-30',
+    totalCents: -1000,
+    destination: 'direct',
+  };
+  const answers = {
+    confirmNewVendor: true,
+    confirmFileWithAmount: true,
+    noPaymentReason: { code: 'card_refund' },
+    confirmCreateFolder: true,
+    useFolderId: A,
+    confirmUnarchive: true,
+  };
 
   it('are all optional on an invoice and a credit memo', () => {
     for (const meta of [inv, cm]) {
@@ -185,7 +244,9 @@ describe('the answers to the ask-first questions', () => {
     expect(addReceiptInput.parse({ receiptId: A, invoiceIds: [], ...choice })).toMatchObject(choice);
     expect(replaceReceiptInput.parse({ newReceiptId: A, ...choice })).toMatchObject(choice);
     expect(fileDirectlyInput.parse({})).toEqual({});
-    expect(fileDirectlyInput.parse({ confirmFileWithAmount: true, noPaymentReason: { code: 'other', text: ' Vendor error ' }, ...choice })).toEqual({
+    expect(
+      fileDirectlyInput.parse({ confirmFileWithAmount: true, noPaymentReason: { code: 'other', text: ' Vendor error ' }, ...choice }),
+    ).toEqual({
       confirmFileWithAmount: true,
       noPaymentReason: { code: 'other', text: 'Vendor error' },
       ...choice,
@@ -204,7 +265,14 @@ describe('uploadMeta: scans, parts and upload keys', () => {
   const FOLDER = '00000000-0000-4000-8000-000000000009';
   const kinds = [
     { kind: 'invoice', vendorName: 'A', invoiceNumber: '1', invoiceDate: '2027-01-14', totalCents: 100, destination: 'open_bills' },
-    { kind: 'credit_memo', vendorName: 'A', creditMemoNumber: '1', creditMemoDate: '2027-01-14', totalCents: -100, destination: 'open_bills' },
+    {
+      kind: 'credit_memo',
+      vendorName: 'A',
+      creditMemoNumber: '1',
+      creditMemoDate: '2027-01-14',
+      totalCents: -100,
+      destination: 'open_bills',
+    },
     { kind: 'receipt', vendorName: 'A', paymentDate: '2027-01-14', totalCents: 100 },
     { kind: 'misc', folderId: FOLDER, label: 'Statement' },
   ];
@@ -228,7 +296,15 @@ describe('uploadMeta: scans, parts and upload keys', () => {
     const misc = kinds[3]!;
     expect(uploadMeta.parse({ ...misc, source: 'scan', scanPart: { index: 1, of: 2 } })).toMatchObject({ scanPart: { index: 1, of: 2 } });
     expect(uploadMeta.safeParse({ ...misc, source: 'scan', scanPart: { index: 2, of: 2 } }).success).toBe(true);
-    for (const scanPart of [{ index: 3, of: 2 }, { index: 1, of: 3 }, { index: 0, of: 2 }, { index: 1, of: 1 }, { index: 1.5, of: 2 }, { index: 1 }, { index: 1, of: 2, extra: 1 }]) {
+    for (const scanPart of [
+      { index: 3, of: 2 },
+      { index: 1, of: 3 },
+      { index: 0, of: 2 },
+      { index: 1, of: 1 },
+      { index: 1.5, of: 2 },
+      { index: 1 },
+      { index: 1, of: 2, extra: 1 },
+    ]) {
       expect(uploadMeta.safeParse({ ...misc, source: 'scan', scanPart }).success).toBe(false);
     }
     for (const k of kinds.slice(0, 3)) {
@@ -240,7 +316,13 @@ describe('uploadMeta: scans, parts and upload keys', () => {
     for (const k of kinds) {
       expect(uploadMeta.parse({ ...k, split: { first: 3, last: 4 } })).toMatchObject({ split: { first: 3, last: 4 } });
       expect(uploadMeta.safeParse({ ...k, split: { first: 2, last: 2 } }).success).toBe(true);
-      for (const split of [{ first: 0, last: 1 }, { first: 3, last: 2 }, { first: 1.5, last: 2 }, { first: 1 }, { first: 1, last: 2, extra: 1 }]) {
+      for (const split of [
+        { first: 0, last: 1 },
+        { first: 3, last: 2 },
+        { first: 1.5, last: 2 },
+        { first: 1 },
+        { first: 1, last: 2, extra: 1 },
+      ]) {
         expect(uploadMeta.safeParse({ ...k, split }).success).toBe(false);
       }
     }

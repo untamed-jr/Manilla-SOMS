@@ -12,9 +12,7 @@ const plain = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 const byId = (a: { id: string }, b: { id: string }) => plain(a.id, b.id);
 // YYYY-MM-DD text sorts as dates; a missing date goes last.
 const byDate = (a: DocRow, b: DocRow) =>
-  plain(a.docDate ?? '9999-99-99', b.docDate ?? '9999-99-99') ||
-  a.createdAt.getTime() - b.createdAt.getTime() ||
-  byId(a, b);
+  plain(a.docDate ?? '9999-99-99', b.docDate ?? '9999-99-99') || a.createdAt.getTime() - b.createdAt.getTime() || byId(a, b);
 
 /** Builds the DTOs for these bundles in two queries, in the order asked. Ids not in this organization are skipped. */
 export async function loadBundles(db: Db | Tx, ctx: Ctx, ids: string[]): Promise<BundleDto[]> {

@@ -87,7 +87,7 @@ describe('audit trail', () => {
     expect(await listAudit(db, adminCtx, { from: '2999-01-01' })).toEqual([]);
   });
 
-  it('only shows entries from the caller\'s organization', async () => {
+  it("only shows entries from the caller's organization", async () => {
     await db.transaction((tx) => recordAudit(tx, adminCtx, entry('x.mine')));
     const other: Ctx = { ...adminCtx, orgId: '00000000-0000-4000-8000-000000000002' };
     expect(await listAudit(db, other, {})).toEqual([]);
@@ -113,8 +113,17 @@ describe('audit trail', () => {
       recordAudit(tx, adminCtx, {
         ...entry('x.safe'),
         after: {
-          cardinality: 2, tokenCount: 5, cardLabel: 'Office', discard: true, secretary: 'Pat',
-          PASSWORD: 'p', Token: 't', secret: 's', card_number: '1', securityCode: '9', expiryDate: '12/30',
+          cardinality: 2,
+          tokenCount: 5,
+          cardLabel: 'Office',
+          discard: true,
+          secretary: 'Pat',
+          PASSWORD: 'p',
+          Token: 't',
+          secret: 's',
+          card_number: '1',
+          securityCode: '9',
+          expiryDate: '12/30',
         },
       }),
     );
@@ -139,9 +148,9 @@ describe('audit trail', () => {
 
   it('treats from and to as inclusive days', async () => {
     await db.transaction((tx) => recordAudit(tx, adminCtx, entry('x.today')));
-    const result = (await db.execute(
-      sql`select current_date::text as today, (current_date - 1)::text as yesterday`,
-    )) as unknown as { rows: { today: string; yesterday: string }[] };
+    const result = (await db.execute(sql`select current_date::text as today, (current_date - 1)::text as yesterday`)) as unknown as {
+      rows: { today: string; yesterday: string }[];
+    };
     const rows = result.rows;
     const { today, yesterday } = rows[0]!;
     expect(await listAudit(db, adminCtx, { from: today, to: today })).toHaveLength(1);

@@ -30,18 +30,21 @@ describe('linesOf', () => {
   });
 
   it('builds a header row over a value row, even when the words arrive out of order', () => {
-    const lines = linesOf([
-      w('CR-2044', 0, 130), w('3/9/2027', 150, 130),
-      w('Invoice', 0, 100), w('Number', 50, 100), w('Date', 150, 100),
+    const lines = linesOf([w('CR-2044', 0, 130), w('3/9/2027', 150, 130), w('Invoice', 0, 100), w('Number', 50, 100), w('Date', 150, 100)]);
+    expect(lines.map((l) => l.cells.map((c) => c.text))).toEqual([
+      ['Invoice Number', 'Date'],
+      ['CR-2044', '3/9/2027'],
     ]);
-    expect(lines.map((l) => l.cells.map((c) => c.text))).toEqual([['Invoice Number', 'Date'], ['CR-2044', '3/9/2027']]);
     expect(lines[0]!.cells.map((c) => c.x)).toEqual([0, 150]);
     expect(lines[1]!.cells.map((c) => c.x)).toEqual([0, 150]);
   });
 
   it('keeps pages apart and in page order', () => {
     const lines = linesOf([w('Second', 0, 10, 2), w('First', 0, 500, 1)]);
-    expect(lines.map((l) => [l.page, l.cells[0]!.text])).toEqual([[1, 'First'], [2, 'Second']]);
+    expect(lines.map((l) => [l.page, l.cells[0]!.text])).toEqual([
+      [1, 'First'],
+      [2, 'Second'],
+    ]);
   });
 
   it('handles no words, and 20,000 words, quickly', () => {

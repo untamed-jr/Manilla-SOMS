@@ -26,7 +26,10 @@ const vendorIds = new Map<string, string>();
 async function vendor(name: string, orgId = TEST_ORG_ID): Promise<string> {
   const k = `${orgId}:${name}`;
   if (!vendorIds.has(k)) {
-    const [v] = await t.db.insert(vendors).values({ organizationId: orgId, name, nameKey: normalizeVendorName(name) }).returning();
+    const [v] = await t.db
+      .insert(vendors)
+      .values({ organizationId: orgId, name, nameKey: normalizeVendorName(name) })
+      .returning();
     vendorIds.set(k, v!.id);
   }
   return vendorIds.get(k)!;
@@ -36,7 +39,14 @@ let n = 0;
 async function bill(
   vendorName: string,
   invoiceNumber: string,
-  o: { date?: string; po?: string | null; cents?: number | null; location?: 'open_bills' | 'unattached' | 'bundle' | 'folder' | 'trash'; type?: 'invoice' | 'receipt' | 'credit_memo'; orgId?: string } = {},
+  o: {
+    date?: string;
+    po?: string | null;
+    cents?: number | null;
+    location?: 'open_bills' | 'unattached' | 'bundle' | 'folder' | 'trash';
+    type?: 'invoice' | 'receipt' | 'credit_memo';
+    orgId?: string;
+  } = {},
 ) {
   const orgId = o.orgId ?? TEST_ORG_ID;
   const [d] = await t.db
@@ -130,7 +140,7 @@ describe('GET /api/open-bills', () => {
     expect(await q('4210.000')).toEqual([]);
   });
 
-  it('lists credit memos on top of their vendor\'s invoices and counts them', async () => {
+  it("lists credit memos on top of their vendor's invoices and counts them", async () => {
     await bill('Palmwood', '7', { date: '2027-01-03', cents: 1000 });
     await bill('Palmwood', 'CM-2', { date: '2027-01-05', cents: -500, type: 'credit_memo' });
     await bill('Ironbark', '1', { date: '2027-01-01', cents: 100 });
@@ -174,19 +184,21 @@ describe('GET /api/open-bills', () => {
     expect(await q('po-9')).toEqual(['CM-55']);
   });
 
-  it('never lists another organization\'s credit memos', async () => {
+  it("never lists another organization's credit memos", async () => {
     const [other] = await t.db.insert(organizations).values({ name: 'Other' }).returning();
     await bill('Palmwood', 'CM-THEIRS', { cents: -1, type: 'credit_memo', orgId: other!.id });
     expect(await list(filer).then((r) => r.json())).toMatchObject({ total: 0 });
   });
 
-  it('does not list or count another organization\'s document even when it points at this organization\'s vendor', async () => {
+  it("does not list or count another organization's document even when it points at this organization's vendor", async () => {
     const mine = await bill('Palmwood', 'MINE-1');
     const [other] = await t.db.insert(organizations).values({ name: 'Other' }).returning();
     // The vendor foreign key is a single column, so the database allows this row; the query must still filter by organization.
     const { id: _id, createdAt: _c, ...rest } = mine;
     await t.db.insert(documents).values({ ...rest, organizationId: other!.id, invoiceNumber: 'THEIRS-1', type: 'invoice' });
-    await t.db.insert(documents).values({ ...rest, organizationId: other!.id, invoiceNumber: 'THEIRS-CM', type: 'credit_memo', totalCents: -5 });
+    await t.db
+      .insert(documents)
+      .values({ ...rest, organizationId: other!.id, invoiceNumber: 'THEIRS-CM', type: 'credit_memo', totalCents: -5 });
     const body = (await list(admin)).json();
     expect(numbers(body)).toEqual(['MINE-1']);
     expect(body).toMatchObject({ total: 1, shown: 1 });
@@ -218,7 +230,10 @@ describe('GET /api/open-bills', () => {
     const body = (await list(admin, `?vendorId=${pid}`)).json();
     expect(numbers(body)).toEqual(['P-1', 'P-2']);
     expect(body).toMatchObject({ total: 3, shown: 2 });
-    expect(body.vendors.map((v: any) => [v.vendorName, v.count])).toEqual([['Ironbark', 1], ['Palmwood', 2]]);
+    expect(body.vendors.map((v: any) => [v.vendorName, v.count])).toEqual([
+      ['Ironbark', 1],
+      ['Palmwood', 2],
+    ]);
     const both = (await list(admin, `?vendorId=${pid}&q=P-2`)).json();
     expect(numbers(both)).toEqual(['P-2']);
     expect(both).toMatchObject({ total: 3, shown: 1 });
@@ -233,7 +248,7 @@ describe('GET /api/open-bills', () => {
     expect(b.json().error.code).toBe('VALIDATION');
   });
 
-  it('never shows another organization\'s bills', async () => {
+  it("never shows another organization's bills", async () => {
     const [other] = await t.db.insert(organizations).values({ name: 'Other' }).returning();
     await bill('Palmwood', 'MINE-1');
     await bill('Palmwood', 'THEIRS-1', { orgId: other!.id });
@@ -266,7 +281,7 @@ describe('GET /api/open-bills', () => {
     expect((await list(viewer)).statusCode).toBe(403);
   });
 
-  it('does not let another organization\'s setting open Open Bills to viewers', async () => {
+  it("does not let another organization's setting open Open Bills to viewers", async () => {
     const [other] = await t.db.insert(organizations).values({ name: 'Other' }).returning();
     await t.db.insert(settings).values({ organizationId: other!.id, key: 'viewers_see_open_bills', value: true });
     expect((await list(viewer)).statusCode).toBe(403);
@@ -281,7 +296,14 @@ describe('settings', () => {
   it('gives an admin every known setting with defaults applied', async () => {
     const res = await get(admin);
     expect(res.statusCode).toBe(200);
-    expect(res.json().settings).toEqual({ viewers_see_open_bills: false, session_idle_minutes: 30, trash_prompt_last_answered: null });
+    expect(res.json().settings).toEqual({
+      viewers_see_open_bills: false,
+      session_idle_minutes: 30,
+      trash_prompt_last_answered: null,
+      mail_auto_move: true,
+      mail_filed_folder: 'RECEIVED',
+      rehab_forward_address: null,
+    });
   });
 
   it('keeps settings away from filers and viewers, and from signed-out callers', async () => {
@@ -308,10 +330,12 @@ describe('settings', () => {
       JSON.stringify(a.after).localeCompare(JSON.stringify(b.after)),
     );
     expect(audits).toHaveLength(2);
-    expect(audits.map((a) => [a.before, a.after])).toEqual([
-      [30, 45],
-      [45, 60],
-    ].sort((a, b) => JSON.stringify(a[1]).localeCompare(JSON.stringify(b[1]))));
+    expect(audits.map((a) => [a.before, a.after])).toEqual(
+      [
+        [30, 45],
+        [45, 60],
+      ].sort((a, b) => JSON.stringify(a[1]).localeCompare(JSON.stringify(b[1]))),
+    );
     expect(audits[0]).toMatchObject({ entityType: 'setting', userId: admin.ctx.user.id });
   });
 
@@ -332,7 +356,7 @@ describe('settings', () => {
     expect(await t.db.select().from(auditEntries).where(eq(auditEntries.action, 'setting.update'))).toEqual([]);
   });
 
-  it('keeps each organization\'s settings to itself', async () => {
+  it("keeps each organization's settings to itself", async () => {
     const [other] = await t.db.insert(organizations).values({ name: 'Other' }).returning();
     await t.db.insert(settings).values({ organizationId: other!.id, key: 'session_idle_minutes', value: 99 });
     expect((await get(admin)).json().settings.session_idle_minutes).toBe(30);

@@ -42,7 +42,12 @@ function solve(a: number[][], b: number[]): number[] {
  * where w = m6 x + m7 y + m8.
  */
 export function homography(from: Corners, toWidth: number, toHeight: number): Matrix3 {
-  const rect: Point[] = [{ x: 0, y: 0 }, { x: toWidth, y: 0 }, { x: toWidth, y: toHeight }, { x: 0, y: toHeight }];
+  const rect: Point[] = [
+    { x: 0, y: 0 },
+    { x: toWidth, y: 0 },
+    { x: toWidth, y: toHeight },
+    { x: 0, y: toHeight },
+  ];
   const quad: Point[] = [from.tl, from.tr, from.br, from.bl];
   const a: number[][] = [];
   const b: number[] = [];

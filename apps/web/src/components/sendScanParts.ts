@@ -26,7 +26,9 @@ export async function sendScanParts(
     } catch (e) {
       const earlier = parts.slice(0, i).filter((p) => saved.has(p.uploadKey));
       if (isConfirmQuestion(e) || earlier.length === 0 || !(e instanceof Error)) throw e;
-      throw new Error(`Part ${earlier[0]!.scanPart?.index ?? 1} was saved. Part ${part.scanPart?.index ?? i + 1} was not saved: ${e.message}`);
+      throw new Error(
+        `Part ${earlier[0]!.scanPart?.index ?? 1} was saved. Part ${part.scanPart?.index ?? i + 1} was not saved: ${e.message}`,
+      );
     }
   }
   return { alreadySaved: sentNow > 0 && repeats === sentNow };

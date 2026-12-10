@@ -20,9 +20,15 @@ export function ConfirmDialog({ title, message, confirmLabel, cancelLabel = 'Can
   return (
     <Dialog title={title} onClose={onClose} initialFocus={cancel} locked={run.isPending}>
       <p>{message}</p>
-      {run.error && <p role="alert" className="message message--error">{run.error.message}</p>}
+      {run.error && (
+        <p role="alert" className="message message--error">
+          {run.error.message}
+        </p>
+      )}
       <div className="dialog__actions">
-        <button ref={cancel} type="button" className="button button--light" disabled={run.isPending} onClick={onClose}>{cancelLabel}</button>
+        <button ref={cancel} type="button" className="button button--light" disabled={run.isPending} onClick={onClose}>
+          {cancelLabel}
+        </button>
         <button type="button" className="button" disabled={run.isPending} onClick={() => !run.isPending && run.mutate()}>
           {run.isPending ? 'Working…' : confirmLabel}
         </button>

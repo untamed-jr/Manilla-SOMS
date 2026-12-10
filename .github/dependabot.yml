@@ -6,10 +6,10 @@ updates:
   - package-ecosystem: npm
     # The pnpm workspace root and each package in it.
     directories:
-      - "/"
-      - "/apps/server"
-      - "/apps/web"
-      - "/packages/shared"
+      - '/'
+      - '/apps/server'
+      - '/apps/web'
+      - '/packages/shared'
     schedule:
       interval: weekly
     open-pull-requests-limit: 0
@@ -20,10 +20,10 @@ updates:
         update-types: [major]
 
   - package-ecosystem: github-actions
-    directory: "/"
+    directory: '/'
     schedule:
       interval: weekly
     open-pull-requests-limit: 0
     groups:
       github-actions:
-        patterns: ["*"]
+        patterns: ['*']

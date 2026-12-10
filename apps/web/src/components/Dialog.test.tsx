@@ -9,10 +9,14 @@ function Harness() {
   const [open, setOpen] = useState(false);
   return (
     <>
-      <button type="button" onClick={() => setOpen(true)}>Open it</button>
+      <button type="button" onClick={() => setOpen(true)}>
+        Open it
+      </button>
       {open && (
         <Dialog title="Pick one" onClose={() => setOpen(false)}>
-          <label>Name <input /></label>
+          <label>
+            Name <input />
+          </label>
           <button type="button">First</button>
           <button type="button">Last</button>
         </Dialog>
@@ -81,10 +85,18 @@ describe('Dialog locked', () => {
   it('ignores Escape while locked and closes on Escape once unlocked', async () => {
     const user = userEvent.setup();
     let closed = 0;
-    const { rerender } = render(<Dialog title="Busy" locked onClose={() => closed++}><button type="button">Go</button></Dialog>);
+    const { rerender } = render(
+      <Dialog title="Busy" locked onClose={() => closed++}>
+        <button type="button">Go</button>
+      </Dialog>,
+    );
     await user.keyboard('{Escape}');
     expect(closed).toBe(0);
-    rerender(<Dialog title="Busy" onClose={() => closed++}><button type="button">Go</button></Dialog>);
+    rerender(
+      <Dialog title="Busy" onClose={() => closed++}>
+        <button type="button">Go</button>
+      </Dialog>,
+    );
     await user.keyboard('{Escape}');
     expect(closed).toBe(1);
   });
@@ -124,7 +136,13 @@ describe('Dialog on a phone', () => {
 
   it('follows the visible screen height while the keyboard is open, and its top when the screen scrolls', async () => {
     const vv = fakeVisualViewport(800);
-    render(<Dialog title="Pick one" onClose={() => {}}><label>Name <input /></label></Dialog>);
+    render(
+      <Dialog title="Pick one" onClose={() => {}}>
+        <label>
+          Name <input />
+        </label>
+      </Dialog>,
+    );
     expect(backdrop().style.getPropertyValue('--dialog-viewport-height')).toBe('800px');
     vv.set({ height: 400 });
     expect(backdrop().style.getPropertyValue('--dialog-viewport-height')).toBe('400px');
@@ -135,12 +153,20 @@ describe('Dialog on a phone', () => {
   });
 
   it('works where there is no visualViewport, and stops listening when it closes', () => {
-    const { unmount } = render(<Dialog title="Plain" onClose={() => {}}><input aria-label="Name" /></Dialog>);
+    const { unmount } = render(
+      <Dialog title="Plain" onClose={() => {}}>
+        <input aria-label="Name" />
+      </Dialog>,
+    );
     expect(backdrop().style.getPropertyValue('--dialog-viewport-height')).toBe('');
     unmount();
     const vv = fakeVisualViewport(600);
     const remove = vi.spyOn(vv.listeners(), 'removeEventListener');
-    const again = render(<Dialog title="Plain" onClose={() => {}}><input aria-label="Name" /></Dialog>);
+    const again = render(
+      <Dialog title="Plain" onClose={() => {}}>
+        <input aria-label="Name" />
+      </Dialog>,
+    );
     again.unmount();
     expect(remove).toHaveBeenCalledWith('resize', expect.any(Function));
     expect(remove).toHaveBeenCalledWith('scroll', expect.any(Function));
@@ -150,7 +176,14 @@ describe('Dialog on a phone', () => {
     const scrolled = vi.fn();
     Element.prototype.scrollIntoView = scrolled;
     const vv = fakeVisualViewport(800);
-    render(<Dialog title="Pick one" onClose={() => {}}><label>Name <input /></label><button type="button">Go</button></Dialog>);
+    render(
+      <Dialog title="Pick one" onClose={() => {}}>
+        <label>
+          Name <input />
+        </label>
+        <button type="button">Go</button>
+      </Dialog>,
+    );
     const box = screen.getByRole('textbox', { name: 'Name' });
     act(() => box.focus());
     scrolled.mockClear();
@@ -167,7 +200,11 @@ describe('Dialog on a phone', () => {
     const scrolled = vi.fn();
     Element.prototype.scrollIntoView = scrolled;
     const vv = fakeVisualViewport(800);
-    render(<Dialog title="Pick one" onClose={() => {}}><button type="button">Go</button></Dialog>);
+    render(
+      <Dialog title="Pick one" onClose={() => {}}>
+        <button type="button">Go</button>
+      </Dialog>,
+    );
     act(() => screen.getByRole('button', { name: 'Go' }).focus());
     vv.set({ height: 400 });
     expect(scrolled).not.toHaveBeenCalled();
@@ -175,7 +212,13 @@ describe('Dialog on a phone', () => {
 
   it('focuses the dialog itself, not a text box, on a touch-first device', () => {
     setTouchFirst(true);
-    render(<Dialog title="Pick one" onClose={() => {}}><label>Name <input /></label></Dialog>);
+    render(
+      <Dialog title="Pick one" onClose={() => {}}>
+        <label>
+          Name <input />
+        </label>
+      </Dialog>,
+    );
     expect(screen.getByRole('dialog', { name: 'Pick one' })).toHaveFocus();
   });
 
@@ -183,7 +226,14 @@ describe('Dialog on a phone', () => {
     setTouchFirst(true);
     function Choose() {
       const ref = useRef<HTMLButtonElement>(null);
-      return <Dialog title="Sure?" onClose={() => {}} initialFocus={ref}><button type="button">Yes</button><button ref={ref} type="button">No</button></Dialog>;
+      return (
+        <Dialog title="Sure?" onClose={() => {}} initialFocus={ref}>
+          <button type="button">Yes</button>
+          <button ref={ref} type="button">
+            No
+          </button>
+        </Dialog>
+      );
     }
     render(<Choose />);
     expect(screen.getByRole('button', { name: 'No' })).toHaveFocus();
@@ -191,13 +241,23 @@ describe('Dialog on a phone', () => {
 
   it('focuses the first control on a computer, as before', () => {
     setTouchFirst(false);
-    render(<Dialog title="Pick one" onClose={() => {}}><label>Name <input /></label></Dialog>);
+    render(
+      <Dialog title="Pick one" onClose={() => {}}>
+        <label>
+          Name <input />
+        </label>
+      </Dialog>,
+    );
     expect(screen.getByRole('textbox', { name: 'Name' })).toHaveFocus();
   });
 
   it('holds the page still behind it: the page and body do not scroll, and a drag outside the sheet is cancelled', () => {
     document.documentElement.style.overflow = 'scroll';
-    const { unmount } = render(<Dialog title="Pick one" onClose={() => {}}><input aria-label="Name" /></Dialog>);
+    const { unmount } = render(
+      <Dialog title="Pick one" onClose={() => {}}>
+        <input aria-label="Name" />
+      </Dialog>,
+    );
     expect(document.documentElement.style.overflow).toBe('hidden');
     expect(document.body.style.overflow).toBe('hidden');
     // A finger dragging on the dark area would pull the page behind along (the rubber band on an iPhone).
@@ -209,7 +269,11 @@ describe('Dialog on a phone', () => {
   });
 
   it('lets a two-finger pinch go ahead, so a person can zoom in on a dialog', () => {
-    render(<Dialog title="Pick one" onClose={() => {}}><input aria-label="Name" /></Dialog>);
+    render(
+      <Dialog title="Pick one" onClose={() => {}}>
+        <input aria-label="Name" />
+      </Dialog>,
+    );
     const sheet = screen.getByRole('dialog');
     Object.defineProperty(sheet, 'scrollHeight', { value: 300, configurable: true });
     Object.defineProperty(sheet, 'clientHeight', { value: 300, configurable: true });
@@ -230,8 +294,16 @@ describe('Dialog on a phone', () => {
     function Two({ first, second }: { first: boolean; second: boolean }) {
       return (
         <>
-          {first && <Dialog title="First" onClose={() => {}}><input aria-label="A" /></Dialog>}
-          {second && <Dialog title="Second" onClose={() => {}}><input aria-label="B" /></Dialog>}
+          {first && (
+            <Dialog title="First" onClose={() => {}}>
+              <input aria-label="A" />
+            </Dialog>
+          )}
+          {second && (
+            <Dialog title="Second" onClose={() => {}}>
+              <input aria-label="B" />
+            </Dialog>
+          )}
         </>
       );
     }
@@ -247,7 +319,11 @@ describe('Dialog on a phone', () => {
   });
 
   it('lets a drag inside a sheet that has more to scroll go ahead', () => {
-    render(<Dialog title="Pick one" onClose={() => {}}><input aria-label="Name" /></Dialog>);
+    render(
+      <Dialog title="Pick one" onClose={() => {}}>
+        <input aria-label="Name" />
+      </Dialog>,
+    );
     const sheet = screen.getByRole('dialog');
     Object.defineProperty(sheet, 'scrollHeight', { value: 900, configurable: true });
     Object.defineProperty(sheet, 'clientHeight', { value: 500, configurable: true });
@@ -257,7 +333,11 @@ describe('Dialog on a phone', () => {
   });
 
   it('cancels a drag inside a sheet that has nothing to scroll, which would only move the page', () => {
-    render(<Dialog title="Pick one" onClose={() => {}}><input aria-label="Name" /></Dialog>);
+    render(
+      <Dialog title="Pick one" onClose={() => {}}>
+        <input aria-label="Name" />
+      </Dialog>,
+    );
     const sheet = screen.getByRole('dialog');
     Object.defineProperty(sheet, 'scrollHeight', { value: 300, configurable: true });
     Object.defineProperty(sheet, 'clientHeight', { value: 300, configurable: true });

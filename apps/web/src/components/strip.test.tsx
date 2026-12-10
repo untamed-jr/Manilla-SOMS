@@ -8,14 +8,17 @@ function Row({ chosen }: { chosen: number }) {
   return (
     <div ref={row} data-testid="row" className="strip">
       {Array.from({ length: 10 }, (_, i) => (
-        <button key={i} type="button" aria-pressed={i === chosen} data-index={i}>{i}</button>
+        <button key={i} type="button" aria-pressed={i === chosen} data-index={i}>
+          {i}
+        </button>
       ))}
     </div>
   );
 }
 
 function giveLayout(row: HTMLElement) {
-  const box = (left: number, width: number) => ({ left, right: left + width, width, top: 0, bottom: 44, height: 44, x: left, y: 0, toJSON: () => ({}) }) as DOMRect;
+  const box = (left: number, width: number) =>
+    ({ left, right: left + width, width, top: 0, bottom: 44, height: 44, x: left, y: 0, toJSON: () => ({}) }) as DOMRect;
   row.getBoundingClientRect = () => box(0, 300);
   Object.defineProperty(row, 'scrollWidth', { value: 1000 });
   Object.defineProperty(row, 'clientWidth', { value: 300 });

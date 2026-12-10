@@ -141,7 +141,8 @@ describe('Receipt amounts tidy themselves when the person leaves the box', () =>
     const sent = useFakeApi({
       user: makeUser('filer'),
       folders: which === 'Replace receipt' ? [folder] : [],
-      openBills: which === 'Replace receipt' ? 0 : [{ vendorName: 'Palmwood', invoiceNumber: 'INV-1', docDate: '2026-12-01', totalCents: 421050 }],
+      openBills:
+        which === 'Replace receipt' ? 0 : [{ vendorName: 'Palmwood', invoiceNumber: 'INV-1', docDate: '2026-12-01', totalCents: 421050 }],
     });
     const bundle = bundleOf(folder);
     const ids = sent.model.openBills.map((d: DocumentDto) => d.id);
@@ -150,7 +151,13 @@ describe('Receipt amounts tidy themselves when the person leaves the box', () =>
       which === 'Replace receipt' ? (
         <ReplaceReceiptDialog bundle={bundle} receipt={bundle.receipts[0]!} onClose={() => undefined} />
       ) : (
-        <AttachReceiptDialog vendorName="Palmwood" invoiceIds={ids} creditMemoIds={[]} onClose={() => undefined} onFiled={() => undefined} />
+        <AttachReceiptDialog
+          vendorName="Palmwood"
+          invoiceIds={ids}
+          creditMemoIds={[]}
+          onClose={() => undefined}
+          onFiled={() => undefined}
+        />
       ),
     );
     await user.upload(dialog().getByLabelText(/^Receipt file/), pdf('r.pdf'));

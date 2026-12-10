@@ -17,7 +17,12 @@ import { auditView, describe, loadDto, requireFiler } from './service.ts';
  * entry says so. `howSettled` is ignored for a bill that is not held (a screen may still show a hold cleared meanwhile).
  * Lock order: the document row, then the vendor-folder lock and folder rows (inside resolveVendorFolder).
  */
-export async function fileDirectly(tx: Tx, ctx: Ctx, id: string, input: FileDirectlyInput): Promise<{ document: DocumentDto; folder: { id: string; title: string; year: number } }> {
+export async function fileDirectly(
+  tx: Tx,
+  ctx: Ctx,
+  id: string,
+  input: FileDirectlyInput,
+): Promise<{ document: DocumentDto; folder: { id: string; title: string; year: number } }> {
   requireFiler(ctx);
   const [row] = await tx
     .select()
@@ -26,9 +31,13 @@ export async function fileDirectly(tx: Tx, ctx: Ctx, id: string, input: FileDire
     .for('update');
   if (!row) throw new AppError('NOT_FOUND', 'That document could not be found.');
   if ((row.type !== 'invoice' && row.type !== 'credit_memo') || row.location !== 'open_bills') {
-    throw new AppError('INVOICE_NOT_OPEN', 'Only an invoice or credit memo waiting in Open Bills can be filed directly. Refresh and try again.', {
-      invoiceIds: [id],
-    });
+    throw new AppError(
+      'INVOICE_NOT_OPEN',
+      'Only an invoice or credit memo waiting in Open Bills can be filed directly. Refresh and try again.',
+      {
+        invoiceIds: [id],
+      },
+    );
   }
   const before = await loadDto(tx, ctx, id);
   // Rows made before totals were required: a missing amount is never taken as $0.00.

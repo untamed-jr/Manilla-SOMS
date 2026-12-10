@@ -31,7 +31,13 @@ export async function findUpload(tx: Tx, ctx: Ctx, key: string): Promise<typeof 
  * `sha256` is the uploaded file's fingerprint; for a part split from it (`split`), the repeat must name the same original
  * and the same pages, and a whole file never matches a part or the other way round.
  */
-export async function earlierUpload(tx: Tx, ctx: Ctx, key: string, sha256: string, split: SplitPages | null = null): Promise<DocumentDto | undefined> {
+export async function earlierUpload(
+  tx: Tx,
+  ctx: Ctx,
+  key: string,
+  sha256: string,
+  split: SplitPages | null = null,
+): Promise<DocumentDto | undefined> {
   await lockUploadKey(tx, ctx, key);
   const found = await findUpload(tx, ctx, key);
   if (!found) return undefined;

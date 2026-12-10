@@ -9,8 +9,8 @@ The build is seven plans, plus Plan 1b for the owner's changes after trying Plan
 | 1. Core cabinet | 3, 4.1 to 4.4, 4.6, 5 (except reading), 9, 12 | 1, 2, 3 | Built, `v0.1.0` |
 | 1b. Owner changes | Spec amendments of October 8, 2026 (3, 4.1 to 4.3, 4.6, 5.1 to 5.7, 9, 11.4) | 1, 2, 3 | Built, `v0.2.0` (Task 13, the clickable demo, comes after the final review) |
 | 2. Phone layout, iPhone app and built-in scanner | 5.1 sources, 10 phones, 11.2 installable web app | 4 | Built and merged, `v0.3.0`; 11 tasks, amended with the owner's decisions of October 10, including long scans (option A: over 50 pages only for an Other document, saved as Part 1 and Part 2 in one Save) (`docs/superpowers/plans/2026-10-10-plan-2-phone-and-camera.md`) |
-| 3. Reader and the confirm screen | 7, 5.4 suggestions by amount and number, amendments of October 12, 2026 | 5 | Built, `v0.4.0` (awaiting the final whole-branch review and the merge); 9 tasks; with the owner's decisions of October 12 (a PDF holding several documents can be split, keeping the original; the total, not the balance due) (`docs/superpowers/plans/2026-10-12-plan-3-the-reader.md`) |
-| 4. Inbox tray | 6 | 6 | To write |
+| 3. Reader and the confirm screen | 7, 5.4 suggestions by amount and number, amendments of October 12, 2026 | 5 | Built and merged, `v0.4.0`, plus the DO NOT PAY hold as `v0.4.1`; 9 tasks; with the owner's decisions of October 12 (a PDF holding several documents can be split, keeping the original; the total, not the balance due) (`docs/superpowers/plans/2026-10-12-plan-3-the-reader.md`) |
+| 4. Inbox tray | 6 | 6 | Built, `v0.5.0` (pending the final whole-branch review and merge); 8 tasks, with the owner's answers of December 8 (`docs/superpowers/plans/2026-12-08-plan-4-inbox-tray.md`) |
 | 5. Search, Close the year, archives, settings | 4.4 close, 4.5, 8 | 7 | To write |
 | 6. Card wallet (first customer only) | 6a | none (own module) | To write |
 | 7. Windows Server install, backups, Tailscale | 10 | 8 | To write |
@@ -114,6 +114,20 @@ Follows the usage budget rules: one reviewer per task, Opus only where it earns 
 | Reviewers, Tasks 3, 5, 6, 7, 9: one each | Sonnet | Medium | Tests and mutation testing guard Task 3 |
 | Running the accuracy check and reporting counts (Task 7) | Haiku | Low | Mechanical |
 | Final whole-branch review (after Task 9) | Opus | High | |
+
+**Plan 4 (the Inbox tray)**
+
+Follows the usage budget rules: one reviewer per task, Opus only where it earns it.
+
+| Work | Model | Effort | Why |
+|---|---|---|---|
+| Coordinating the plan (the main session) | Sonnet | Medium | The plan carries the decisions |
+| Implementer, Task 4 (filing from an email, moves owed) | Opus | High | Originals, audit, locking, repeat protection |
+| Implementers, Tasks 1, 2, 3, 5, 6, 7, 8 | Sonnet | Medium | Fully specified by the plan |
+| Reviewers, Task 4: two | Opus | High | Full process: originals, audit and a race on PostgreSQL |
+| Reviewers, Tasks 1 (mailbox login, encryption), 2 (migration, untrusted attachments), 5 (sending mail out): one each | Opus | Medium | Secrets, hostile mail, outbound mail |
+| Reviewers, Tasks 3, 6, 7, 8: one each | Sonnet | Medium | Rules guarded by tests and mutation testing; screens; release |
+| Final whole-branch review (after Task 8) | Opus | High | |
 
 **Later**
 

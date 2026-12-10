@@ -43,7 +43,11 @@ export function gaussianBlur5(src: GrayImage): GrayImage {
         across[r + x] = data[r + x - 2]! + 4 * data[r + x - 1]! + 6 * data[r + x]! + 4 * data[r + x + 1]! + data[r + x + 2]!;
       } else {
         across[r + x] =
-          data[r + clampX(x - 2)]! + 4 * data[r + clampX(x - 1)]! + 6 * data[r + x]! + 4 * data[r + clampX(x + 1)]! + data[r + clampX(x + 2)]!;
+          data[r + clampX(x - 2)]! +
+          4 * data[r + clampX(x - 1)]! +
+          6 * data[r + x]! +
+          4 * data[r + clampX(x + 1)]! +
+          data[r + clampX(x + 2)]!;
       }
     }
   }
@@ -66,9 +70,12 @@ function gradients(src: GrayImage): { gx: Int16Array; gy: Int16Array; magnitude:
   const gy = new Int16Array(w * h);
   const magnitude = new Float32Array(w * h);
   for (let y = 0; y < h; y++) {
-    const up = (y > 0 ? y - 1 : 0) * w, mid = y * w, down = (y < h - 1 ? y + 1 : h - 1) * w;
+    const up = (y > 0 ? y - 1 : 0) * w,
+      mid = y * w,
+      down = (y < h - 1 ? y + 1 : h - 1) * w;
     for (let x = 0; x < w; x++) {
-      const l = x > 0 ? x - 1 : 0, r = x < w - 1 ? x + 1 : w - 1;
+      const l = x > 0 ? x - 1 : 0,
+        r = x < w - 1 ? x + 1 : w - 1;
       const ax = data[up + r]! + 2 * data[mid + r]! + data[down + r]! - data[up + l]! - 2 * data[mid + l]! - data[down + l]!;
       const ay = data[down + l]! + 2 * data[down + x]! + data[down + r]! - data[up + l]! - 2 * data[up + x]! - data[up + r]!;
       gx[mid + x] = ax;
@@ -192,7 +199,8 @@ function morph(mask: Mask, grow: boolean, radius: number): Mask {
     for (let d = 0; d <= radius; d++) count += d < w ? data[r + d]! : outside;
     for (let x = 0; x < w; x++) {
       across[r + x] = count > above ? 1 : 0;
-      const gone = x - radius, next = x + radius + 1;
+      const gone = x - radius,
+        next = x + radius + 1;
       count += (next < w ? data[r + next]! : outside) - (gone >= 0 ? data[r + gone]! : outside);
     }
   }
@@ -200,7 +208,9 @@ function morph(mask: Mask, grow: boolean, radius: number): Mask {
   const counts = new Int32Array(w).fill(outside * radius);
   for (let d = 0; d <= radius; d++) for (let x = 0; x < w; x++) counts[x]! += d < h ? across[d * w + x]! : outside;
   for (let y = 0; y < h; y++) {
-    const r = y * w, gone = (y - radius) * w, next = (y + radius + 1) * w;
+    const r = y * w,
+      gone = (y - radius) * w,
+      next = (y + radius + 1) * w;
     for (let x = 0; x < w; x++) {
       out[r + x] = counts[x]! > above ? 1 : 0;
       counts[x]! += (y + radius + 1 < h ? across[next + x]! : outside) - (y - radius >= 0 ? across[gone + x]! : outside);

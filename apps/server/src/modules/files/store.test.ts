@@ -34,8 +34,7 @@ vi.mock('node:fs/promises', async (importOriginal) => {
   };
 });
 
-const fixture = (name: string) =>
-  readFile(fileURLToPath(new URL(`../../test/fixtures/${name}`, import.meta.url)));
+const fixture = (name: string) => readFile(fileURLToPath(new URL(`../../test/fixtures/${name}`, import.meta.url)));
 const sha = (b: Buffer) => createHash('sha256').update(b).digest('hex');
 
 async function allFiles(dir: string): Promise<string[]> {
@@ -271,7 +270,19 @@ describe('deleteFile', () => {
   it('rejects anything that is not 64 lowercase hex characters, and touches nothing', async () => {
     const stored = await putFile(dir, await fixture('one-page.pdf'));
     const before = await allFiles(dir);
-    const bad = ['../../etc/passwd', '..', '.', '', 'a'.repeat(63), 'a'.repeat(65), 'A'.repeat(64), `${'a'.repeat(63)}/`, `../${'a'.repeat(61)}`, `${'a'.repeat(63)}\0`, `files/${stored.sha256}`];
+    const bad = [
+      '../../etc/passwd',
+      '..',
+      '.',
+      '',
+      'a'.repeat(63),
+      'a'.repeat(65),
+      'A'.repeat(64),
+      `${'a'.repeat(63)}/`,
+      `../${'a'.repeat(61)}`,
+      `${'a'.repeat(63)}\0`,
+      `files/${stored.sha256}`,
+    ];
     for (const s of bad) await expect(deleteFile(dir, s)).rejects.toMatchObject({ code: 'NOT_FOUND' });
     expect(await allFiles(dir)).toEqual(before);
   });

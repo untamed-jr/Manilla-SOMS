@@ -4,9 +4,13 @@
 
 <p align="center">
   <a href="https://github.com/untamed-jr/Manilla-SOMS/actions/workflows/ci.yml"><img src="https://github.com/untamed-jr/Manilla-SOMS/actions/workflows/ci.yml/badge.svg" alt="Everyday checks"></a>
-  <img src="https://img.shields.io/badge/version-0.4.1%20beta-ebd59c" alt="Version 0.4.1 beta">
+  <a href="https://github.com/untamed-jr/Manilla-SOMS/actions/workflows/codeql.yml"><img src="https://github.com/untamed-jr/Manilla-SOMS/actions/workflows/codeql.yml/badge.svg" alt="Code scanning (CodeQL)"></a>
+  <a href="https://github.com/untamed-jr/Manilla-SOMS/releases"><img src="https://img.shields.io/github/v/release/untamed-jr/Manilla-SOMS?color=ebd59c&label=release" alt="Latest release"></a>
+  <a href="https://github.com/untamed-jr/Manilla-SOMS/commits/main"><img src="https://img.shields.io/github/last-commit/untamed-jr/Manilla-SOMS/main?color=2f363c" alt="Last commit"></a>
+  <img src="https://img.shields.io/badge/TypeScript-strict-3178c6" alt="TypeScript, strict mode">
   <img src="https://img.shields.io/badge/node-%E2%89%A5%2022.18-2f363c" alt="Node.js 22.18 or later">
   <img src="https://img.shields.io/badge/PostgreSQL-16-2f363c" alt="PostgreSQL 16">
+  <a href="https://github.com/prettier/prettier"><img src="https://img.shields.io/badge/code_style-prettier-ff69b4.svg" alt="Code style: Prettier"></a>
 </p>
 
 <p align="center">
@@ -47,6 +51,15 @@
 - Suggests the open invoices a receipt probably pays (nothing is ever ticked for you)
 - Splits a PDF that holds more than one document, keeping the original exactly as uploaded
 
+**The Inbox tray**
+
+- Admins and Filers see the shared mailbox inside Manila, with every mail folder, live from the mail provider (nothing is copied). Each email carries a label (Invoice, Receipt, Other, Likely junk, Ask the Accountant) that one click can change, and Manila remembers corrections per sender
+- **File this** on an attachment shows what Manila read and asks the usual questions, then saves the document (to Open Bills or filed directly) and moves the email to RECEIVED. **Attach to bills** does the same for a receipt, including a receipt that is only the email's own text, which Manila saves as a PDF
+- After an invoice with a rehab PO is filed, Manila offers to forward it to the rehab address an Admin set in **Inbox settings**
+- Forward, move and delete emails; **Done with this email** for the attachments that need no filing
+- An email's own layout is shown in a locked frame (no scripts, no forms; pictures that sit on the internet are never loaded, and there is no button to show them)
+- When the mailbox cannot be reached the tray says so with **Retry** and the rest of Manila keeps working; a move that failed is retried until it works. Manila never files, moves or deletes an email on its own
+
 **Phone and scanner**
 
 - Every screen fits a phone, and Manila can be added to an iPhone's Home Screen
@@ -69,9 +82,10 @@
 | Plan 1 and 1b: the core cabinet and the owner's changes | Built |
 | Plan 2: phone layout, iPhone app and scanner | Built |
 | Plan 3: the reader and the confirm screen | Built |
-| Plans 4 to 7: inbox tray, search and archives, the Windows server install and backups | Not built yet |
+| Plan 4: the Inbox tray | Built |
+| Plans 5 to 7: search and archives, the card wallet, the Windows server install and backups | Not built yet |
 
-Current version: **v0.4.1** (shown in the app as "Beta 0.4.1").
+Current version: **v0.5.0** (shown in the app as "Beta 0.5.0").
 
 ## Built with
 
@@ -112,6 +126,33 @@ Set in the server's environment, never in the repository.
 | `MANILA_WEB_DIR` | Folder holding the built screens. Default `apps/web/dist`. |
 | `LOG_LEVEL` | How much the server writes to its log: `error`, `warn`, `info` (default) or `debug`. Cookies and request bodies are never logged. |
 | `ORGANIZATION_NAME` | Company name used by `create-admin` the first time it runs. Default "My Company". |
+| `MANILA_MAIL_ADDRESS`, `MANILA_MAIL_USER`, `MANILA_MAIL_PASSWORD` | The shared mailbox's address, its sign-in name and its password (or the "app password" the mail provider issues for programs). All three, or none. |
+| `MANILA_MAIL_IMAP_HOST`, `MANILA_MAIL_IMAP_PORT` | Where Manila reads the mailbox. Encrypted from the start; port default `993`. Ports 143 and 25 are refused. |
+| `MANILA_MAIL_SMTP_HOST`, `MANILA_MAIL_SMTP_PORT` | Where Manila sends a forward. Port `465` (encrypted from the start, default) or `587` (encryption required). |
+
+The server also reads `apps/server/.env` when that file exists (`apps/server/.env.example` lists the names). The file is never committed. The mail settings are optional: without them the tray says the mailbox is not set up and everything else works. Certificates are always checked; no setting turns that off.
+
+To check the mailbox settings, run `pnpm mail-check` on the server. It prints whether sign-in worked and a few counts (folders, emails in the Inbox, whether RECEIVED, Sent and deleted items exist), never a name, address or subject.
+
+### Setting up the Inbox tray (for whoever runs the server)
+
+1. Make a **test mailbox** at the mail provider first (never the real accounting mailbox before the December trial), with a folder named `RECEIVED`. Ask the provider whether a program may sign in with the mailbox's own password or needs a separate "app password".
+2. Put the seven `MANILA_MAIL_*` settings above in the server's environment (or in `apps/server/.env`, which is never committed). Never put them anywhere else, and never send the password in a chat or an email.
+3. Run `pnpm mail-check` on the server. It must say sign-in worked and show the folder counts.
+4. Restart the server, sign in as an Admin, open **Inbox**, press **Inbox settings** and choose where filed emails go (RECEIVED) and, if wanted, the rehab forwarding address. Without an address the forward to rehab is not offered.
+
+The server only ever connects out, over an encrypted connection, to the mail provider's IMAP and SMTP hosts. Manila does not need to be reachable from the internet for this.
+
+### Checking the mail connector (for developers)
+
+The mail connector's tests always run against an in-memory mailbox. To run them against a real test mail server as well, start GreenMail (Apache-2.0) with encrypted IMAP and SMTP only and one login, then set `MANILA_TEST_MAIL_URL`:
+
+```
+docker run --rm -p 3993:3993 -p 3465:3465 -e GREENMAIL_OPTS="-Dgreenmail.setup.test.imaps -Dgreenmail.setup.test.smtps -Dgreenmail.hostname=0.0.0.0 -Dgreenmail.users=boxuser:boxpass@example.com" greenmail/standalone:2.1.3
+MANILA_TEST_MAIL_URL='imaps://boxuser:boxpass@localhost:3993?smtp=3465' pnpm --filter @manila/server test
+```
+
+GreenMail uses a self-signed certificate, so the tests build the connector with its test-only option that skips the check; the real connector never does. The `Server tests on PostgreSQL 16` job on GitHub does this automatically.
 
 ### Sign-in slowdown
 
@@ -136,6 +177,8 @@ Use `--all` instead of a username for every username and network address. It pri
 |---|---|
 | Run all tests | `pnpm -r test` |
 | Check the code for type errors | `pnpm typecheck` |
+| Tidy the code layout (Prettier; run before committing) | `pnpm format` |
+| Check the layout without changing anything | `pnpm format:check` |
 | Run only the screen tests | `pnpm --filter @manila/web test` |
 | Run the end-to-end check in a real browser | `pnpm e2e` |
 | Build the screens | `pnpm build` |

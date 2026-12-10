@@ -53,10 +53,14 @@ const COLUMNS = ['file', 'pages', 'document_type', 'vendor', 'invoice_or_memo_nu
 
 /** The tab-separated answers (plan 3, task 7). Extra columns are ignored; a file holding two documents has a row each. */
 export function parseAnswers(text: string): Answer[] {
-  const lines = text.replace(/^\uFEFF/, '').split(/\r?\n/).filter((l) => l.trim() !== '');
+  const lines = text
+    .replace(/^\uFEFF/, '')
+    .split(/\r?\n/)
+    .filter((l) => l.trim() !== '');
   const head = (lines[0] ?? '').split('\t').map((h) => h.trim().toLowerCase());
   const at = COLUMNS.map((name) => head.indexOf(name));
-  if (at.some((i) => i < 0)) throw new Error(`The answers file must start with a header line holding these columns, separated by tabs: ${COLUMNS.join(', ')}.`);
+  if (at.some((i) => i < 0))
+    throw new Error(`The answers file must start with a header line holding these columns, separated by tabs: ${COLUMNS.join(', ')}.`);
   return lines.slice(1).map((line) => {
     const cells = line.split('\t');
     const [file, pages, type, vendor, number, date, po, total] = at.map((i) => (cells[i] ?? '').trim());
@@ -71,7 +75,10 @@ export function parseAnswers(text: string): Answer[] {
       type: kind.startsWith('other') ? 'other' : kind,
       vendors: vendor === '' ? [] : named ? [named[1]!, named[2]!] : [vendor!],
       number: number!,
-      numbers: number!.split(',').map((n) => n.trim()).filter(Boolean),
+      numbers: number!
+        .split(',')
+        .map((n) => n.trim())
+        .filter(Boolean),
       date: date!,
       po: po!,
       totalCents: cents,
@@ -100,17 +107,49 @@ export function judge(a: Answer, found: Found): Record<Detail, Verdict | null> {
   } else number = same(a.number, f.number, normalizeInvoiceNumber);
   const vendorKeys = a.vendors.map(normalizeVendorName);
   return {
-    type: a.type === 'other' ? (found.type === null ? 'right' : 'wrong') : found.type === a.type ? 'right' : found.type === null ? 'blank' : 'wrong',
-    vendor: f.vendorName === null ? (vendorKeys.length === 0 ? 'right' : 'blank') : vendorKeys.includes(normalizeVendorName(f.vendorName)) ? 'right' : 'wrong',
+    type:
+      a.type === 'other'
+        ? found.type === null
+          ? 'right'
+          : 'wrong'
+        : found.type === a.type
+          ? 'right'
+          : found.type === null
+            ? 'blank'
+            : 'wrong',
+    vendor:
+      f.vendorName === null
+        ? vendorKeys.length === 0
+          ? 'right'
+          : 'blank'
+        : vendorKeys.includes(normalizeVendorName(f.vendorName))
+          ? 'right'
+          : 'wrong',
     number,
     date: same(a.date, f.date, (s) => s),
     po: receipt ? null : same(a.po, f.poNumber, squash),
-    total: a.totalCents === null ? (f.totalCents === null ? 'right' : 'wrong') : f.totalCents === null ? 'blank' : Math.abs(f.totalCents) === a.totalCents ? 'right' : 'wrong',
+    total:
+      a.totalCents === null
+        ? f.totalCents === null
+          ? 'right'
+          : 'wrong'
+        : f.totalCents === null
+          ? 'blank'
+          : Math.abs(f.totalCents) === a.totalCents
+            ? 'right'
+            : 'wrong',
   };
 }
 
-const emptyPass = (): Pass => ({ details: Object.fromEntries(DETAILS.map((d) => [d, { right: 0, blank: 0, wrong: 0 }])) as Record<Detail, Tally>, misses: [] });
-const NOTHING: Found = { type: null, vendorId: null, fields: { vendorName: null, number: null, date: null, poNumber: null, totalCents: null, paidInvoiceNumbers: [] } };
+const emptyPass = (): Pass => ({
+  details: Object.fromEntries(DETAILS.map((d) => [d, { right: 0, blank: 0, wrong: 0 }])) as Record<Detail, Tally>,
+  misses: [],
+});
+const NOTHING: Found = {
+  type: null,
+  vendorId: null,
+  fields: { vendorName: null, number: null, date: null, poNumber: null, totalCents: null, paidInvoiceNumbers: [] },
+};
 
 /** One document to judge: its answer (if any), its words, and where it is in the sorted list. */
 type Unit = { position: string; answer: Answer | null; pages: PageWords[] };
@@ -147,11 +186,33 @@ export async function checkFolder(folder: string, answersFile: string | null, op
 
   const vendors = new Map<string, KnownVendor>();
   for (const a of key ?? []) {
-    if (a.vendors.length > 0) vendors.set(normalizeVendorName(a.vendors[0]!), { id: normalizeVendorName(a.vendors[0]!), name: a.vendors[0]!, spellings: a.vendors.slice(1) });
+    if (a.vendors.length > 0)
+      vendors.set(normalizeVendorName(a.vendors[0]!), {
+        id: normalizeVendorName(a.vendors[0]!),
+        name: a.vendors[0]!,
+        spellings: a.vendors.slice(1),
+      });
   }
-  const context: FindContext = { vendors: [...vendors.values()], markers: new Map(), hints: [], orgName: opts.orgName ?? 'Example Company', today: todayString() };
+  const context: FindContext = {
+    vendors: [...vendors.values()],
+    markers: new Map(),
+    hints: [],
+    orgName: opts.orgName ?? 'Example Company',
+    today: todayString(),
+  };
 
-  const report: Report = { files: names.length, documents: 0, fromPicture: 0, unreadable: 0, missingFiles: 0, split: { offered: 0, expected: 0, right: 0, unexpected: 0 }, medianMs: 0, slowestMs: 0, first: null, second: null };
+  const report: Report = {
+    files: names.length,
+    documents: 0,
+    fromPicture: 0,
+    unreadable: 0,
+    missingFiles: 0,
+    split: { offered: 0, expected: 0, right: 0, unexpected: 0 },
+    medianMs: 0,
+    slowestMs: 0,
+    first: null,
+    second: null,
+  };
   const units: Unit[] = [];
   const unreadable = new Set<string>();
   const times: number[] = [];
@@ -188,10 +249,19 @@ export async function checkFolder(folder: string, answersFile: string | null, op
       if (key !== null && rows.length <= 1) report.split.unexpected += 1;
     }
     if (rows.length > 1) report.split.expected += 1;
-    const offeredRight = ranges.length > 1 && ranges.length === rows.length && rows.every((r, i) => r.first === ranges[i]!.first && r.last === ranges[i]!.last);
+    const offeredRight =
+      ranges.length > 1 &&
+      ranges.length === rows.length &&
+      rows.every((r, i) => r.first === ranges[i]!.first && r.last === ranges[i]!.last);
     if (offeredRight) report.split.right += 1;
     if (offeredRight) {
-      ranges.forEach((range, i) => units.push({ position: `${position}.${i + 1}`, answer: rows[i]!, pages: pages!.filter((p) => p.page >= range.first && p.page <= range.last) }));
+      ranges.forEach((range, i) =>
+        units.push({
+          position: `${position}.${i + 1}`,
+          answer: rows[i]!,
+          pages: pages!.filter((p) => p.page >= range.first && p.page <= range.last),
+        }),
+      );
     } else if (rows.length > 1) {
       // The offer was missed or wrong, so each answer is judged against what a person would see: the whole file.
       rows.forEach((row, i) => units.push({ position: `${position}.${i + 1}`, answer: row, pages: pages! }));
@@ -216,26 +286,49 @@ export async function checkFolder(folder: string, answersFile: string | null, op
     const found = firstRun.founds[i]!;
     if (!a || a.vendors.length === 0 || (a.type !== 'invoice' && a.type !== 'credit_memo' && a.type !== 'receipt')) return;
     const vendorId = normalizeVendorName(a.vendors[0]!);
-    const learning = learnHints({ pages: u.pages, type: a.type, vendorId, fields: found.fields }, { type: a.type, vendorId, number: a.type === 'receipt' ? null : a.number || null, date: a.date || null, poNumber: a.po || null, totalCents: a.totalCents });
+    const learning = learnHints(
+      { pages: u.pages, type: a.type, vendorId, fields: found.fields },
+      {
+        type: a.type,
+        vendorId,
+        number: a.type === 'receipt' ? null : a.number || null,
+        date: a.date || null,
+        poNumber: a.po || null,
+        totalCents: a.totalCents,
+      },
+    );
     for (const h of learning.hints) {
       const k = `${vendorId}|${h.docType}|${h.field}`;
       if (!hints.has(k)) hints.set(k, { vendorId, docType: h.docType, field: h.field, anchor: h.anchor, relation: h.relation });
     }
     for (const domain of learning.markers) markers.set(domain, markers.has(domain) && markers.get(domain) !== vendorId ? null : vendorId);
   });
-  const learned: FindContext = { ...context, hints: [...hints.values()], markers: new Map([...markers].filter((e): e is [string, string] => e[1] !== null)) };
+  const learned: FindContext = {
+    ...context,
+    hints: [...hints.values()],
+    markers: new Map([...markers].filter((e): e is [string, string] => e[1] !== null)),
+  };
   report.second = tally(units, learned, unreadable).pass;
   return report;
 }
 
-const label: Record<Detail, string> = { type: 'Type', vendor: 'Vendor', number: 'Number (receipts: invoices paid)', date: 'Date', po: 'PO', total: 'Total or amount' };
+const label: Record<Detail, string> = {
+  type: 'Type',
+  vendor: 'Vendor',
+  number: 'Number (receipts: invoices paid)',
+  date: 'Date',
+  po: 'PO',
+  total: 'Total or amount',
+};
 const seconds = (ms: number) => `${(ms / 1000).toFixed(1)} s`;
 
 function passLines(title: string, pass: Pass): string[] {
   return [
     title,
     ...DETAILS.map((d) => `  ${label[d]}: right ${pass.details[d].right}, blank ${pass.details[d].blank}, wrong ${pass.details[d].wrong}`),
-    ...(pass.misses.length === 0 ? ['  No document missed a detail.'] : pass.misses.map((m) => `  document ${m.position}: ${m.details.join(', ')}`)),
+    ...(pass.misses.length === 0
+      ? ['  No document missed a detail.']
+      : pass.misses.map((m) => `  document ${m.position}: ${m.details.join(', ')}`)),
   ];
 }
 

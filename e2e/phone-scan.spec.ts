@@ -20,7 +20,10 @@ const sharp = createRequire(new URL('../apps/web/package.json', import.meta.url)
 test.describe.configure({ mode: 'serial' });
 
 const fixture = (name: string) => new URL(`./fixtures/${name}`, import.meta.url).pathname;
-const corners = JSON.parse(readFileSync(fixture('corners.json'), 'utf8')) as Record<string, Record<'tl' | 'tr' | 'br' | 'bl', { x: number; y: number }>>;
+const corners = JSON.parse(readFileSync(fixture('corners.json'), 'utf8')) as Record<
+  string,
+  Record<'tl' | 'tr' | 'br' | 'bl', { x: number; y: number }>
+>;
 const dist = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.hypot(a.x - b.x, a.y - b.y);
 /** The page's own width over height, from the true corners. */
 const proportion = (name: string) => {
@@ -41,7 +44,11 @@ async function goTo(page: Page, link: string) {
 
 async function openScan(page: Page) {
   await signIn(page, 'filer');
-  await page.getByRole('link', { name: 'Open Bills' }).or(page.getByRole('button', { name: 'Menu' })).first().tap();
+  await page
+    .getByRole('link', { name: 'Open Bills' })
+    .or(page.getByRole('button', { name: 'Menu' }))
+    .first()
+    .tap();
   const link = page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Open Bills' });
   if (await link.isVisible()) await link.tap();
   await expect(page.getByRole('heading', { level: 1, name: 'Open Bills' })).toBeVisible();
@@ -153,7 +160,9 @@ test('a photo with no page found is kept as the whole photo when the person choo
 test('a photo the phone cannot open is explained and the other pages stay', async ({ page }) => {
   const scan = await openScan(page);
   await scan.getByLabel('Add photos already taken').setInputFiles([fixture('table-page-2.jpg'), fixture('photo.heic')]);
-  await expect(scan.getByRole('alert')).toHaveText('This photo could not be opened here. Take it again with the camera, or add it with Choose a file instead.');
+  await expect(scan.getByRole('alert')).toHaveText(
+    'This photo could not be opened here. Take it again with the camera, or add it with Choose a file instead.',
+  );
   await expect(scan.getByText('Page 1 of 1')).toBeVisible();
   await expect(scan.getByLabel('Add photos already taken')).toHaveAttribute('accept', 'image/*');
 });
@@ -205,8 +214,14 @@ test('a scanned receipt is attached to a bill and its pages come first in the bu
   await expect(page.getByText('Filed in the Scanwell Supply folder for 2027.')).toBeVisible();
 
   await openFolder(page, 2027, 'Scanwell Supply');
-  const bundle = page.getByRole('list', { name: 'Items in this folder' }).getByRole('listitem').filter({ has: page.getByText('Paid', { exact: true }) });
-  const [download] = await Promise.all([page.waitForEvent('download'), bundle.first().getByRole('link', { name: 'Download bundle' }).tap()]);
+  const bundle = page
+    .getByRole('list', { name: 'Items in this folder' })
+    .getByRole('listitem')
+    .filter({ has: page.getByText('Paid', { exact: true }) });
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    bundle.first().getByRole('link', { name: 'Download bundle' }).tap(),
+  ]);
   const merged = await pagePictures(await readFile((await download.path())!));
   expect(merged).toHaveLength(4);
   // The two receipt pages first, then the invoice's two pages, each picture unchanged.
@@ -275,12 +290,15 @@ test('a lost reply is answered with "already saved" and nothing is added twice',
   // Scanwell Supply is a known vendor by now, so Save goes straight through to the end.
   await fillInvoice(dialog, 'Scanwell Supply', 'DROP-1', '45.00');
   let lost = true;
-  await page.route((url) => url.pathname === '/api/documents', async (route) => {
-    if (!lost || route.request().method() !== 'POST') return route.continue();
-    lost = false;
-    await route.fetch(); // the server saves it ...
-    await route.abort('connectionreset'); // ... and the reply never arrives
-  });
+  await page.route(
+    (url) => url.pathname === '/api/documents',
+    async (route) => {
+      if (!lost || route.request().method() !== 'POST') return route.continue();
+      lost = false;
+      await route.fetch(); // the server saves it ...
+      await route.abort('connectionreset'); // ... and the reply never arrives
+    },
+  );
   await dialog.getByRole('button', { name: 'Save' }).tap();
   await expect(dialog.getByRole('alert')).toContainText('Manila could not reach the server');
   await dialog.getByRole('button', { name: 'Save' }).tap();

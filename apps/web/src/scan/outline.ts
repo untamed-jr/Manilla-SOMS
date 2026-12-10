@@ -21,10 +21,14 @@ export function components(mask: Mask, minPixels: number, only?: number, seen = 
     const first = tail;
     queue[tail++] = start;
     seen[start] = 1;
-    let minX = w, minY = h, maxX = 0, maxY = 0;
+    let minX = w,
+      minY = h,
+      maxX = 0,
+      maxY = 0;
     for (let head = first; head < tail; head++) {
       const i = queue[head]!;
-      const x = i % w, y = (i - x) / w;
+      const x = i % w,
+        y = (i - x) / w;
       if (x < minX) minX = x;
       if (x > maxX) maxX = x;
       if (y < minY) minY = y;
@@ -68,7 +72,8 @@ export function convexHull(points: Point[]): Point[] {
 export function quadArea(poly: Point[]): number {
   let sum = 0;
   for (let i = 0; i < poly.length; i++) {
-    const a = poly[i]!, b = poly[(i + 1) % poly.length]!;
+    const a = poly[i]!,
+      b = poly[(i + 1) % poly.length]!;
     sum += a.x * b.y - b.x * a.y;
   }
   return sum / 2;
@@ -85,7 +90,8 @@ const HULL_POINTS = 12;
 export function bestQuad(hull: Point[]): Corners | null {
   const pts = [...hull];
   while (pts.length > HULL_POINTS) {
-    let drop = 0, least = Infinity;
+    let drop = 0,
+      least = Infinity;
     for (let i = 0; i < pts.length; i++) {
       const loss = Math.abs(cross(pts[(i + pts.length - 1) % pts.length]!, pts[i]!, pts[(i + 1) % pts.length]!));
       if (loss < least) [least, drop] = [loss, i];
@@ -96,13 +102,17 @@ export function bestQuad(hull: Point[]): Corners | null {
   let best: Point[] = [];
   let bestArea = 0;
   const n = pts.length;
-  for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) for (let k = j + 1; k < n; k++) for (let l = k + 1; l < n; l++) {
-    const quad = [pts[i]!, pts[j]!, pts[k]!, pts[l]!];
-    const area = quadArea(quad);
-    if (area > bestArea) [bestArea, best] = [area, quad];
-  }
+  for (let i = 0; i < n; i++)
+    for (let j = i + 1; j < n; j++)
+      for (let k = j + 1; k < n; k++)
+        for (let l = k + 1; l < n; l++) {
+          const quad = [pts[i]!, pts[j]!, pts[k]!, pts[l]!];
+          const area = quadArea(quad);
+          if (area > bestArea) [bestArea, best] = [area, quad];
+        }
   if (best.length < 4) return null;
-  const cx = best.reduce((s, p) => s + p.x, 0) / 4, cy = best.reduce((s, p) => s + p.y, 0) / 4;
+  const cx = best.reduce((s, p) => s + p.x, 0) / 4,
+    cy = best.reduce((s, p) => s + p.y, 0) / 4;
   const offUpLeft = (p: Point) => Math.abs(((Math.atan2(p.y - cy, p.x - cx) + (3 * Math.PI) / 4 + 3 * Math.PI) % (2 * Math.PI)) - Math.PI);
   let first = 0;
   for (let i = 1; i < 4; i++) if (offUpLeft(best[i]!) < offUpLeft(best[first]!)) first = i;
@@ -111,4 +121,9 @@ export function bestQuad(hull: Point[]): Corners | null {
 }
 
 /** The sides in order: top (tl to tr), right, bottom, left. */
-export const sidesOf = (q: Corners): [Point, Point][] => [[q.tl, q.tr], [q.tr, q.br], [q.br, q.bl], [q.bl, q.tl]];
+export const sidesOf = (q: Corners): [Point, Point][] => [
+  [q.tl, q.tr],
+  [q.tr, q.br],
+  [q.br, q.bl],
+  [q.bl, q.tl],
+];

@@ -12,10 +12,7 @@ import { anyAddressWaiting, resetEverything, resetUsername, waitingUsernames } f
 export const MIN_PASSWORD_LENGTH = 12;
 
 export const usernameSchema = z.string().trim().toLowerCase().min(1).max(100);
-export const passwordSchema = z
-  .string()
-  .min(MIN_PASSWORD_LENGTH, `Passwords need at least ${MIN_PASSWORD_LENGTH} characters.`)
-  .max(1000);
+export const passwordSchema = z.string().min(MIN_PASSWORD_LENGTH, `Passwords need at least ${MIN_PASSWORD_LENGTH} characters.`).max(1000);
 const roleSchema = z.enum(ROLES);
 
 export const createUserInput = z.object({
@@ -65,13 +62,14 @@ function isUniqueViolation(e: unknown): boolean {
 
 export async function listUsers(db: Db, ctx: Ctx): Promise<{ users: ListedUser[]; addressesPaused: boolean }> {
   requireAdmin(ctx);
-  const rows = await db
-    .select()
-    .from(users)
-    .where(eq(users.organizationId, ctx.orgId))
-    .orderBy(asc(users.username));
+  const rows = await db.select().from(users).where(eq(users.organizationId, ctx.orgId)).orderBy(asc(users.username));
   const now = new Date();
-  const waiting = await waitingUsernames(db, ctx.orgId, rows.map((u) => u.username), now);
+  const waiting = await waitingUsernames(
+    db,
+    ctx.orgId,
+    rows.map((u) => u.username),
+    now,
+  );
   return {
     users: rows.map((u) => ({ ...toPublic(u), signInPausedUntil: waiting.get(u.username) ?? null })),
     addressesPaused: await anyAddressWaiting(db, ctx.orgId, now),
@@ -115,13 +113,7 @@ export async function resetSignInAttempts(db: Db, ctx: Ctx, id: string): Promise
 }
 
 /** Inserts a user and its audit entry. Shared with the create-admin command, which has no signed-in admin. */
-export async function insertUser(
-  tx: Tx,
-  orgId: string,
-  input: CreateUserInput,
-  passwordHash: string,
-  auditCtx?: Ctx,
-): Promise<UserRow> {
+export async function insertUser(tx: Tx, orgId: string, input: CreateUserInput, passwordHash: string, auditCtx?: Ctx): Promise<UserRow> {
   const [dup] = await tx
     .select({ id: users.id })
     .from(users)

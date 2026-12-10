@@ -1,6 +1,27 @@
 // Company endings that do not make a vendor a different vendor.
-const SUFFIX = /[\s,]+(?:inc|llc|corp|co)\.?$/;
-const TRAILING_PUNCTUATION = /[\s,.]+$/;
+const ENDINGS = ['inc', 'llc', 'corp', 'co'];
+
+// Plain scans from the end (no regular expressions), so a long run of spaces can never make them slow.
+function trimEnd(s: string, drop: (c: string) => boolean): string {
+  let end = s.length;
+  while (end > 0 && drop(s[end - 1]!)) end--;
+  return s.slice(0, end);
+}
+const isSpaceOrComma = (c: string) => c === ',' || /\s/.test(c);
+const isSpaceCommaOrDot = (c: string) => c === '.' || isSpaceOrComma(c);
+const stripTrailingPunctuation = (s: string) => trimEnd(s, isSpaceCommaOrDot);
+
+/** Removes one trailing " inc", ", llc.", " co" ... (at least one space or comma before it). */
+function stripSuffix(s: string): string {
+  const noDot = s.endsWith('.') ? s.slice(0, -1) : s;
+  for (const ending of ENDINGS) {
+    if (!noDot.endsWith(ending)) continue;
+    const before = noDot.slice(0, noDot.length - ending.length);
+    const trimmed = trimEnd(before, isSpaceOrComma);
+    if (trimmed.length < before.length) return trimmed;
+  }
+  return s;
+}
 
 /**
  * The key a vendor is matched by: trimmed, inner whitespace collapsed, lower-cased, with trailing
@@ -12,13 +33,13 @@ export function normalizeVendorName(s: string): string {
   const base = s.trim().replace(/\s+/g, ' ').toLowerCase();
   let key = base;
   for (;;) {
-    const next = key.replace(TRAILING_PUNCTUATION, '').replace(SUFFIX, '');
+    const next = stripSuffix(stripTrailingPunctuation(key));
     if (next === key) break;
     key = next;
   }
   if (key !== '') return key;
   // Only endings or punctuation were left: fall back to the name without trailing punctuation.
-  return base.replace(TRAILING_PUNCTUATION, '') || base;
+  return stripTrailingPunctuation(base) || base;
 }
 
 // Hyphens and dashes of every common kind (hyphen-minus, hyphen, non-breaking hyphen, figure, en, em, minus).

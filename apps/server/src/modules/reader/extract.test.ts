@@ -2,7 +2,14 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
 import { PDFDocument, StandardFonts } from 'pdf-lib';
-import { contentStreamBomb, crossReferenceStreamDecoy, manyTextItems, manyTinyObjects, objectStreamBomb, selfRepeatingPageTree } from '../../test/hostile-pdfs.ts';
+import {
+  contentStreamBomb,
+  crossReferenceStreamDecoy,
+  manyTextItems,
+  manyTinyObjects,
+  objectStreamBomb,
+  selfRepeatingPageTree,
+} from '../../test/hostile-pdfs.ts';
 import { countPdfPages, PDF_CHECK_TIMEOUT_MS, pdfSlots, runPdfWorker } from '../files/pdf-guard.ts';
 import { extractText, readerWorkerFiles } from './extract.ts';
 import { blockNetwork } from './no-network.ts';
@@ -64,7 +71,19 @@ describe('extractText: words with positions', () => {
     expect(pages.map((p) => p.page)).toEqual([1, 2, 3]);
     expect(pages.map((p) => p.picture)).toEqual([false, false, false]);
     expect(pages[0]!.words.map((w) => w.text)).toEqual([
-      'Cedar', 'Ridge', 'Supply', 'INVOICE', 'Invoice', 'Number:', 'CR-2044', 'Invoice', 'Date:', '3/9/2027', 'Customer', 'PO:', 'RIVER-12',
+      'Cedar',
+      'Ridge',
+      'Supply',
+      'INVOICE',
+      'Invoice',
+      'Number:',
+      'CR-2044',
+      'Invoice',
+      'Date:',
+      '3/9/2027',
+      'Customer',
+      'PO:',
+      'RIVER-12',
     ]);
     expect(pages[2]!.words.map((w) => w.text)).toEqual(['Total', 'Invoice', '$412.00']);
     // Points from the top left: "CR-2044" is drawn at x 230 with its baseline 150 down; "Invoice" starts the line at x 72.
@@ -103,7 +122,10 @@ describe('extractText: words with positions', () => {
 
   it('marks a page that holds a picture and almost no text as a picture', SLOW, async () => {
     const out = await wordsOf(await pictureOnlyPage(true));
-    expect(out.pages.map((p) => [p.page, p.picture, p.words.length > 0])).toEqual([[1, false, true], [2, true, false]]);
+    expect(out.pages.map((p) => [p.page, p.picture, p.words.length > 0])).toEqual([
+      [1, false, true],
+      [2, true, false],
+    ]);
   });
 
   it('refuses a locked PDF and a file that is not a PDF', SLOW, async () => {
@@ -141,7 +163,9 @@ describe('extractText: words with positions', () => {
     // The worker blocks the network before it loads anything; this one-off worker shows what that does.
     const probe = new URL('./test/network.worker.ts', import.meta.url);
     const out = await runPdfWorker<string[]>(probe, {}, { heapMb: 64, memoryMb: 256 });
-    expect(out).toEqual({ done: ['fetch', 'http.request', 'http.get', 'https.request', 'https.get', 'net.connect', 'net.createConnection', 'tls.connect'] });
+    expect(out).toEqual({
+      done: ['fetch', 'http.request', 'http.get', 'https.request', 'https.get', 'net.connect', 'net.createConnection', 'tls.connect'],
+    });
     expect(typeof blockNetwork).toBe('function');
     expect((await wordsOf(await threePageInvoice())).pages).toHaveLength(3);
   });
@@ -160,7 +184,9 @@ describe('extractText: a hostile file cannot freeze the server', () => {
   async function stoppedThenNextWorks(bytes: Buffer) {
     const { result, ms, longestPauseMs } = await withLoopWatch(() => extractText(bytes, ALL));
     // PDF.js opens a file lazily, so most hostile files are refused or read as nothing at once; none may hold anything up.
-    expect(result).toSatisfy((r: Awaited<ReturnType<typeof extractText>>) => 'pages' in r || /^(timeout|memory|unreadable)$/.test(r.refused));
+    expect(result).toSatisfy(
+      (r: Awaited<ReturnType<typeof extractText>>) => 'pages' in r || /^(timeout|memory|unreadable)$/.test(r.refused),
+    );
     expect(ms).toBeLessThan(BOUND_MS);
     expect(longestPauseMs).toBeLessThan(250);
     // The next reading, and a scan check, work straight away.
@@ -172,10 +198,12 @@ describe('extractText: a hostile file cannot freeze the server', () => {
     await stoppedThenNextWorks(objectStreamBomb(60));
   });
 
-  it('stops a bomb of raw memory by the worker\'s own memory', SLOW, async () => {
+  it("stops a bomb of raw memory by the worker's own memory", SLOW, async () => {
     const bomb = objectStreamBomb(768, 'spaces'); // made first: building it is not the server's work
     const { result, ms, longestPauseMs } = await withLoopWatch(() => extractText(bomb, ALL));
-    expect(result).toSatisfy((r: Awaited<ReturnType<typeof extractText>>) => 'pages' in r || /^(timeout|memory|unreadable)$/.test(r.refused));
+    expect(result).toSatisfy(
+      (r: Awaited<ReturnType<typeof extractText>>) => 'pages' in r || /^(timeout|memory|unreadable)$/.test(r.refused),
+    );
     expect(ms).toBeLessThan(BOUND_MS);
     expect(longestPauseMs).toBeLessThan(250);
     expect((await wordsOf(await threePageInvoice())).pages).toHaveLength(3);
@@ -211,7 +239,7 @@ describe('extractText: a hostile file cannot freeze the server', () => {
     else expect(result.pages.length).toBeLessThanOrEqual(30);
   });
 
-  it('leaves the scan check\'s line alone: a reading that is stuck takes no pdfSlots slot', SLOW, async () => {
+  it("leaves the scan check's line alone: a reading that is stuck takes no pdfSlots slot", SLOW, async () => {
     readerWorkerFiles.text = new URL('../../test/timed.worker.ts', import.meta.url);
     const stuck = extractText(Buffer.from('x'), ALL); // never answers; stopped at the time limit
     // Both PDF slots are free for scan checks while the reading is stuck.
@@ -222,7 +250,7 @@ describe('extractText: a hostile file cannot freeze the server', () => {
     expect(pdfSlots).not.toBe(readerSlots);
   });
 
-  it('stops a reading that fills memory, by the worker\'s own memory, while the server stays responsive', SLOW, async () => {
+  it("stops a reading that fills memory, by the worker's own memory, while the server stays responsive", SLOW, async () => {
     // PDF.js is lazy, so a stand-in worker that holds memory the way a hostile file could shows the limit at work.
     readerWorkerFiles.text = new URL('./test/memory-hog.worker.ts', import.meta.url);
     const { result, ms, longestPauseMs } = await withLoopWatch(() => extractText(Buffer.from('x'), ALL));
@@ -243,7 +271,7 @@ describe('extractText: a hostile file cannot freeze the server', () => {
   });
 });
 
-describe('the reader\'s limits', () => {
+describe("the reader's limits", () => {
   it('keeps the numbers of the plan (D3)', () => {
     expect(READ_TEXT_PAGES).toBe(30);
     expect(READ_MAX_WORDS).toBe(20_000);

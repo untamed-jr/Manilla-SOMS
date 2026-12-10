@@ -35,15 +35,19 @@ describe('formatCents (properties)', () => {
       fc.double({ noInteger: true, noNaN: true, noDefaultInfinity: true }),
       fc.constantFrom(Number.NaN, Infinity, -Infinity, Number.MAX_SAFE_INTEGER + 1, Number.MIN_SAFE_INTEGER - 1),
     );
-    fc.assert(fc.property(notWhole, (c) => {
-      expect(() => formatCents(c)).toThrow(RangeError);
-    }));
+    fc.assert(
+      fc.property(notWhole, (c) => {
+        expect(() => formatCents(c)).toThrow(RangeError);
+      }),
+    );
   });
 });
 
 describe('parseAmountCents (properties)', () => {
   it('reads back any formatted amount as its size, whatever its sign (a search ignores the minus sign)', () => {
-    fc.assert(fc.property(fc.integer({ min: -(10 ** 14 - 1), max: 10 ** 14 - 1 }), (c) => parseAmountCents(formatCents(c)) === Math.abs(c)));
+    fc.assert(
+      fc.property(fc.integer({ min: -(10 ** 14 - 1), max: 10 ** 14 - 1 }), (c) => parseAmountCents(formatCents(c)) === Math.abs(c)),
+    );
   });
 
   it('reads every plain "dollars.cents" pair exactly, including the ones floating point gets wrong', () => {
@@ -55,7 +59,11 @@ describe('parseAmountCents (properties)', () => {
   });
 
   it('leaves text that is not an amount alone (returns null)', () => {
-    const withLetter = fc.tuple(fc.stringMatching(/^[0-9]{0,5}$/), fc.constantFrom('a', 'x', 'e', '#', '..', '--'), fc.stringMatching(/^[0-9]{0,5}$/));
+    const withLetter = fc.tuple(
+      fc.stringMatching(/^[0-9]{0,5}$/),
+      fc.constantFrom('a', 'x', 'e', '#', '..', '--'),
+      fc.stringMatching(/^[0-9]{0,5}$/),
+    );
     fc.assert(fc.property(withLetter, ([a, mid, b]) => parseAmountCents(a + mid + b) === null));
   });
 });
@@ -118,7 +126,13 @@ describe('sumCents and bundleAmounts (properties)', () => {
         expect(BigInt(result.creditsCents)).toBe(creditSize);
         expect(result.matches).toBe(big(receipts) === big(invoices) - creditSize);
         // Flipping every credit's sign changes nothing.
-        expect(bundleAmounts(receipts, invoices, credits.map((c) => -c))).toEqual(result);
+        expect(
+          bundleAmounts(
+            receipts,
+            invoices,
+            credits.map((c) => -c),
+          ),
+        ).toEqual(result);
       }),
     );
   });

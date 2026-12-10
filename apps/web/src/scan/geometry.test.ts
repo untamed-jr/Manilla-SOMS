@@ -85,7 +85,9 @@ describe('sizes', () => {
 
   it('swaps the sides for orientations 5 to 8 only', () => {
     for (const n of ORIENTATIONS) {
-      expect(uprightSize(4032, 3024, n), `orientation ${n}`).toEqual(n >= 5 ? { width: 3024, height: 4032 } : { width: 4032, height: 3024 });
+      expect(uprightSize(4032, 3024, n), `orientation ${n}`).toEqual(
+        n >= 5 ? { width: 3024, height: 4032 } : { width: 4032, height: 3024 },
+      );
     }
   });
 });
@@ -96,7 +98,7 @@ describe('page sizes', () => {
     expect(pageBox(2000, 1500)).toEqual({ width: 792, height: 594 });
   });
 
-  it('keeps the picture\'s own proportions, filling the Letter page on one side', () => {
+  it("keeps the picture's own proportions, filling the Letter page on one side", () => {
     expect(pageBox(2550, 3300)).toEqual({ width: 612, height: 792 }); // a Letter page
     expect(pageBox(3000, 2250)).toEqual({ width: 792, height: 594 });
     expect(pageBox(1000, 3000)).toEqual({ width: 264, height: 792 }); // a long receipt
@@ -106,7 +108,12 @@ describe('page sizes', () => {
     expect(pageBox(1300, 1000)).toEqual({ width: 792, height: 609.23 }); // a little wider than Letter: fills the width
     expect(pageBox(1000, 1300)).toEqual({ width: 609.23, height: 792 });
     expect(pageBox(1200, 1000)).toEqual({ width: 734.4, height: 612 }); // squarer than Letter: fills the height
-    for (const [w, h] of [[2250, 3000], [1234, 2999], [2999, 17], [640, 641]] as const) {
+    for (const [w, h] of [
+      [2250, 3000],
+      [1234, 2999],
+      [2999, 17],
+      [640, 641],
+    ] as const) {
       const box = pageBox(w, h);
       // The same proportions, to within the rounding to a hundredth of a point.
       expect(Math.abs(box.width / box.height / (w / h) - 1)).toBeLessThan(0.002);
@@ -117,9 +124,12 @@ describe('page sizes', () => {
 });
 
 describe('upright', () => {
-  it('reads every fixture\'s orientation and stored size from its header', () => {
+  it("reads every fixture's orientation and stored size from its header", () => {
     for (const n of ORIENTATIONS) {
-      expect(readJpegInfo(fixture(n)), `orientation ${n}`).toEqual({ orientation: n, ...(n >= 5 ? { width: 128, height: 96 } : { width: 96, height: 128 }) });
+      expect(readJpegInfo(fixture(n)), `orientation ${n}`).toEqual({
+        orientation: n,
+        ...(n >= 5 ? { width: 128, height: 96 } : { width: 96, height: 128 }),
+      });
     }
   });
 
@@ -131,7 +141,11 @@ describe('upright', () => {
       const expected = await sharp(fixture(n)).rotate().removeAlpha().raw().toBuffer({ resolveWithObject: true });
       const size = uprightSize(raw.info.width, raw.info.height, n);
       expect(size, `orientation ${n}`).toEqual({ width: 96, height: 128 });
-      const drawn = drawLikeCanvas({ data: raw.data, width: raw.info.width, height: raw.info.height }, uprightTransform(n, raw.info.width, raw.info.height), size);
+      const drawn = drawLikeCanvas(
+        { data: raw.data, width: raw.info.width, height: raw.info.height },
+        uprightTransform(n, raw.info.width, raw.info.height),
+        size,
+      );
       expect(drawn.every, `orientation ${n} leaves part of the surface empty`).toBe(true);
       expect(drawn.data.equals(expected.data), `orientation ${n}`).toBe(true);
     }

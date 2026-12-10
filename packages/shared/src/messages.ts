@@ -16,7 +16,8 @@ export type AmountMismatchDetails = { receiptCents: number; invoicesCents: numbe
  * `where` is 'ticked' while bundling ticked bills, 'bundle' when a receipt is added to or replaced in a bundle.
  */
 export function amountMismatchMessage(d: AmountMismatchDetails & { receiptCount: number }, where: 'ticked' | 'bundle'): string {
-  const receipts = d.receiptCount === 1 ? `The receipt says ${formatCents(d.receiptCents)}` : `The receipts add up to ${formatCents(d.receiptCents)}`;
+  const receipts =
+    d.receiptCount === 1 ? `The receipt says ${formatCents(d.receiptCents)}` : `The receipts add up to ${formatCents(d.receiptCents)}`;
   const bills = where === 'ticked' ? 'the bills you ticked' : 'the bills in this bundle';
   const owed = formatCents(d.invoicesCents - d.creditsCents);
   const parts = d.creditsCents === 0 ? '' : ` (invoices ${formatCents(d.invoicesCents)} minus credits ${formatCents(d.creditsCents)})`;
@@ -29,7 +30,9 @@ export function amountMismatchMessage(d: AmountMismatchDetails & { receiptCount:
  */
 export function multipleReceiptsMessage(n: number, when: 'bundling' | 'adding'): string {
   if (when === 'adding') {
-    return n === 1 ? 'This bundle already has a receipt. Did you mean to include two?' : `This bundle already has ${n} receipts. Did you mean to add another?`;
+    return n === 1
+      ? 'This bundle already has a receipt. Did you mean to include two?'
+      : `This bundle already has ${n} receipts. Did you mean to add another?`;
   }
   return n === 2
     ? "You've selected two receipts for this bundle. Did you mean to include both?"
@@ -47,7 +50,12 @@ export function duplicateMessage(type: 'invoice' | 'credit_memo'): string {
  * Why a document made before totals were required cannot be bundled yet. A missing amount is never counted as $0.00.
  * Dates are shown as stored (YYYY-MM-DD), like the other bundle refusals.
  */
-export function noTotalMessage(d: { type: DocumentType; invoiceNumber: string | null; vendorName: string | null; docDate: string | null }): string {
+export function noTotalMessage(d: {
+  type: DocumentType;
+  invoiceNumber: string | null;
+  vendorName: string | null;
+  docDate: string | null;
+}): string {
   const from = d.vendorName ? ` from ${d.vendorName}` : '';
   const fix = 'Add it with Edit details, then try again.';
   if (d.type === 'receipt') return `The receipt${from}${d.docDate ? ` paid on ${d.docDate}` : ''} has no amount. ${fix}`;
@@ -125,7 +133,9 @@ export function madeFromText(first: number, last: number, originalName: string):
 const READ_TYPE_WORDS = { invoice: 'invoice', credit_memo: 'credit memo', receipt: 'receipt' } as const;
 
 /** "This PDF seems to hold 2 documents: pages 1 to 2 (credit memo CM-7) and pages 3 to 4 (invoice 100)." */
-export function splitOfferMessage(parts: { first: number; last: number; type: keyof typeof READ_TYPE_WORDS | null; number: string | null }[]): string {
+export function splitOfferMessage(
+  parts: { first: number; last: number; type: keyof typeof READ_TYPE_WORDS | null; number: string | null }[],
+): string {
   const named = parts.map((p) => {
     const what = [p.type && READ_TYPE_WORDS[p.type], p.number].filter(Boolean).join(' ');
     return what ? `${pagesText(p.first, p.last)} (${what})` : pagesText(p.first, p.last);
@@ -151,3 +161,40 @@ export function splitStoppedMessage(saved: number, parts: { first: number; last:
 // Suggested invoices for a receipt (Plan 3, spec 5.4). Suggestions are never ticked for the person.
 export const SUGGESTED_TAG = 'Suggested';
 export const ACCEPT_SUGGESTIONS_LABEL = 'Accept suggestions';
+
+// The Inbox tray (Plan 4, spec 6).
+export const MAILBOX_UNAVAILABLE_MESSAGE =
+  'The mailbox cannot be reached right now. Open Bills, the cabinet and uploads keep working. Try again in a moment.';
+export const MAILBOX_NOT_SET_UP_MESSAGE = "The mailbox is not set up yet. Whoever runs the server adds its login to the server's settings.";
+export const MAILBOX_INCOMPLETE_MESSAGE = 'The mailbox settings on the server are incomplete. Whoever runs the server should check them.';
+export const EMAIL_MOVED_MESSAGE = 'That email has moved. Refresh the tray.';
+export const EMAIL_ALREADY_FILED_MESSAGE = 'This email was already filed.';
+export const ATTACHMENT_TOO_LARGE_MESSAGE = 'This attachment is too large to file.';
+export const WAITING_TO_MOVE_TAG = 'Already filed, waiting to move';
+export const FILED_TAG = 'Filed';
+export const RECEIPT_WAITING_TAG = 'Receipt saved, waiting to be attached';
+export const TEXT_CUT_MESSAGE = 'The rest of this email is not shown.';
+export const ATTACHMENT_NOT_IN_EMAIL_MESSAGE = 'That attachment is not in this email. Refresh the tray.';
+export const EMAIL_ITSELF_HAS_ATTACHMENTS_MESSAGE = 'This email has an attachment. Save the attachment, not the email itself.';
+export const EMAIL_ITSELF_KINDS_MESSAGE = 'Only a receipt or an other document can be saved from the email itself.';
+/** The last line of an email saved as a PDF when its text runs past the page limit (plan D4). */
+export const EMAIL_PDF_CUT_LINE = 'The rest of the email is not included.';
+
+// Move, delete and forward (Plan 4 Task 5, spec 6.4 and 6.5).
+/** The question before forwarding an invoice to the rehab centre (spec 6.4). */
+export const rehabPrompt = (address: string): string => `Forward to ${address}?`;
+export const FORWARD_FAILED_MESSAGE = 'The email was not sent: the mail server did not confirm it. Try again.';
+export const FORWARD_TOO_LARGE_MESSAGE = "These attachments are too large to forward. Forward it from the mail provider's portal.";
+export const REHAB_ADDRESS_NOT_SET_MESSAGE = 'The rehab forwarding address is not set. An Admin sets it in Inbox settings.';
+export const REHAB_NOT_AN_INVOICE_MESSAGE = 'That invoice could not be found.';
+/** The question before deleting emails: they go to the mailbox's deleted items, where the mail provider's portal can bring them back. */
+export const deleteConfirm = (n: number): string =>
+  n === 1
+    ? "Delete this email? It goes to the mailbox's deleted items, where the mail provider's portal can bring it back."
+    : `Delete ${n} emails? They go to the mailbox's deleted items, where the mail provider's portal can bring them back.`;
+export const DELETE_FOREVER_CONFIRM = 'Delete forever? This cannot be undone.';
+export const DELETE_FOREVER_REFUSED_MESSAGE = 'Only emails already in the deleted items can be deleted forever.';
+export const DELETE_ALREADY_THERE_MESSAGE = 'That email is already in the deleted items. Delete it forever from there.';
+export const NO_DELETED_ITEMS_MESSAGE = 'This mailbox has no deleted items folder, so an email can only be deleted forever.';
+export const MOVE_FOLDER_UNKNOWN_MESSAGE = 'That mail folder does not exist. Refresh the tray.';
+export const MOVE_SAME_FOLDER_MESSAGE = 'That email is already in that folder.';

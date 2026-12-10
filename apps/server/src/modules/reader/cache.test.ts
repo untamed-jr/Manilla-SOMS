@@ -1,7 +1,12 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { cacheClock, cacheKeepReading, cachedReading, clearReadings, READING_CACHE_MAX, READING_CACHE_MINUTES } from './cache.ts';
 
-const R = { pages: [], type: null, vendorId: null, fields: { vendorName: null, number: null, date: null, poNumber: null, totalCents: null, paidInvoiceNumbers: [] } };
+const R = {
+  pages: [],
+  type: null,
+  vendorId: null,
+  fields: { vendorName: null, number: null, date: null, poNumber: null, totalCents: null, paidInvoiceNumbers: [] },
+};
 const realNow = cacheClock.now;
 afterEach(() => {
   cacheClock.now = realNow;

@@ -14,7 +14,8 @@ async function fill(
 ) {
   const d = dialog();
   // `file: null` keeps the file the test already gave (a scan, for one).
-  if (v.file !== null) await user.upload(d.getByLabelText('Choose a file'), v.file ?? pdf(`${type === 'Invoice' ? 'invoice' : 'credit-memo'}.pdf`));
+  if (v.file !== null)
+    await user.upload(d.getByLabelText('Choose a file'), v.file ?? pdf(`${type === 'Invoice' ? 'invoice' : 'credit-memo'}.pdf`));
   await user.click(d.getByRole('radio', { name: type }));
   await user.type(d.getByLabelText('Vendor'), v.vendor);
   await user.type(d.getByLabelText(`${type} number`), v.number);
@@ -53,7 +54,10 @@ export const photo = (name = 'page.jpg') => new File([name], name, { type: 'imag
 export async function scanPages(user: User, count = 1) {
   await user.click(dialog().getByRole('button', { name: 'Scan with camera' }));
   const box = await dialog().findByLabelText('Add photos already taken');
-  await user.upload(box, Array.from({ length: count }, (_, i) => photo(`page-${i + 1}.jpg`)));
+  await user.upload(
+    box,
+    Array.from({ length: count }, (_, i) => photo(`page-${i + 1}.jpg`)),
+  );
   await dialog().findByText(`Page ${count} of ${count}`);
   await user.click(dialog().getByRole('button', { name: 'Use these pages' }));
   await dialog().findByRole('button', { name: 'Change pages' });

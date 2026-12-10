@@ -31,10 +31,13 @@ const THIS_YEAR = NOW.getFullYear();
 const REMOVE = { permanent: false, confirmRemovePermanent: true };
 
 async function makeFolder(year: number, status: 'open' | 'closed' = 'open', title = 'Contracts', orgId = TEST_ORG_ID) {
-  await t.db.insert(years).values({ organizationId: orgId, year, status }).onConflictDoUpdate({
-    target: [years.organizationId, years.year],
-    set: { status },
-  });
+  await t.db
+    .insert(years)
+    .values({ organizationId: orgId, year, status })
+    .onConflictDoUpdate({
+      target: [years.organizationId, years.year],
+      set: { status },
+    });
   const [f] = await t.db.insert(folders).values({ organizationId: orgId, year, title }).returning();
   return f!;
 }
@@ -62,8 +65,7 @@ async function makeDoc(o: Partial<typeof documents.$inferInsert> = {}) {
 const post = (who: Pick<Who, 'inject'>, id: string, payload: Record<string, unknown>) =>
   who.inject({ method: 'POST', url: `/api/documents/${id}/permanent`, payload });
 const row = async (id: string) => (await t.db.select().from(documents).where(eq(documents.id, id)))[0]!;
-const permanentAudits = async () =>
-  (await t.db.select().from(auditEntries)).filter((a) => a.action.startsWith('document.permanent'));
+const permanentAudits = async () => (await t.db.select().from(auditEntries)).filter((a) => a.action.startsWith('document.permanent'));
 
 describe('adding and removing the tag', () => {
   it('tags a document, clearing any earlier removal year, and answers with the document', async () => {
@@ -210,7 +212,7 @@ describe('who and what', () => {
     expect((await row(d.id)).permanent).toBe(true);
   });
 
-  it('finds nothing for an unknown id or another organization\'s document', async () => {
+  it("finds nothing for an unknown id or another organization's document", async () => {
     const [other] = await t.db.insert(organizations).values({ name: 'Other Co' }).returning();
     const of = await makeFolder(2026, 'open', 'Theirs', other!.id);
     const theirs = await makeDoc({ organizationId: other!.id, folderId: of.id, permanent: true });
@@ -227,7 +229,9 @@ describe('what the tag does to later years', () => {
     const old = await makeFolder(2024, 'open', 'Contracts');
     const d = await makeDoc({ folderId: old.id, permanent: true });
     const itemIds = async (folder: { id: string }) =>
-      ((await admin.inject({ method: 'GET', url: `/api/folders/${folder.id}/items` })).json().items as { document: { id: string } }[]).map((i) => i.document.id);
+      ((await admin.inject({ method: 'GET', url: `/api/folders/${folder.id}/items` })).json().items as { document: { id: string } }[]).map(
+        (i) => i.document.id,
+      );
     const same = await makeFolder(THIS_YEAR, 'open', 'Contracts');
     const later = await makeFolder(THIS_YEAR + 1, 'open', 'Contracts');
     expect(await itemIds(same)).toContain(d.id);
@@ -275,6 +279,11 @@ describe('the audit trail', () => {
     await post(filer, d.id, { permanent: false });
     await post(viewer, d.id, REMOVE);
     expect(await permanentAudits()).toHaveLength(0);
-    expect(await t.db.select().from(auditEntries).where(and(eq(auditEntries.entityId, d.id)))).toHaveLength(0);
+    expect(
+      await t.db
+        .select()
+        .from(auditEntries)
+        .where(and(eq(auditEntries.entityId, d.id))),
+    ).toHaveLength(0);
   });
 });

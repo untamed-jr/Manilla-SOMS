@@ -47,7 +47,9 @@ describe('sendScanParts', () => {
       if (p.uploadKey === 'key-1' && lost) throw network();
       return {};
     };
-    await expect(sendScanParts(parts, saved, sendOne)).rejects.toThrow('Manila could not reach the server. Check your connection and try again.');
+    await expect(sendScanParts(parts, saved, sendOne)).rejects.toThrow(
+      'Manila could not reach the server. Check your connection and try again.',
+    );
     lost = false;
     await sendScanParts(parts, saved, sendOne);
     expect(attempts).toEqual(['key-1', 'key-1', 'key-2']);

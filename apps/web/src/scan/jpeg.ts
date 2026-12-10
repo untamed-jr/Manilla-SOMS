@@ -75,7 +75,8 @@ function walk(bytes: Uint8Array, headersOnly: boolean): { segments: Segment[]; e
     const mark = at - 1;
     // Past the end, the marker and its length read as nothing, and the length check below refuses it.
     const marker = bytes[at++]!;
-    if (marker === EOI) return headersOnly ? { segments, end: at } : { segments: [...segments, { marker, start, mark, body: at, end: at }], end: at };
+    if (marker === EOI)
+      return headersOnly ? { segments, end: at } : { segments: [...segments, { marker, start, mark, body: at, end: at }], end: at };
     if (marker === SOI || marker === 0x00) return null;
     if (isStandalone(marker)) {
       segments.push({ marker, start, mark, body: at, end: at });
@@ -137,7 +138,13 @@ export function readJpegHeader(bytes: Uint8Array): JpegHeader | null {
     else if (isFrame(seg.marker) && frame === null) {
       // Precision, height, width, the component count, then three bytes per component.
       if (body + 5 >= seg.end || seg.end - body < 6 + 3 * bytes[body + 5]!) return null;
-      frame = { frame: seg.marker, precision: bytes[body]!, height: u16(bytes, body + 1), width: u16(bytes, body + 3), components: bytes[body + 5]! };
+      frame = {
+        frame: seg.marker,
+        precision: bytes[body]!,
+        height: u16(bytes, body + 1),
+        width: u16(bytes, body + 3),
+        components: bytes[body + 5]!,
+      };
     }
   }
   if (!frame || frame.width === 0 || frame.height === 0) return null;

@@ -75,7 +75,7 @@ async function request<T>(method: string, path: string, body?: unknown, signal?:
 
 export const api = {
   get: <T>(path: string) => request<T>('GET', path),
-  post: <T>(path: string, body?: unknown) => request<T>('POST', path, body),
+  post: <T>(path: string, body?: unknown, signal?: AbortSignal) => request<T>('POST', path, body, signal),
   /** An upload: a form with the file and its details. */
   postForm: <T>(path: string, form: FormData, signal?: AbortSignal) => request<T>('POST', path, form, signal),
   patch: <T>(path: string, body?: unknown) => request<T>('PATCH', path, body),

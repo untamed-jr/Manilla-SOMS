@@ -26,10 +26,18 @@ export function FolderNameDialog({ title, submitLabel, initialName = '', onSubmi
           <span>Folder name</span>
           <input value={name} onChange={(e) => setName(e.target.value)} autoComplete="off" autoCapitalize="words" />
         </label>
-        {run.error && <p role="alert" className="message message--error">{run.error.message}</p>}
+        {run.error && (
+          <p role="alert" className="message message--error">
+            {run.error.message}
+          </p>
+        )}
         <div className="dialog__actions">
-          <button type="button" className="button button--light" disabled={run.isPending} onClick={onClose}>Cancel</button>
-          <button type="submit" className="button" disabled={run.isPending}>{run.isPending ? 'Saving…' : submitLabel}</button>
+          <button type="button" className="button button--light" disabled={run.isPending} onClick={onClose}>
+            Cancel
+          </button>
+          <button type="submit" className="button" disabled={run.isPending}>
+            {run.isPending ? 'Saving…' : submitLabel}
+          </button>
         </div>
       </form>
     </Dialog>

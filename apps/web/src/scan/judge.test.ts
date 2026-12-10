@@ -6,7 +6,8 @@ import { judgeCutOff, judgeQuad } from './judge.ts';
 import { convexHull } from './outline.ts';
 import { drawScene, pageCorners, type SceneOptions } from './testImages.ts';
 
-const W = 400, H = 300;
+const W = 400,
+  H = 300;
 const look = (o: Partial<SceneOptions> & { corners: Corners | null }) => {
   const { gray } = drawScene({ width: W, height: H, page: 230, background: 50, ...o });
   return { gray, map: canny(gaussianBlur5(gray)) };
@@ -56,7 +57,10 @@ describe('judgeQuad', () => {
       const d = 200 / Math.tan(((90 - lean) * Math.PI) / 180) / 2;
       return { tl: { x: 120 + d, y: 50 }, tr: { x: 280 + d, y: 50 }, br: { x: 280 - d, y: 250 }, bl: { x: 120 - d, y: 250 } };
     };
-    for (const [lean, passes] of [[40, true], [48, false]] as const) {
+    for (const [lean, passes] of [
+      [40, true],
+      [48, false],
+    ] as const) {
       const shape = slanted(lean);
       const { gray, map } = look({ corners: shape });
       expect(judgeQuad(shape, map, gray) !== null, `leaning ${lean}`).toBe(passes);
@@ -127,6 +131,16 @@ describe('judgeCutOff', () => {
     // A page taller than the photo: only its left and right sides are seen.
     const tall = pageCorners(200, 150, 200, 400, 0);
     const two = look({ corners: tall });
-    expect(judgeCutOff([{ x: 100, y: 0 }, { x: 300, y: 0 }, { x: 300, y: H }, { x: 100, y: H }], two.map)).toBeNull();
+    expect(
+      judgeCutOff(
+        [
+          { x: 100, y: 0 },
+          { x: 300, y: 0 },
+          { x: 300, y: H },
+          { x: 100, y: H },
+        ],
+        two.map,
+      ),
+    ).toBeNull();
   });
 });

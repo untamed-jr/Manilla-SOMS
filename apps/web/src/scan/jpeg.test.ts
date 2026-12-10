@@ -33,10 +33,11 @@ const plainJpeg = (opts: { progressive?: boolean } = {}) =>
     .then((b) => new Uint8Array(b));
 
 describe('cleanJpeg', () => {
-  it('drops the camera\'s EXIF, GPS position, XMP, MPF header and the second picture after the end', async () => {
+  it("drops the camera's EXIF, GPS position, XMP, MPF header and the second picture after the end", async () => {
     const camera = fixture('camera-gps.jpg');
     // The fixture really carries what a phone adds.
-    for (const s of ['Exif\0\0', 'ManilaTestCam', 'ManilaTestCamSecond', 'Testtown', 'MPF\0', 'Testphone']) expect(has(camera, s), s).toBe(true);
+    for (const s of ['Exif\0\0', 'ManilaTestCam', 'ManilaTestCamSecond', 'Testtown', 'MPF\0', 'Testphone'])
+      expect(has(camera, s), s).toBe(true);
     const meta = await sharp(camera).metadata();
     expect(meta.exif).toBeDefined();
 
@@ -158,7 +159,12 @@ describe('readJpegHeader', () => {
       iccProfile: false,
       adobe: false,
     });
-    const p3 = new Uint8Array(await sharp({ create: { width: 8, height: 8, channels: 3, background: '#e03020' } }).jpeg().withIccProfile('p3').toBuffer());
+    const p3 = new Uint8Array(
+      await sharp({ create: { width: 8, height: 8, channels: 3, background: '#e03020' } })
+        .jpeg()
+        .withIccProfile('p3')
+        .toBuffer(),
+    );
     expect(readJpegHeader(p3)).toMatchObject({ iccProfile: true, adobe: false, components: 3, frame: 0xc0 });
     expect(readJpegHeader(headerOnly(segment(0xee, latin1('Adobe\0\x64')), sof(8, 8)))).toMatchObject({ adobe: true, iccProfile: false });
     // A table segment is not a frame header (0xC4, 0xC8 and 0xCC share the range).
@@ -194,7 +200,10 @@ describe('reading the structure', () => {
 
   it('refuses a wrong start, a second start, a zero marker, a short length, a cut-off length and a short frame header', () => {
     const good = join(SOI, frame89, EOI);
-    for (const [at, value] of [[0, 0x00], [1, 0xd9]] as const) {
+    for (const [at, value] of [
+      [0, 0x00],
+      [1, 0xd9],
+    ] as const) {
       const bad = good.slice();
       bad[at] = value;
       expect(readJpegHeader(bad), `byte ${at}`).toBeNull();
@@ -215,7 +224,9 @@ describe('reading the structure', () => {
     // A frame header too short to hold its component count, or the three bytes of each component.
     expect(readJpegHeader(join(SOI, segment(0xc0, [8, 0, 1, 0, 1]), EOI))).toBeNull();
     expect(readJpegHeader(join(SOI, segment(0xc0, [8, 0, 1, 0, 1, 3, 1, 0x11, 0, 2, 0x11, 0, 3, 0x11]), EOI))).toBeNull();
-    expect(readJpegHeader(join(SOI, segment(0xc0, [8, 0, 1, 0, 1, 3, 1, 0x11, 0, 2, 0x11, 0, 3, 0x11, 0]), EOI))).toMatchObject({ components: 3 });
+    expect(readJpegHeader(join(SOI, segment(0xc0, [8, 0, 1, 0, 1, 3, 1, 0x11, 0, 2, 0x11, 0, 3, 0x11, 0]), EOI))).toMatchObject({
+      components: 3,
+    });
     // A stray byte where a marker should start, even one followed by a sensible length.
     expect(readJpegHeader(join(SOI, [0x12, 0x00, 0x02], frame89, EOI))).toBeNull();
     // Picture data with a length that cannot hold its own header, and picture data with no end marker after it.
@@ -235,7 +246,14 @@ describe('reading the structure', () => {
     neither[11] = 0x58; // "XX"
     expect(readJpegHeader(join(SOI, neither, frame89, EOI))!.orientation).toBe(1);
     // Colour markers count only in their own segments.
-    const notColour = join(SOI, segment(0xfe, latin1('ICC_PROFILE\0')), segment(0xfe, latin1('Adobe')), segment(0xee, latin1('Other')), frame89, EOI);
+    const notColour = join(
+      SOI,
+      segment(0xfe, latin1('ICC_PROFILE\0')),
+      segment(0xfe, latin1('Adobe')),
+      segment(0xee, latin1('Other')),
+      frame89,
+      EOI,
+    );
     expect(readJpegHeader(notColour)).toMatchObject({ iccProfile: false, adobe: false });
   });
 

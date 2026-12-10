@@ -26,7 +26,8 @@ function rowEnds(group: Group, w: number): Point[] {
   const first = new Int32Array(rows).fill(w);
   const last = new Int32Array(rows).fill(-1);
   for (const i of group.pixels) {
-    const x = i % w, r = (i - x) / w - group.minY;
+    const x = i % w,
+      r = (i - x) / w - group.minY;
     if (x < first[r]!) first[r] = x;
     if (x > last[r]!) last[r] = x;
   }
@@ -45,7 +46,10 @@ function otsu(gray: GrayImage): number {
   const total = gray.data.length;
   let sumAll = 0;
   for (let v = 0; v < 256; v++) sumAll += v * hist[v]!;
-  let best = 0, bestBetween = -1, below = 0, sumBelow = 0;
+  let best = 0,
+    bestBetween = -1,
+    below = 0,
+    sumBelow = 0;
   for (let t = 0; t < 256; t++) {
     below += hist[t]!;
     sumBelow += t * hist[t]!;
@@ -69,7 +73,13 @@ function middleAreas(walls: Mask): Group[] {
   for (let i = 0; i < w * h; i++) inside[i] = data[i] ? 0 : 1;
   const filled = new Uint8Array(w * h);
   const groups: Group[] = [];
-  for (const [fx, fy] of [[0.5, 0.5], [0.4, 0.4], [0.6, 0.4], [0.4, 0.6], [0.6, 0.6]] as const) {
+  for (const [fx, fy] of [
+    [0.5, 0.5],
+    [0.4, 0.4],
+    [0.6, 0.4],
+    [0.4, 0.6],
+    [0.6, 0.6],
+  ] as const) {
     const seed = Math.floor(fy * h) * w + Math.floor(fx * w);
     if (!inside[seed] || filled[seed]) continue;
     const group = components({ width: w, height: h, data: inside }, 1, seed, filled)[0];
@@ -133,7 +143,8 @@ export function findPage(gray: GrayImage): PageFound | PageNotFound {
   const area = (c: Corners) => quadArea([c.tl, c.tr, c.br, c.bl]);
   for (const a of pages) {
     for (const b of pages) {
-      if (a !== b && inside(b.corners, a.corners) && area(b.corners) < SAME_PAGE_AREA * area(a.corners)) return { corners: null, hint: 'not-found' };
+      if (a !== b && inside(b.corners, a.corners) && area(b.corners) < SAME_PAGE_AREA * area(a.corners))
+        return { corners: null, hint: 'not-found' };
     }
   }
   return { corners: best.corners, score: best.score };

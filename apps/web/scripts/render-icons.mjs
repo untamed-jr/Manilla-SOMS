@@ -28,6 +28,8 @@ for (const [name, size] of Object.entries(SIZES)) {
   console.log(`${name}  ${size} x ${size}`);
 }
 // The browser-tab icon is the drawing itself with softened corners.
-const tab = svg.toString().replace('<rect width="512" height="512" fill="#2F363C"/>', '<rect width="512" height="512" rx="96" fill="#2F363C"/>');
+const tab = svg
+  .toString()
+  .replace('<rect width="512" height="512" fill="#2F363C"/>', '<rect width="512" height="512" rx="96" fill="#2F363C"/>');
 await writeFile(join(out, 'favicon.svg'), tab);
 console.log('favicon.svg');

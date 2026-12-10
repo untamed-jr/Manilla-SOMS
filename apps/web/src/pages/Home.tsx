@@ -26,15 +26,12 @@ function Cabinet({ years }: { years: YearSummary[] }) {
   const older = years.slice(FULL_DRAWERS);
   return (
     <section className="cabinet" aria-label="Filing cabinet">
-      {newest.map((y) => <Drawer key={y.year} year={y} />)}
+      {newest.map((y) => (
+        <Drawer key={y.year} year={y} />
+      ))}
       {older.length > 0 && (
         <>
-          <button
-            type="button"
-            className="button button--light"
-            aria-expanded={showOlder}
-            onClick={() => setShowOlder((v) => !v)}
-          >
+          <button type="button" className="button button--light" aria-expanded={showOlder} onClick={() => setShowOlder((v) => !v)}>
             {showOlder ? 'Hide older years' : `View older years (${older.length})`}
           </button>
           {showOlder && older.map((y) => <Drawer key={y.year} year={y} />)}
@@ -86,7 +83,9 @@ export function Home() {
           {years.isError && (
             <div role="alert" className="message message--error">
               <p>{years.error.message}</p>
-              <button type="button" className="button" onClick={() => void refetch()}>Try again</button>
+              <button type="button" className="button" onClick={() => void refetch()}>
+                Try again
+              </button>
             </div>
           )}
           {years.data && years.data.length === 0 && (

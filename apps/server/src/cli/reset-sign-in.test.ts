@@ -18,7 +18,10 @@ afterEach(async () => {
 });
 
 async function addUser(username: string, displayName = 'Ana Example') {
-  const [u] = await db.insert(users).values({ organizationId: TEST_ORG_ID, username, displayName, passwordHash: 'x', role: 'filer' }).returning();
+  const [u] = await db
+    .insert(users)
+    .values({ organizationId: TEST_ORG_ID, username, displayName, passwordHash: 'x', role: 'filer' })
+    .returning();
   return u!;
 }
 async function wrongTries(name: string, address: string, n: number) {
@@ -73,7 +76,9 @@ describe('the emergency command', () => {
 
   it('reads its arguments: a username, or --all, and nothing else', async () => {
     await wrongTries('ana', '10.0.0.1', 5);
-    await expect(runResetSignIn(db, [])).rejects.toMatchObject({ message: expect.stringContaining('Usage: pnpm --filter @manila/server reset-sign-in <username>') });
+    await expect(runResetSignIn(db, [])).rejects.toMatchObject({
+      message: expect.stringContaining('Usage: pnpm --filter @manila/server reset-sign-in <username>'),
+    });
     await expect(runResetSignIn(db, ['ana', 'bob'])).rejects.toMatchObject({ code: 'VALIDATION' });
     await expect(runResetSignIn(db, ['--everything'])).rejects.toMatchObject({ code: 'VALIDATION' });
     expect(await keys()).toHaveLength(2);
@@ -92,7 +97,9 @@ describe('the emergency command', () => {
   it('works when no organization exists yet', async () => {
     await db.delete(signInThrottles);
     await db.delete(organizations).where(eq(organizations.id, TEST_ORG_ID));
-    await expect(resetSignIn(db, { all: true })).rejects.toMatchObject({ message: 'Manila has no organization yet, so there is nothing to reset.' });
+    await expect(resetSignIn(db, { all: true })).rejects.toMatchObject({
+      message: 'Manila has no organization yet, so there is nothing to reset.',
+    });
   });
 });
 
@@ -101,8 +108,11 @@ describe('the command line', () => {
   const script = fileURLToPath(new URL('./reset-sign-in.ts', import.meta.url));
   const run = (args: string[], env: Record<string, string | undefined>) =>
     new Promise<{ code: number | null; stdout: string; stderr: string }>((resolve) => {
-      const child = execFile(process.execPath, ['--import', 'tsx', script, ...args], { cwd: serverDir, env: { ...process.env, ...env }, timeout: 60_000 }, (_e, stdout, stderr) =>
-        resolve({ code: child.exitCode, stdout, stderr }),
+      const child = execFile(
+        process.execPath,
+        ['--import', 'tsx', script, ...args],
+        { cwd: serverDir, env: { ...process.env, ...env }, timeout: 60_000 },
+        (_e, stdout, stderr) => resolve({ code: child.exitCode, stdout, stderr }),
       );
     });
 

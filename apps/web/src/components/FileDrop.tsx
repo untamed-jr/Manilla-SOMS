@@ -27,7 +27,11 @@ export function FileDrop({ file, onFile, disabled = false, scan }: Props) {
       onDragLeave={() => setOver(false)}
       onDrop={() => setOver(false)}
     >
-      <p>{scan?.offered ? 'Choose a file, or scan paper with the camera.' : 'Drop a file here, or choose one. PDF, JPG, PNG and HEIC files can be stored.'}</p>
+      <p>
+        {scan?.offered
+          ? 'Choose a file, or scan paper with the camera.'
+          : 'Drop a file here, or choose one. PDF, JPG, PNG and HEIC files can be stored.'}
+      </p>
       <div className="dropzone__buttons">
         <label className="button dropzone__choose" htmlFor={input}>
           Choose a file

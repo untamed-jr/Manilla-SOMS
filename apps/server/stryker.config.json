@@ -9,6 +9,7 @@
   "coverageAnalysis": "perTest",
   "mutate": [
     "src/modules/bundles/service.ts:130-214",
+    "src/modules/classifier/rules.ts",
     "src/modules/documents/edit.ts",
     "src/modules/documents/changes.ts",
     "src/modules/documents/scan.ts",
@@ -16,7 +17,10 @@
     "src/modules/auth/throttle.ts",
     "src/modules/reader/parse.ts",
     "src/modules/reader/cells.ts",
-    "src/modules/reader/fields.ts"
+    "src/modules/reader/fields.ts",
+    "src/modules/inbox/file.ts",
+    "src/modules/inbox/mail-items.ts",
+    "src/modules/inbox/mover.ts"
   ],
   "reporters": ["clear-text", "progress", "html", "json"],
   "htmlReporter": { "fileName": "reports/mutation/mutation.html" },

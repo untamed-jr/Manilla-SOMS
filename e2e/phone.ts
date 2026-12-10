@@ -41,18 +41,21 @@ export async function expectPhoneFriendly(page: Page, where: string) {
     };
 
     const root = document.documentElement;
-    if (root.scrollWidth > window.innerWidth) found.push(`the page scrolls sideways (${root.scrollWidth} wide in a ${window.innerWidth} wide window)`);
+    if (root.scrollWidth > window.innerWidth)
+      found.push(`the page scrolls sideways (${root.scrollWidth} wide in a ${window.innerWidth} wide window)`);
 
     for (const el of Array.from(document.querySelectorAll(selector))) {
       if (!visible(el) || hiddenForSight(el)) continue;
       const box = el.getBoundingClientRect();
-      if (box.width < 43.5 || box.height < 43.5) found.push(`${name(el)} is ${Math.round(box.width)} by ${Math.round(box.height)}, under 44 by 44`);
+      if (box.width < 43.5 || box.height < 43.5)
+        found.push(`${name(el)} is ${Math.round(box.width)} by ${Math.round(box.height)}, under 44 by 44`);
     }
     for (const el of Array.from(document.querySelectorAll('input[type=checkbox], input[type=radio]'))) {
       if (!visible(el)) continue;
       const tapped = el.closest('label') ?? el;
       const box = tapped.getBoundingClientRect();
-      if (box.height < 43.5 || box.width < 43.5) found.push(`${name(tapped)} (tick box) is ${Math.round(box.width)} by ${Math.round(box.height)}, under 44 by 44`);
+      if (box.height < 43.5 || box.width < 43.5)
+        found.push(`${name(tapped)} (tick box) is ${Math.round(box.width)} by ${Math.round(box.height)}, under 44 by 44`);
     }
     for (const el of Array.from(document.querySelectorAll('input, select, textarea'))) {
       if (!visible(el) || hiddenForSight(el)) continue;
@@ -63,14 +66,18 @@ export async function expectPhoneFriendly(page: Page, where: string) {
     // contents are not measured against the window; the row itself must fit, and scroll on its own.
     for (const strip of Array.from(document.querySelectorAll('.strip'))) {
       const box = strip.getBoundingClientRect();
-      if (box.left < -0.5 || box.right > window.innerWidth + 1) found.push(`${name(strip)} (sideways row) is ${Math.round(box.left)} to ${Math.round(box.right)} in a ${window.innerWidth} wide window`);
+      if (box.left < -0.5 || box.right > window.innerWidth + 1)
+        found.push(
+          `${name(strip)} (sideways row) is ${Math.round(box.left)} to ${Math.round(box.right)} in a ${window.innerWidth} wide window`,
+        );
       if (getComputedStyle(strip).overflowX !== 'auto') found.push(`${name(strip)} (sideways row) does not scroll by itself`);
     }
     // Anything that sticks out past the right edge, whatever hides it.
     for (const el of Array.from(document.querySelectorAll('main *, header *, footer *, [role=dialog] *'))) {
       if (!visible(el) || hiddenForSight(el) || el.closest('.strip')) continue;
       const box = el.getBoundingClientRect();
-      if (box.right > window.innerWidth + 1) found.push(`${name(el)} reaches ${Math.round(box.right)}, past the ${window.innerWidth} wide window`);
+      if (box.right > window.innerWidth + 1)
+        found.push(`${name(el)} reaches ${Math.round(box.right)}, past the ${window.innerWidth} wide window`);
     }
     return found;
   }, TAP_TARGETS);
@@ -91,8 +98,10 @@ export async function expectSheetFitsPhone(page: Page, name: string | RegExp, wh
     const width = window.innerWidth;
     const height = vv ? vv.height : window.innerHeight;
     const box = el.getBoundingClientRect();
-    if (Math.abs(box.left) > 1 || Math.abs(box.width - width) > 1) problems.push(`the sheet is ${Math.round(box.width)} wide at ${Math.round(box.left)}, not the full ${width}`);
-    if (Math.abs(box.top) > 1 || Math.abs(box.height - height) > 1) problems.push(`the sheet is ${Math.round(box.height)} high at ${Math.round(box.top)}, not the visible ${Math.round(height)}`);
+    if (Math.abs(box.left) > 1 || Math.abs(box.width - width) > 1)
+      problems.push(`the sheet is ${Math.round(box.width)} wide at ${Math.round(box.left)}, not the full ${width}`);
+    if (Math.abs(box.top) > 1 || Math.abs(box.height - height) > 1)
+      problems.push(`the sheet is ${Math.round(box.height)} high at ${Math.round(box.top)}, not the visible ${Math.round(height)}`);
     if (el.scrollWidth > el.clientWidth) problems.push(`the sheet scrolls sideways (${el.scrollWidth} in ${el.clientWidth})`);
     if (document.documentElement.scrollWidth > width) problems.push('the page scrolls sideways');
     const title = el.querySelector('.dialog__title')?.getBoundingClientRect();
@@ -102,14 +111,20 @@ export async function expectSheetFitsPhone(page: Page, name: string | RegExp, wh
     else {
       for (const b of Array.from(actions.querySelectorAll('button'))) {
         const r = b.getBoundingClientRect();
-        if (r.bottom > height + 0.5 || r.top < 0 || r.right > width + 0.5 || r.left < -0.5) problems.push(`the button "${b.textContent?.trim()}" is not fully on screen (${Math.round(r.top)} to ${Math.round(r.bottom)} of ${Math.round(height)})`);
+        if (r.bottom > height + 0.5 || r.top < 0 || r.right > width + 0.5 || r.left < -0.5)
+          problems.push(
+            `the button "${b.textContent?.trim()}" is not fully on screen (${Math.round(r.top)} to ${Math.round(r.bottom)} of ${Math.round(height)})`,
+          );
       }
     }
     const style = (node: Element, prop: string) => getComputedStyle(node).getPropertyValue(prop);
-    if (style(document.documentElement, 'overflow') !== 'hidden' || style(document.body, 'overflow') !== 'hidden') problems.push('the page behind can still scroll');
-    if (style(el, 'overscroll-behavior') !== 'contain contain' && style(el, 'overscroll-behavior') !== 'contain') problems.push('the sheet lets a drag pull the page behind it');
+    if (style(document.documentElement, 'overflow') !== 'hidden' || style(document.body, 'overflow') !== 'hidden')
+      problems.push('the page behind can still scroll');
+    if (style(el, 'overscroll-behavior') !== 'contain contain' && style(el, 'overscroll-behavior') !== 'contain')
+      problems.push('the sheet lets a drag pull the page behind it');
     const touch = style(el, 'touch-action');
-    if (!touch.includes('pinch-zoom') || !touch.includes('pan-y')) problems.push(`the sheet's touch-action is "${touch}": it must allow scrolling and pinch-zoom`);
+    if (!touch.includes('pinch-zoom') || !touch.includes('pan-y'))
+      problems.push(`the sheet's touch-action is "${touch}": it must allow scrolling and pinch-zoom`);
     return problems;
   });
   expect(found, `${where}: the sheet on a phone`).toEqual([]);

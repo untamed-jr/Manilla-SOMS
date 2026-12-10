@@ -36,7 +36,16 @@ export type Fields = {
 };
 
 export const EMPTY_FIELDS: Fields = {
-  vendor: '', number: '', date: '', po: '', amount: '', label: '', destination: 'open_bills', chosen: false, year: null, folder: null,
+  vendor: '',
+  number: '',
+  date: '',
+  po: '',
+  amount: '',
+  label: '',
+  destination: 'open_bills',
+  chosen: false,
+  year: null,
+  folder: null,
 };
 
 /** Sets the amount. A total of 0.00 on an invoice pre-selects File directly, until the person picks a destination. */
@@ -74,7 +83,20 @@ const NAMES = {
 } as const;
 
 /** The details asked for the chosen type (spec 5.1). The server checks every one of them again. */
-export function DocumentFields({ type, value, onChange, vendors, fixedFolder, openYears, year, folders, disabled = false, parts, readBoxes, paidInvoices }: Props) {
+export function DocumentFields({
+  type,
+  value,
+  onChange,
+  vendors,
+  fixedFolder,
+  openYears,
+  year,
+  folders,
+  disabled = false,
+  parts,
+  readBoxes,
+  paidInvoices,
+}: Props) {
   const ids = useId();
   const tag = (box: BoxName) => (readBoxes?.has(box) ? <span className="tag read-tag">{READ_TAG}</span> : null);
   const set = (change: Partial<Fields>) => onChange({ ...value, ...change });
@@ -85,20 +107,46 @@ export function DocumentFields({ type, value, onChange, vendors, fixedFolder, op
       <>
         <label className="field">
           <span>What is it?</span>
-          <input type="text" list={`${ids}-what`} required maxLength={parts?.labelMaxLength ?? 80} autoComplete="off" autoCapitalize="words" autoCorrect="off" value={value.label} disabled={disabled} onChange={(e) => set({ label: e.target.value })} />
+          <input
+            type="text"
+            list={`${ids}-what`}
+            required
+            maxLength={parts?.labelMaxLength ?? 80}
+            autoComplete="off"
+            autoCapitalize="words"
+            autoCorrect="off"
+            value={value.label}
+            disabled={disabled}
+            onChange={(e) => set({ label: e.target.value })}
+          />
           <datalist id={`${ids}-what`}>
-            {OTHER_DOCUMENT_SUGGESTIONS.map((name) => <option key={name} value={name} />)}
+            {OTHER_DOCUMENT_SUGGESTIONS.map((name) => (
+              <option key={name} value={name} />
+            ))}
           </datalist>
         </label>
         {parts?.names && <p className="muted">{parts.names}</p>}
         {fixedFolder ? (
-          <p className="fixed-folder">Folder: <strong>{fixedFolder.title} ({fixedFolder.year})</strong></p>
+          <p className="fixed-folder">
+            Folder:{' '}
+            <strong>
+              {fixedFolder.title} ({fixedFolder.year})
+            </strong>
+          </p>
         ) : (
           <>
             <label className="field">
               <span>Year</span>
-              <select value={year ?? ''} disabled={disabled || openYears.length === 0} onChange={(e) => set({ year: Number(e.target.value), folder: null })}>
-                {openYears.map((y) => <option key={y} value={y}>{y}</option>)}
+              <select
+                value={year ?? ''}
+                disabled={disabled || openYears.length === 0}
+                onChange={(e) => set({ year: Number(e.target.value), folder: null })}
+              >
+                {openYears.map((y) => (
+                  <option key={y} value={y}>
+                    {y}
+                  </option>
+                ))}
               </select>
             </label>
             {year !== null && folders !== null && sorted.length === 0 ? (
@@ -115,7 +163,11 @@ export function DocumentFields({ type, value, onChange, vendors, fixedFolder, op
                   }}
                 >
                   <option value="">Choose a folder</option>
-                  {sorted.map((f) => <option key={f.id} value={f.id}>{f.title}</option>)}
+                  {sorted.map((f) => (
+                    <option key={f.id} value={f.id}>
+                      {f.title}
+                    </option>
+                  ))}
                 </select>
               </label>
             )}
@@ -130,16 +182,41 @@ export function DocumentFields({ type, value, onChange, vendors, fixedFolder, op
     <>
       <label className="field">
         <span>Vendor</span>
-        <input type="text" list={`${ids}-vendors`} autoComplete="off" autoCapitalize="words" autoCorrect="off" spellCheck={false} enterKeyHint="next" value={value.vendor} disabled={disabled} onChange={(e) => set({ vendor: e.target.value })} />
+        <input
+          type="text"
+          list={`${ids}-vendors`}
+          autoComplete="off"
+          autoCapitalize="words"
+          autoCorrect="off"
+          spellCheck={false}
+          enterKeyHint="next"
+          value={value.vendor}
+          disabled={disabled}
+          onChange={(e) => set({ vendor: e.target.value })}
+        />
         <datalist id={`${ids}-vendors`}>
-          {vendors.map((name) => <option key={name} value={name} />)}
+          {vendors.map((name) => (
+            <option key={name} value={name} />
+          ))}
         </datalist>
       </label>
       {tag('vendor')}
       {names && (
         <label className="field">
           <span>{names.number}</span>
-          <input type="text" className="mono" autoComplete="off" inputMode="text" autoCapitalize="characters" autoCorrect="off" spellCheck={false} enterKeyHint="next" value={value.number} disabled={disabled} onChange={(e) => set({ number: e.target.value })} />
+          <input
+            type="text"
+            className="mono"
+            autoComplete="off"
+            inputMode="text"
+            autoCapitalize="characters"
+            autoCorrect="off"
+            spellCheck={false}
+            enterKeyHint="next"
+            value={value.number}
+            disabled={disabled}
+            onChange={(e) => set({ number: e.target.value })}
+          />
         </label>
       )}
       {names && tag('number')}
@@ -151,28 +228,62 @@ export function DocumentFields({ type, value, onChange, vendors, fixedFolder, op
       {names && (
         <label className="field">
           <span>PO number (optional)</span>
-          <input type="text" className="mono" autoComplete="off" inputMode="text" autoCapitalize="characters" autoCorrect="off" spellCheck={false} enterKeyHint="next" value={value.po} disabled={disabled} onChange={(e) => set({ po: e.target.value })} />
+          <input
+            type="text"
+            className="mono"
+            autoComplete="off"
+            inputMode="text"
+            autoCapitalize="characters"
+            autoCorrect="off"
+            spellCheck={false}
+            enterKeyHint="next"
+            value={value.po}
+            disabled={disabled}
+            onChange={(e) => set({ po: e.target.value })}
+          />
         </label>
       )}
       {names && tag('po')}
       <label className="field">
         <span>{names ? names.amount : 'Amount'}</span>
-        <MoneyInput className="mono" creditMemo={type === 'credit_memo'} value={value.amount} disabled={disabled} onValueChange={(text) => onChange(withAmount(value, type, text))} />
+        <MoneyInput
+          className="mono"
+          creditMemo={type === 'credit_memo'}
+          value={value.amount}
+          disabled={disabled}
+          onValueChange={(text) => onChange(withAmount(value, type, text))}
+        />
       </label>
       {tag('amount')}
-      {type === 'receipt' && paidInvoices && paidInvoices.length > 0 && <p className="muted">Invoices it pays (read by Manila): {paidInvoices.join(', ')}</p>}
+      {type === 'receipt' && paidInvoices && paidInvoices.length > 0 && (
+        <p className="muted">Invoices it pays (read by Manila): {paidInvoices.join(', ')}</p>
+      )}
       {names && (
         <fieldset className="choice">
           <legend>Where should it go?</legend>
           <label className="check">
-            <input type="radio" name={`${ids}-destination`} checked={value.destination === 'open_bills'} disabled={disabled} onChange={() => set({ destination: 'open_bills', chosen: true })} />
+            <input
+              type="radio"
+              name={`${ids}-destination`}
+              checked={value.destination === 'open_bills'}
+              disabled={disabled}
+              onChange={() => set({ destination: 'open_bills', chosen: true })}
+            />
             <span>Open Bills</span>
           </label>
           <label className="check">
-            <input type="radio" name={`${ids}-destination`} checked={value.destination === 'direct'} disabled={disabled} onChange={() => set({ destination: 'direct', chosen: true })} />
+            <input
+              type="radio"
+              name={`${ids}-destination`}
+              checked={value.destination === 'direct'}
+              disabled={disabled}
+              onChange={() => set({ destination: 'direct', chosen: true })}
+            />
             <span>File directly</span>
           </label>
-          <p className="muted choice__hint">File directly is for documents with nothing to pay, such as $0.00 invoices and credit memos refunded to the card.</p>
+          <p className="muted choice__hint">
+            File directly is for documents with nothing to pay, such as $0.00 invoices and credit memos refunded to the card.
+          </p>
         </fieldset>
       )}
     </>

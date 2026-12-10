@@ -172,11 +172,7 @@ export async function restoreFromTrash(tx: Tx, ctx: Ctx, id: string, choice: Fol
 }
 
 /** Everything in the Trash, newest first, and whether the admin should be asked to clear it. */
-export async function listTrash(
-  db: Db,
-  ctx: Ctx,
-  today: string,
-): Promise<{ items: TrashItem[]; promptToClear: boolean }> {
+export async function listTrash(db: Db, ctx: Ctx, today: string): Promise<{ items: TrashItem[]; promptToClear: boolean }> {
   requireFiler(ctx);
   const rows = await db
     .select({ d: documents, vendorName: vendors.name })
@@ -187,7 +183,10 @@ export async function listTrash(
     .orderBy(sql`${documents.trashedFrom}->>'trashedAt' desc nulls last`, documents.id);
   // Filers cannot list users, so the name of whoever trashed each item travels with it (this organization's users only).
   const names = new Map(
-    (await db.select({ id: users.id, name: users.displayName }).from(users).where(eq(users.organizationId, ctx.orgId))).map((u) => [u.id, u.name]),
+    (await db.select({ id: users.id, name: users.displayName }).from(users).where(eq(users.organizationId, ctx.orgId))).map((u) => [
+      u.id,
+      u.name,
+    ]),
   );
   const items = rows.map(({ d, vendorName }) => {
     const from = trashedFromSchema.safeParse(d.trashedFrom);

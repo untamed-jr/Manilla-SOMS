@@ -26,7 +26,9 @@ export type Taken = { pages: PageWords[]; fromPicture: boolean; splitAllowed: bo
 /** The first two and last two pages of a document of `count` pages (OCR_PAGES in all). */
 function endPages(count: number): number[] {
   const half = OCR_PAGES / 2;
-  return [...new Set([...Array.from({ length: half }, (_, i) => i + 1), ...Array.from({ length: half }, (_, i) => count - half + 1 + i)])].filter((n) => n >= 1 && n <= count);
+  return [
+    ...new Set([...Array.from({ length: half }, (_, i) => i + 1), ...Array.from({ length: half }, (_, i) => count - half + 1 + i)]),
+  ].filter((n) => n >= 1 && n <= count);
 }
 
 /** The pictures on these pages, read with OCR. Null when they cannot be read. */
@@ -35,8 +37,13 @@ async function readPictures(buf: Buffer, kind: PictureKind, pages: number[], spl
   return 'refused' in out ? null : { pages: out.pages, fromPicture: true, splitAllowed };
 }
 
-export async function take(buf: Buffer, mime: NonNullable<ReturnType<typeof sniffMime>>, source: 'upload' | 'scan' | 'email'): Promise<Taken | null> {
-  if (mime !== 'application/pdf') return readPictures(buf, mime === 'image/jpeg' ? 'jpeg' : mime === 'image/png' ? 'png' : 'heic', [1], false);
+export async function take(
+  buf: Buffer,
+  mime: NonNullable<ReturnType<typeof sniffMime>>,
+  source: 'upload' | 'scan' | 'email',
+): Promise<Taken | null> {
+  if (mime !== 'application/pdf')
+    return readPictures(buf, mime === 'image/jpeg' ? 'jpeg' : mime === 'image/png' ? 'png' : 'heic', [1], false);
   // A scan goes straight to the pictures; page 1 only tells how many pages there are.
   if (source === 'scan') {
     const head = await extractText(buf, { pages: [1] });
@@ -46,7 +53,8 @@ export async function take(buf: Buffer, mime: NonNullable<ReturnType<typeof snif
   const text = await extractText(buf, { pages: 'first30' });
   if ('refused' in text) return null;
   // A PDF with real text is never read as a picture, even if one page is only a picture (a delivery slip at the back).
-  if (text.pages.length > 0 && text.pages.every((p) => p.picture)) return readPictures(buf, 'pdf', endPages(text.pageCount), text.pageCount <= OCR_PAGES);
+  if (text.pages.length > 0 && text.pages.every((p) => p.picture))
+    return readPictures(buf, 'pdf', endPages(text.pageCount), text.pageCount <= OCR_PAGES);
   if (text.pageCount <= READ_TEXT_PAGES) return { pages: text.pages, fromPicture: false, splitAllowed: true };
   // A longer PDF: its first 3 and last 3 pages, and no offer to split.
   const n = text.pageCount;
@@ -57,7 +65,10 @@ export async function take(buf: Buffer, mime: NonNullable<ReturnType<typeof snif
 async function findContext(db: Db, ctx: Ctx): Promise<FindContext> {
   const [org] = await db.select({ name: organizations.name }).from(organizations).where(eq(organizations.id, ctx.orgId));
   const rows = await db.select({ id: vendors.id, name: vendors.name }).from(vendors).where(eq(vendors.organizationId, ctx.orgId));
-  const aliases = await db.select({ vendorId: vendorAliases.vendorId, key: vendorAliases.aliasKey }).from(vendorAliases).where(eq(vendorAliases.organizationId, ctx.orgId));
+  const aliases = await db
+    .select({ vendorId: vendorAliases.vendorId, key: vendorAliases.aliasKey })
+    .from(vendorAliases)
+    .where(eq(vendorAliases.organizationId, ctx.orgId));
   const known = new Map<string, KnownVendor>(rows.map((v) => [v.id, { id: v.id, name: v.name, spellings: [] }]));
   // An alias row pointing at another organization's vendor is never followed: only this organization's vendors are known.
   for (const a of aliases) known.get(a.vendorId)?.spellings.push(a.key);
@@ -66,7 +77,13 @@ async function findContext(db: Db, ctx: Ctx): Promise<FindContext> {
 }
 
 const isEmpty = (type: ReadType | null, f: ReadFields) =>
-  type === null && f.vendorName === null && f.number === null && f.date === null && f.poNumber === null && f.totalCents === null && f.paidInvoiceNumbers.length === 0;
+  type === null &&
+  f.vendorName === null &&
+  f.number === null &&
+  f.date === null &&
+  f.poNumber === null &&
+  f.totalCents === null &&
+  f.paidInvoiceNumbers.length === 0;
 
 /**
  * Reads a PDF, photo or scan and answers the details found; the person confirms them. `source: 'scan'` goes straight to

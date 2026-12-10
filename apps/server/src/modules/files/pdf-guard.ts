@@ -12,6 +12,11 @@ import { Slots } from './slots.ts';
 export const PDF_CHECK_TIMEOUT_MS = 3000;
 /** How long writing out a combined PDF may take once every document is in it. */
 export const PDF_SAVE_TIMEOUT_MS = 30_000;
+/**
+ * How long a worker that says `ready` (see runPdfWorker) may take to start: to load its own libraries, before it has touched
+ * the file. A busy machine can take seconds for that, so it is not counted against the file's first step.
+ */
+export const PDF_WORKER_BOOT_MS = 30_000;
 /** The worker's JavaScript memory (V8 heap); going over it stops the worker. */
 export const PDF_WORKER_HEAP_MB = 256;
 /**
@@ -55,6 +60,13 @@ export type WorkerLimits = {
   stepMs?: number;
   /** The whole job's time, however fast each step is (default: no limit). Going over it is reported as 'timeout'. */
   totalMs?: number;
+  /**
+   * For a worker that posts `{ ready: true }` once its libraries are loaded and before it reads the file. Until then only the
+   * server's own code runs (the file is not touched), so the wait has its own limit (`bootMs`, default PDF_WORKER_BOOT_MS) and the
+   * first step's clock starts at `ready`. From then on every limit applies as before, to the file. Without it, the clock starts at once.
+   */
+  awaitReady?: boolean;
+  bootMs?: number;
   /** A shorter time for the first step only; stopping it is reported as 'budget'. */
   firstStepMs?: number;
 };
@@ -63,7 +75,8 @@ export type WorkerLimits = {
 export type Stopped = { stopped: 'timeout' | 'memory' | 'budget'; step: number };
 
 /**
- * Runs one worker to its answer. The worker posts `{ step, save? }` as it starts each step and `{ done }` at the end.
+ * Runs one worker to its answer. The worker posts `{ step, save? }` as it starts each step and `{ done }` at the end
+ * (and, with `awaitReady`, `{ ready: true }` first).
  * Each step gets `limits.stepMs` (default PDF_CHECK_TIMEOUT_MS; PDF_SAVE_TIMEOUT_MS for the final save). The worker's own memory is sampled
  * while it works and it is stopped above `memoryMb`. A worker that crashes or cannot start rejects with
  * PdfWorkerFailed. The worker is always terminated. The caller must hold a slot (pdfSlots.run).
@@ -120,8 +133,15 @@ export function runPdfWorker<T>(file: URL, data: unknown, limits: WorkerLimits):
         .catch(() => {})
         .finally(() => (sampling = false));
     }, MEMORY_SAMPLE_MS);
-    startStep();
-    worker.on('message', (m: { step?: number; save?: boolean; done?: T }) => {
+    if (limits.awaitReady) {
+      // Not started in time is the machine's fault, not a verdict on the file: reported as a failed worker, never as 'timeout'.
+      timer = setTimeout(() => fail(new Error('it did not start in time')), limits.bootMs ?? PDF_WORKER_BOOT_MS);
+    } else startStep();
+    worker.on('message', (m: { step?: number; save?: boolean; done?: T; ready?: boolean }) => {
+      if (m.ready) {
+        if (limits.awaitReady) startStep(); // started: the first step's clock begins now
+        return;
+      }
       if ('done' in m) return finish({ done: m.done as T });
       step = m.step ?? step;
       saving = m.save === true;
@@ -166,7 +186,7 @@ export async function countPdfPages(
       return await runPdfWorker<PageCount>(
         pdfWorkerFiles.pages,
         { input, maxPages, scanObjects: opts.scanObjects ?? null },
-        { heapMb: PDF_WORKER_HEAP_MB, memoryMb: PDF_WORKER_MEMORY_MB, firstStepMs: opts.limitMs },
+        { heapMb: PDF_WORKER_HEAP_MB, memoryMb: PDF_WORKER_MEMORY_MB, firstStepMs: opts.limitMs, awaitReady: true },
       );
     } finally {
       opts.workerMs?.(performance.now() - t0);
@@ -186,7 +206,11 @@ export type PdfPart = { bytes: Uint8Array } | { refused: 'pages' | 'locked' | 'u
  */
 export async function makePdfPart(input: Uint8Array, first: number, last: number): Promise<PdfPart> {
   const outcome = await pdfSlots.run(() =>
-    runPdfWorker<PdfPart>(pdfWorkerFiles.split, { input, first, last }, { heapMb: PDF_WORKER_HEAP_MB, memoryMb: PDF_WORKER_MEMORY_MB }),
+    runPdfWorker<PdfPart>(
+      pdfWorkerFiles.split,
+      { input, first, last },
+      { heapMb: PDF_WORKER_HEAP_MB, memoryMb: PDF_WORKER_MEMORY_MB, awaitReady: true },
+    ),
   );
   if ('done' in outcome) return outcome.done;
   return { refused: outcome.stopped };

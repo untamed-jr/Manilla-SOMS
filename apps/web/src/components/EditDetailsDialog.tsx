@@ -46,7 +46,11 @@ const fieldsOf = (d: DocumentDto): Fields => ({
 
 /** A document filed directly with a dollar amount is the only kind with a reason to correct (spec 5.5). */
 const hasReason = (d: DocumentDto) =>
-  d.noPayment && d.location === 'folder' && (d.type === 'invoice' || d.type === 'credit_memo') && d.totalCents !== null && d.totalCents !== 0;
+  d.noPayment &&
+  d.location === 'folder' &&
+  (d.type === 'invoice' || d.type === 'credit_memo') &&
+  d.totalCents !== null &&
+  d.totalCents !== 0;
 
 /**
  * Only the fields that differ from the document, or a plain message about what is wrong. Only the form's own questions
@@ -83,7 +87,10 @@ function changesOf(d: DocumentDto, f: Fields): Record<string, unknown> {
     if (f.amount.trim() !== '' || d.totalCents !== null) {
       const amount = credit ? parseCreditMemoAmount(f.amount) : parseDollars(f.amount);
       if (!amount.ok) throw new Error(amount.message);
-      if (amount.cents === null) throw new Error(d.type === 'receipt' ? 'Enter the receipt amount.' : `Enter the ${credit ? 'credit memo amount' : 'invoice total'}.`);
+      if (amount.cents === null)
+        throw new Error(
+          d.type === 'receipt' ? 'Enter the receipt amount.' : `Enter the ${credit ? 'credit memo amount' : 'invoice total'}.`,
+        );
       if (amount.cents !== d.totalCents) out.totalCents = amount.cents;
     }
     if (hasReason(d) && f.reason !== null) {
@@ -126,7 +133,10 @@ export function EditDetailsDialog({ document: d, onClose, onSaved }: Props) {
     setProblem(null);
     setFields((now) => ({ ...now, ...change }));
   };
-  const vendors = useQuery({ queryKey: ['vendors'], queryFn: async () => (await api.get<{ vendors: { id: string; name: string }[] }>('/api/vendors')).vendors });
+  const vendors = useQuery({
+    queryKey: ['vendors'],
+    queryFn: async () => (await api.get<{ vendors: { id: string; name: string }[] }>('/api/vendors')).vendors,
+  });
 
   /** The same changes for every answer; an answer adds only its own flag (or the vendor the person chose). */
   const save = useConfirmFlow(
@@ -159,7 +169,17 @@ export function EditDetailsDialog({ document: d, onClose, onSaved }: Props) {
         {d.type === 'misc' ? (
           <label className="field">
             <span>What is it?</span>
-            <input type="text" required maxLength={80} autoComplete="off" autoCapitalize="words" autoCorrect="off" value={fields.label} disabled={save.busy} onChange={(e) => set({ label: e.target.value })} />
+            <input
+              type="text"
+              required
+              maxLength={80}
+              autoComplete="off"
+              autoCapitalize="words"
+              autoCorrect="off"
+              value={fields.label}
+              disabled={save.busy}
+              onChange={(e) => set({ label: e.target.value })}
+            />
           </label>
         ) : (
           names && (
@@ -181,14 +201,32 @@ export function EditDetailsDialog({ document: d, onClose, onSaved }: Props) {
                   onChange={(e) => !inBundle && set({ vendor: e.target.value })}
                 />
                 <datalist id={`${ids}-vendors`}>
-                  {(vendors.data ?? []).map((v) => <option key={v.id} value={v.name} />)}
+                  {(vendors.data ?? []).map((v) => (
+                    <option key={v.id} value={v.name} />
+                  ))}
                 </datalist>
               </label>
-              {inBundle && <p id={`${ids}-locked`} className="muted">To change the vendor, unfile the bundle first.</p>}
+              {inBundle && (
+                <p id={`${ids}-locked`} className="muted">
+                  To change the vendor, unfile the bundle first.
+                </p>
+              )}
               {d.type !== 'receipt' && (
                 <label className="field">
                   <span>{names.number}</span>
-                  <input type="text" className="mono" autoComplete="off" inputMode="text" autoCapitalize="characters" autoCorrect="off" spellCheck={false} enterKeyHint="next" value={fields.number} disabled={save.busy} onChange={(e) => set({ number: e.target.value })} />
+                  <input
+                    type="text"
+                    className="mono"
+                    autoComplete="off"
+                    inputMode="text"
+                    autoCapitalize="characters"
+                    autoCorrect="off"
+                    spellCheck={false}
+                    enterKeyHint="next"
+                    value={fields.number}
+                    disabled={save.busy}
+                    onChange={(e) => set({ number: e.target.value })}
+                  />
                 </label>
               )}
               <label className="field">
@@ -198,28 +236,66 @@ export function EditDetailsDialog({ document: d, onClose, onSaved }: Props) {
               {d.type !== 'receipt' && (
                 <label className="field">
                   <span>PO number (optional)</span>
-                  <input type="text" className="mono" autoComplete="off" inputMode="text" autoCapitalize="characters" autoCorrect="off" spellCheck={false} enterKeyHint="next" value={fields.po} disabled={save.busy} onChange={(e) => set({ po: e.target.value })} />
+                  <input
+                    type="text"
+                    className="mono"
+                    autoComplete="off"
+                    inputMode="text"
+                    autoCapitalize="characters"
+                    autoCorrect="off"
+                    spellCheck={false}
+                    enterKeyHint="next"
+                    value={fields.po}
+                    disabled={save.busy}
+                    onChange={(e) => set({ po: e.target.value })}
+                  />
                 </label>
               )}
               <label className="field">
                 <span>{names.amount}</span>
-                <MoneyInput className="mono" creditMemo={d.type === 'credit_memo'} value={fields.amount} disabled={save.busy} onValueChange={(text) => set({ amount: text })} />
+                <MoneyInput
+                  className="mono"
+                  creditMemo={d.type === 'credit_memo'}
+                  value={fields.amount}
+                  disabled={save.busy}
+                  onValueChange={(text) => set({ amount: text })}
+                />
               </label>
               {hasReason(d) && (
                 <fieldset className="choice">
                   <legend>Why is there no payment?</legend>
                   <label className="check">
-                    <input type="radio" name={`${ids}-reason`} checked={fields.reason === 'card_refund'} disabled={save.busy} onChange={() => set({ reason: 'card_refund' })} />
+                    <input
+                      type="radio"
+                      name={`${ids}-reason`}
+                      checked={fields.reason === 'card_refund'}
+                      disabled={save.busy}
+                      onChange={() => set({ reason: 'card_refund' })}
+                    />
                     <span>A refund was issued to our credit card</span>
                   </label>
                   <label className="check">
-                    <input type="radio" name={`${ids}-reason`} checked={fields.reason === 'other'} disabled={save.busy} onChange={() => set({ reason: 'other' })} />
+                    <input
+                      type="radio"
+                      name={`${ids}-reason`}
+                      checked={fields.reason === 'other'}
+                      disabled={save.busy}
+                      onChange={() => set({ reason: 'other' })}
+                    />
                     <span>Other</span>
                   </label>
                   {fields.reason === 'other' && (
                     <label className="field">
                       <span>Reason</span>
-                      <input type="text" maxLength={120} autoComplete="off" autoCapitalize="sentences" value={fields.reasonText} disabled={save.busy} onChange={(e) => set({ reasonText: e.target.value })} />
+                      <input
+                        type="text"
+                        maxLength={120}
+                        autoComplete="off"
+                        autoCapitalize="sentences"
+                        value={fields.reasonText}
+                        disabled={save.busy}
+                        onChange={(e) => set({ reasonText: e.target.value })}
+                      />
                     </label>
                   )}
                 </fieldset>
@@ -228,17 +304,35 @@ export function EditDetailsDialog({ document: d, onClose, onSaved }: Props) {
           )
         )}
       </form>
-      {shown && <p role="alert" className="message message--error">{shown}</p>}
+      {shown && (
+        <p role="alert" className="message message--error">
+          {shown}
+        </p>
+      )}
       <div className="dialog__actions">
-        <button type="button" className="button button--light" disabled={save.busy} onClick={onClose}>Cancel</button>
-        <button type="button" className="button" disabled={save.busy} onClick={submit}>{save.busy ? 'Saving…' : 'Save'}</button>
+        <button type="button" className="button button--light" disabled={save.busy} onClick={onClose}>
+          Cancel
+        </button>
+        <button type="button" className="button" disabled={save.busy} onClick={submit}>
+          {save.busy ? 'Saving…' : 'Save'}
+        </button>
       </div>
     </Dialog>
   );
 }
 
 /** The Edit details button of a row, with its window. `name` completes the button's name for a screen reader. */
-export function EditDetailsButton({ document: d, name, onSaved, light = true }: { document: DocumentDto; name: string; onSaved: (message: string) => void; light?: boolean }) {
+export function EditDetailsButton({
+  document: d,
+  name,
+  onSaved,
+  light = true,
+}: {
+  document: DocumentDto;
+  name: string;
+  onSaved: (message: string) => void;
+  light?: boolean;
+}) {
   const [open, setOpen] = useState(false);
   return (
     <>

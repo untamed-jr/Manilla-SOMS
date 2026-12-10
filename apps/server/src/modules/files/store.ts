@@ -20,10 +20,7 @@ function pathFor(dataDir: string, sha256: string): { dir: string; path: string }
  * Stores a file exactly as received, named by its SHA-256 fingerprint. Stored files are written once
  * and never changed: an identical upload finds the existing file and leaves it alone.
  */
-export async function putFile(
-  dataDir: string,
-  buf: Buffer,
-): Promise<{ sha256: string; mime: StoredMime; sizeBytes: number }> {
+export async function putFile(dataDir: string, buf: Buffer): Promise<{ sha256: string; mime: StoredMime; sizeBytes: number }> {
   // Every check happens before anything is written.
   if (buf.length === 0) throw new AppError('UNSUPPORTED_FILE', 'That file is empty.');
   if (buf.length > MAX_UPLOAD_BYTES) throw new AppError('FILE_TOO_LARGE', 'That file is too large (limit 50 MB).');
@@ -71,7 +68,9 @@ export async function putFile(
 
 /** A stored original must still match its fingerprint. If it does not, stop rather than overwrite it. */
 async function assertUnchanged(path: string, sha256: string): Promise<void> {
-  const actual = createHash('sha256').update(await readFile(path)).digest('hex');
+  const actual = createHash('sha256')
+    .update(await readFile(path))
+    .digest('hex');
   if (actual !== sha256) {
     throw new Error(`Stored file ${sha256} no longer matches its fingerprint. It was not replaced.`);
   }

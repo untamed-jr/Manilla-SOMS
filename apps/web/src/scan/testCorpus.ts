@@ -28,14 +28,18 @@ export function randomPage(
     const aspect = between(rng, r0, r1);
     const short = Math.sqrt(area / aspect);
     // Pages are usually held the same way round as the photo.
-    const upright = (height >= width) === rng() < 0.85;
+    const upright = height >= width === rng() < 0.85;
     const [w, h] = upright ? [short, short * aspect] : [short * aspect, short];
     const skewBy = (o.skew ?? 0.06) * short;
-    const skew = Object.fromEntries((['tl', 'tr', 'br', 'bl'] as const).map((k) => [k, { x: between(rng, -1, 1) * skewBy, y: between(rng, -1, 1) * skewBy }]));
+    const skew = Object.fromEntries(
+      (['tl', 'tr', 'br', 'bl'] as const).map((k) => [k, { x: between(rng, -1, 1) * skewBy, y: between(rng, -1, 1) * skewBy }]),
+    );
     const c0 = pageCorners(0, 0, w, h, between(rng, -1, 1) * (o.turn ?? 20), skew);
     const pts = [c0.tl, c0.tr, c0.br, c0.bl];
-    const minX = Math.min(...pts.map((p) => p.x)), maxX = Math.max(...pts.map((p) => p.x));
-    const minY = Math.min(...pts.map((p) => p.y)), maxY = Math.max(...pts.map((p) => p.y));
+    const minX = Math.min(...pts.map((p) => p.x)),
+      maxX = Math.max(...pts.map((p) => p.x));
+    const minY = Math.min(...pts.map((p) => p.y)),
+      maxY = Math.max(...pts.map((p) => p.y));
     if (maxX - minX > width - 2 * margin || maxY - minY > height - 2 * margin) continue;
     const dx = between(rng, margin - minX, width - margin - maxX);
     const dy = between(rng, margin - minY, height - margin - maxY);
@@ -51,11 +55,19 @@ const paper = (rng: () => number): Rgb => {
 const darkTable = (rng: () => number): SceneOptions['background'] =>
   rng() < 0.5 ? grey(between(rng, 35, 95)) : ([between(rng, 50, 110), between(rng, 35, 80), between(rng, 25, 60)] as Rgb);
 const wood = (rng: () => number): SceneOptions['background'] => ({ kind: 'wood', seed: Math.floor(rng() * 1e9) });
-const text = (rng: () => number, ink?: number): NonNullable<SceneOptions['text']> => ({ seed: Math.floor(rng() * 1e9), rules: rng() < 0.5, ink: ink ?? between(rng, 20, 70) });
-const grain = (rng: () => number, lo = 1.5, hi = 5): SceneOptions['noise'] => ({ seed: Math.floor(rng() * 1e9), sigma: between(rng, lo, hi) });
+const text = (rng: () => number, ink?: number): NonNullable<SceneOptions['text']> => ({
+  seed: Math.floor(rng() * 1e9),
+  rules: rng() < 0.5,
+  ink: ink ?? between(rng, 20, 70),
+});
+const grain = (rng: () => number, lo = 1.5, hi = 5): SceneOptions['noise'] => ({
+  seed: Math.floor(rng() * 1e9),
+  sigma: between(rng, lo, hi),
+});
 const midpoint = (c: Corners, side: number): Point => {
   const ring = [c.tl, c.tr, c.br, c.bl];
-  const a = ring[side]!, b = ring[(side + 1) % 4]!;
+  const a = ring[side]!,
+    b = ring[(side + 1) % 4]!;
   return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
 };
 const centre = (c: Corners): Point => ({ x: (c.tl.x + c.tr.x + c.br.x + c.bl.x) / 4, y: (c.tl.y + c.tr.y + c.br.y + c.bl.y) / 4 });
@@ -85,7 +97,15 @@ export const SCENARIOS: Scenario[] = [
     expect: 'page',
     scene: (rng, w, h) => {
       const s = basic(rng, w, h);
-      return { ...s, shadow: { through: centre(s.corners!), angleDeg: between(rng, 0, 360), darkness: between(rng, 0.2, 0.45), softness: between(rng, 2, 15) } };
+      return {
+        ...s,
+        shadow: {
+          through: centre(s.corners!),
+          angleDeg: between(rng, 0, 360),
+          darkness: between(rng, 0.2, 0.45),
+          softness: between(rng, 2, 15),
+        },
+      };
     },
   },
   {
@@ -101,7 +121,11 @@ export const SCENARIOS: Scenario[] = [
   {
     name: 'curled page (one side bowed 1 to 3 per cent)',
     expect: 'page',
-    scene: (rng, w, h) => ({ ...basic(rng, w, h), bow: between(rng, 0.01, 0.03) * (rng() < 0.7 ? 1 : -1), bowSide: pick(rng, ['top', 'right', 'bottom', 'left'] as const) }),
+    scene: (rng, w, h) => ({
+      ...basic(rng, w, h),
+      bow: between(rng, 0.01, 0.03) * (rng() < 0.7 ? 1 : -1),
+      bowSide: pick(rng, ['top', 'right', 'bottom', 'left'] as const),
+    }),
   },
   {
     name: 'hand holding one edge',
@@ -112,15 +136,28 @@ export const SCENARIOS: Scenario[] = [
       const mid = midpoint(s.corners!, side);
       const c = centre(s.corners!);
       const size = between(rng, 0.12, 0.2) * Math.min(w, h);
-      const ux = (mid.x - c.x) / Math.hypot(mid.x - c.x, mid.y - c.y), uy = (mid.y - c.y) / Math.hypot(mid.x - c.x, mid.y - c.y);
+      const ux = (mid.x - c.x) / Math.hypot(mid.x - c.x, mid.y - c.y),
+        uy = (mid.y - c.y) / Math.hypot(mid.x - c.x, mid.y - c.y);
       const reach = between(rng, 0.2, 0.5) * size;
-      return { ...s, hand: { at: { x: mid.x + ux * size * 0.7, y: mid.y + uy * size * 0.7 }, towards: { x: mid.x - ux * reach, y: mid.y - uy * reach }, size } };
+      return {
+        ...s,
+        hand: {
+          at: { x: mid.x + ux * size * 0.7, y: mid.y + uy * size * 0.7 },
+          towards: { x: mid.x - ux * reach, y: mid.y - uy * reach },
+          size,
+        },
+      };
     },
   },
   {
     name: 'grey page with black print',
     expect: 'page',
-    scene: (rng, w, h) => ({ ...basic(rng, w, h), page: grey(between(rng, 140, 185)), background: grey(between(rng, 30, 70)), text: text(rng, between(rng, 0, 30)) }),
+    scene: (rng, w, h) => ({
+      ...basic(rng, w, h),
+      page: grey(between(rng, 140, 185)),
+      background: grey(between(rng, 30, 70)),
+      text: text(rng, between(rng, 0, 30)),
+    }),
   },
   {
     name: 'thermal receipt on a lighter table (20 to 40 levels)',
@@ -136,13 +173,21 @@ export const SCENARIOS: Scenario[] = [
       };
     },
   },
-  { name: 'busy patterned cloth', expect: 'page', scene: (rng, w, h) => ({ ...basic(rng, w, h), background: { kind: 'cloth', seed: Math.floor(rng() * 1e9) } }) },
+  {
+    name: 'busy patterned cloth',
+    expect: 'page',
+    scene: (rng, w, h) => ({ ...basic(rng, w, h), background: { kind: 'cloth', seed: Math.floor(rng() * 1e9) } }),
+  },
   {
     name: 'white page on a light desk (12 to 30 levels)',
     expect: 'page',
     scene: (rng, w, h) => {
       const p = between(rng, 232, 248);
-      return { ...basic(rng, w, h), page: grey(p), background: { kind: 'desk', seed: Math.floor(rng() * 1e9), level: p - between(rng, 12, 30) } };
+      return {
+        ...basic(rng, w, h),
+        page: grey(p),
+        background: { kind: 'desk', seed: Math.floor(rng() * 1e9), level: p - between(rng, 12, 30) },
+      };
     },
   },
   {
@@ -165,7 +210,12 @@ export const SCENARIOS: Scenario[] = [
       const k = between(rng, 1.1, 1.3);
       const grow = (p: Point) => ({ x: c.x + (p.x - c.x) * k, y: c.y + (p.y - c.y) * k });
       const v = between(rng, 110, 190);
-      return { ...s, corners: page, secondPage: { tl: grow(page.tl), tr: grow(page.tr), br: grow(page.br), bl: grow(page.bl) }, secondPageColour: [v, v * 0.85, v * 0.65] };
+      return {
+        ...s,
+        corners: page,
+        secondPage: { tl: grow(page.tl), tr: grow(page.tr), br: grow(page.br), bl: grow(page.bl) },
+        secondPageColour: [v, v * 0.85, v * 0.65],
+      };
     },
   },
   {
@@ -208,7 +258,12 @@ export const SCENARIOS: Scenario[] = [
     scene: (rng, w, h) => ({
       ...basic(rng, w, h),
       corners: null,
-      background: pick(rng, [darkTable(rng), wood(rng), { kind: 'cloth', seed: Math.floor(rng() * 1e9) }, { kind: 'desk', seed: Math.floor(rng() * 1e9) }] as const),
+      background: pick(rng, [
+        darkTable(rng),
+        wood(rng),
+        { kind: 'cloth', seed: Math.floor(rng() * 1e9) },
+        { kind: 'desk', seed: Math.floor(rng() * 1e9) },
+      ] as const),
     }),
   },
   {
@@ -295,7 +350,10 @@ export async function measure(s: Scenario, trials: number, firstSeed: number, si
   const results: Trial[] = [];
   for (let i = 0; i < trials; i++) results.push(await runTrial(s, firstSeed + i, size));
   const count = (o: Trial['outcome']) => results.filter((r) => r.outcome === o).length;
-  const rightErrors = results.filter((r) => r.outcome === 'right').map((r) => r.error!).sort((a, b) => a - b);
+  const rightErrors = results
+    .filter((r) => r.outcome === 'right')
+    .map((r) => r.error!)
+    .sort((a, b) => a - b);
   const wrongErrors = results.filter((r) => r.outcome === 'wrong').map((r) => r.error ?? Infinity);
   return {
     name: s.name,

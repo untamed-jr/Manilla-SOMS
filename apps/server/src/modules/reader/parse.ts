@@ -43,9 +43,30 @@ export function parseMoney(s: string): number | null {
 }
 
 const MONTHS: Record<string, number> = {
-  jan: 1, january: 1, feb: 2, february: 2, mar: 3, march: 3, apr: 4, april: 4, may: 5, jun: 6, june: 6,
-  jul: 7, july: 7, aug: 8, august: 8, sep: 9, sept: 9, september: 9, oct: 10, october: 10, nov: 11, november: 11,
-  dec: 12, december: 12,
+  jan: 1,
+  january: 1,
+  feb: 2,
+  february: 2,
+  mar: 3,
+  march: 3,
+  apr: 4,
+  april: 4,
+  may: 5,
+  jun: 6,
+  june: 6,
+  jul: 7,
+  july: 7,
+  aug: 8,
+  august: 8,
+  sep: 9,
+  sept: 9,
+  september: 9,
+  oct: 10,
+  october: 10,
+  nov: 11,
+  november: 11,
+  dec: 12,
+  december: 12,
 };
 /** What may follow a date: a time of day ("10:15", "12:51:50 EDT", "10:52:05AM", "#12:00:00"), or nothing. */
 const TIME_AFTER = /^(?:[\s#T,]+\d{1,2}:\d{2}(?::\d{2})?\s*(?:[AP]\.?M\.?)?(?:\s+[A-Z]{2,4})?)?$/i;
@@ -131,7 +152,10 @@ export function parseNumber(s: string): string | null {
  * colon (a cell such as "INV:12345678 PO:", which is labels and not a PO).
  */
 export function cleanPo(s: string): string | null {
-  const t = s.trim().replace(/\s+/g, ' ').replace(/^p\.?\s?o\b\.?\s*#?\s*/i, '');
+  const t = s
+    .trim()
+    .replace(/\s+/g, ' ')
+    .replace(/^p\.?\s?o\b\.?\s*#?\s*/i, '');
   if (t === '' || t.length > 40 || t.includes(':') || looksLikeCard(t) || /^(?:n\/?a|none|-+)$/i.test(t)) return null;
   return t;
 }

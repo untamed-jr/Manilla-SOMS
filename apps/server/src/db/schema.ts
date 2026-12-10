@@ -1,17 +1,5 @@
 import { sql } from 'drizzle-orm';
-import {
-  boolean,
-  check,
-  date,
-  index,
-  integer,
-  jsonb,
-  pgTable,
-  text,
-  timestamp,
-  uniqueIndex,
-  uuid,
-} from 'drizzle-orm/pg-core';
+import { boolean, check, date, index, integer, jsonb, pgTable, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 import type { DocumentType } from '@manila/shared';
 
 const id = () => uuid('id').primaryKey().defaultRandom();
@@ -186,9 +174,7 @@ export const documents = pgTable(
     poNumber: text('po_number'),
     totalCents: integer('total_cents'),
     source: text('source').$type<'upload' | 'email' | 'scan'>().notNull(),
-    location: text('location')
-      .$type<'open_bills' | 'unattached' | 'bundle' | 'folder' | 'trash'>()
-      .notNull(),
+    location: text('location').$type<'open_bills' | 'unattached' | 'bundle' | 'folder' | 'trash'>().notNull(),
     folderId: uuid('folder_id').references(() => folders.id),
     bundleId: uuid('bundle_id').references(() => bundles.id),
     noPayment: boolean('no_payment').notNull().default(false),
@@ -228,11 +214,7 @@ export const documents = pgTable(
       .where(sql`${t.uploadKey} is not null`),
     index('documents_org_bundle_idx').on(t.organizationId, t.bundleId),
     index('documents_org_folder_idx').on(t.organizationId, t.folderId),
-    index('documents_org_vendor_invoice_key_idx').on(
-      t.organizationId,
-      t.vendorId,
-      t.invoiceNumberKey,
-    ),
+    index('documents_org_vendor_invoice_key_idx').on(t.organizationId, t.vendorId, t.invoiceNumberKey),
     check('documents_type_valid', sql`${t.type} in ('invoice', 'receipt', 'credit_memo', 'misc')`),
     // A credit memo's total is below zero; everything else is never below zero. "Has a total" is checked by Zod and the
     // service, not here, so rows made before totals were required still load.
@@ -247,10 +229,7 @@ export const documents = pgTable(
       sql`(${t.noPaymentReasonCode} is null and ${t.noPaymentReason} is null) or (${t.noPaymentReasonCode} = 'card_refund' and ${t.noPaymentReason} is null) or (${t.noPaymentReasonCode} is not null and ${t.noPaymentReasonCode} = 'other' and ${t.noPaymentReason} is not null and char_length(${t.noPaymentReason}) between 1 and 120)`,
     ),
     check('documents_source_valid', sql`${t.source} in ('upload', 'email', 'scan')`),
-    check(
-      'documents_location_valid',
-      sql`${t.location} in ('open_bills', 'unattached', 'bundle', 'folder', 'trash')`,
-    ),
+    check('documents_location_valid', sql`${t.location} in ('open_bills', 'unattached', 'bundle', 'folder', 'trash')`),
     // Not by organization: the Trash asks whether any document anywhere still uses a stored original.
     index('documents_split_from_idx').on(t.splitFromSha256),
     check(
@@ -326,5 +305,101 @@ export const vendorReadingHints = pgTable(
       sql`(${t.relation} = 'domain' and ${t.field} = 'vendor' and ${t.docType} is null) or (${t.relation} <> 'domain' and ${t.field} <> 'vendor' and ${t.docType} is not null and ${t.vendorId} is not null)`,
     ),
     check('vendor_reading_hints_no_digit_run', sql`${t.relation} = 'domain' or ${t.anchor} !~ '[0-9]{4}'`),
+  ],
+);
+
+/** What Manila remembers about an email (spec 11.3). The email itself, its text and attachments stay in the mailbox. */
+export const mailItems = pgTable(
+  'mail_items',
+  {
+    id: id(),
+    organizationId: organizationId(),
+    createdAt: createdAt(),
+    messageKey: text('message_key').notNull(),
+    /** Sender address, lower case. */
+    sender: text('sender').notNull(),
+    /** The subject, cut to 80 characters, so an owed move's audit entry can name the email (plan D6). Set when it is filed. */
+    subject: text('subject'),
+    folder: text('folder').notNull(),
+    uidValidity: text('uid_validity').notNull(),
+    uid: integer('uid').notNull(),
+    /** A person's label; null until someone changes it. */
+    label: text('label').$type<'invoice' | 'receipt' | 'other' | 'junk' | 'ask'>(),
+    /** A move still owed after a person filed the email. All four of move_* are set together or all null. */
+    moveTo: text('move_to'),
+    moveWhen: text('move_when').$type<'now' | 'attached'>(),
+    moveBy: uuid('move_by').references(() => users.id),
+    moveByName: text('move_by_name'),
+    moveAttempts: integer('move_attempts').notNull().default(0),
+    moveNextTryAt: timestamp('move_next_try_at', { withTimezone: true }),
+    /** "Done with this email": a person said the attachments not filed are not needed, so the email may move (owner's answer 3). */
+    doneBy: uuid('done_by').references(() => users.id),
+    doneAt: timestamp('done_at', { withTimezone: true }),
+  },
+  (t) => [
+    uniqueIndex('mail_items_org_key_uq').on(t.organizationId, t.messageKey),
+    check('mail_items_key_length', sql`char_length(${t.messageKey}) between 1 and 300`),
+    check('mail_items_label_valid', sql`${t.label} is null or ${t.label} in ('invoice', 'receipt', 'other', 'junk', 'ask')`),
+    check('mail_items_move_when_valid', sql`${t.moveWhen} is null or ${t.moveWhen} in ('now', 'attached')`),
+    check(
+      'mail_items_move_together',
+      sql`(${t.moveTo} is null and ${t.moveWhen} is null and ${t.moveBy} is null and ${t.moveByName} is null)
+        or (${t.moveTo} is not null and ${t.moveWhen} is not null and ${t.moveBy} is not null and ${t.moveByName} is not null)`,
+    ),
+    check('mail_items_done_together', sql`(${t.doneBy} is null) = (${t.doneAt} is null)`),
+  ],
+);
+
+/** One attachment (or the email body) of an email that was filed as a document. Not unique: a trashed document frees the attachment. */
+export const mailFilings = pgTable(
+  'mail_filings',
+  {
+    id: id(),
+    organizationId: organizationId(),
+    createdAt: createdAt(),
+    mailItemId: uuid('mail_item_id')
+      .notNull()
+      .references(() => mailItems.id),
+    /** An IMAP part id, or "body" for the email saved as a PDF. */
+    part: text('part').notNull(),
+    splitFirst: integer('split_first'),
+    splitLast: integer('split_last'),
+    /** For a part: how many pages the attachment has, so Manila knows when every page of it is filed. */
+    splitOf: integer('split_of'),
+    documentId: uuid('document_id')
+      .notNull()
+      .references(() => documents.id, { onDelete: 'cascade' }),
+    createdBy: uuid('created_by')
+      .notNull()
+      .references(() => users.id),
+  },
+  (t) => [
+    index('mail_filings_org_item_idx').on(t.organizationId, t.mailItemId),
+    check(
+      'mail_filings_split_shape',
+      sql`(${t.splitFirst} is null and ${t.splitLast} is null and ${t.splitOf} is null)
+        or (${t.splitFirst} >= 1 and ${t.splitLast} >= ${t.splitFirst} and ${t.splitOf} >= ${t.splitLast})`,
+    ),
+  ],
+);
+
+/** A person's correction of a label, remembered per sender (spec 6.1). */
+export const senderHints = pgTable(
+  'sender_hints',
+  {
+    id: id(),
+    organizationId: organizationId(),
+    sender: text('sender').notNull(),
+    manilaLabel: text('manila_label').$type<'invoice' | 'receipt' | 'other' | 'junk' | 'ask'>().notNull(),
+    personLabel: text('person_label').$type<'invoice' | 'receipt' | 'other' | 'junk' | 'ask'>().notNull(),
+    updatedBy: uuid('updated_by')
+      .notNull()
+      .references(() => users.id),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex('sender_hints_org_sender_label_uq').on(t.organizationId, t.sender, t.manilaLabel),
+    check('sender_hints_manila_label_valid', sql`${t.manilaLabel} in ('invoice', 'receipt', 'other', 'junk', 'ask')`),
+    check('sender_hints_person_label_valid', sql`${t.personLabel} in ('invoice', 'receipt', 'other', 'junk', 'ask')`),
   ],
 );

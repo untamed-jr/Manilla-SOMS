@@ -15,8 +15,6 @@ export const folderKeys = {
 export function useRefreshCabinet(): () => Promise<void> {
   const client = useQueryClient();
   return useCallback(async () => {
-    await Promise.all(
-      ['folders', 'years', 'open-bills', 'trash'].map((key) => client.invalidateQueries({ queryKey: [key] })),
-    );
+    await Promise.all(['folders', 'years', 'open-bills', 'trash'].map((key) => client.invalidateQueries({ queryKey: [key] })));
   }, [client]);
 }

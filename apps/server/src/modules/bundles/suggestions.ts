@@ -50,15 +50,13 @@ function byAmount(bills: Bill[], amount: number): Suggestions {
   return found[0] ?? NONE;
 }
 
-/** The words of a receipt, joined in runs of one to three so "CR 4477" and "CR-4477" both read as one number. */
-function numbersIn(reading: { pages: { words: { text: string }[] }[] }): Set<string> {
+/** Every run of one to three words as one number, so "CR 4477" and "CR-4477" both read as one number. */
+function numbersIn(words: string[]): Set<string> {
   const keys = new Set<string>();
-  for (const page of reading.pages) {
-    // Commas, full stops and brackets around a word are not part of a number: "CR-3001," is CR-3001.
-    const words = page.words.map((w) => w.text.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, ''));
-    for (let i = 0; i < words.length; i++) {
-      for (let n = 1; n <= 3 && i + n <= words.length; n++) keys.add(normalizeInvoiceNumber(words.slice(i, i + n).join(' ')));
-    }
+  // Commas, full stops and brackets around a word are not part of a number: "CR-3001," is CR-3001.
+  const clean = words.map((w) => w.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, ''));
+  for (let i = 0; i < clean.length; i++) {
+    for (let n = 1; n <= 3 && i + n <= clean.length; n++) keys.add(normalizeInvoiceNumber(clean.slice(i, i + n).join(' ')));
   }
   return keys;
 }
@@ -66,14 +64,22 @@ function numbersIn(reading: { pages: { words: { text: string }[] }[] }): Set<str
 /**
  * The open invoices and credit memos of the receipt's vendor that the receipt probably pays (spec 5.4, plan 3 D8): the
  * ones whose number the receipt names, else the one choice of bills that adds up to the receipt amount. Advice only:
- * nothing is changed, written or ticked. The receipt must be this organization's and not in the Trash.
+ * nothing is changed, written or ticked. The receipt must be this organization's and not in the Trash. `extraText` is the
+ * plain text of the email the receipt was filed from (plan D12): its words count like the words of the receipt.
  */
-export async function suggestFor(db: Db, ctx: Ctx, dataDir: string, receiptId: string): Promise<Suggestions> {
+export async function suggestFor(db: Db, ctx: Ctx, dataDir: string, receiptId: string, extraText?: string): Promise<Suggestions> {
   requireFiler(ctx);
   const [receipt] = await db
     .select()
     .from(documents)
-    .where(and(eq(documents.organizationId, ctx.orgId), eq(documents.id, receiptId), eq(documents.type, 'receipt'), ne(documents.location, 'trash')));
+    .where(
+      and(
+        eq(documents.organizationId, ctx.orgId),
+        eq(documents.id, receiptId),
+        eq(documents.type, 'receipt'),
+        ne(documents.location, 'trash'),
+      ),
+    );
   if (!receipt) throw new AppError('NOT_FOUND', 'That receipt could not be found.');
   if (!receipt.vendorId) return NONE;
 
@@ -92,7 +98,9 @@ export async function suggestFor(db: Db, ctx: Ctx, dataDir: string, receiptId: s
     )
     .orderBy(asc(documents.docDate), asc(documents.invoiceNumberKey), asc(documents.id));
   const bills: Bill[] = rows.flatMap((d) =>
-    (d.type === 'invoice' || d.type === 'credit_memo') && d.totalCents !== null ? [{ id: d.id, type: d.type, key: d.invoiceNumberKey ?? '', cents: d.totalCents }] : [],
+    (d.type === 'invoice' || d.type === 'credit_memo') && d.totalCents !== null
+      ? [{ id: d.id, type: d.type, key: d.invoiceNumberKey ?? '', cents: d.totalCents }]
+      : [],
   );
   if (bills.length === 0) return NONE;
 
@@ -104,13 +112,18 @@ export async function suggestFor(db: Db, ctx: Ctx, dataDir: string, receiptId: s
     if (file) await readDocument(db, ctx, file, { source: receipt.source === 'scan' ? 'scan' : 'upload' });
     reading = cachedReading(ctx.orgId, receipt.sha256, null);
   }
-  if (reading) {
-    const named = new Set(reading.fields.paidInvoiceNumbers.map(normalizeInvoiceNumber));
-    const inText = numbersIn(reading);
-    const hits = bills.filter((b) => b.key !== '' && (named.has(b.key) || (b.key.length >= MIN_TEXT_NUMBER && inText.has(b.key))));
-    if (hits.length > 0) {
-      return { invoiceIds: hits.filter((b) => b.type === 'invoice').map((b) => b.id), creditMemoIds: hits.filter((b) => b.type === 'credit_memo').map((b) => b.id) };
-    }
+  const named = new Set((reading?.fields.paidInvoiceNumbers ?? []).map(normalizeInvoiceNumber));
+  // Each page of the receipt is read on its own (a number does not run from one page to the next), then the email's text.
+  const inText = new Set([
+    ...(reading?.pages ?? []).flatMap((p) => [...numbersIn(p.words.map((w) => w.text))]),
+    ...numbersIn((extraText ?? '').split(/\s+/).filter(Boolean)),
+  ]);
+  const hits = bills.filter((b) => b.key !== '' && (named.has(b.key) || (b.key.length >= MIN_TEXT_NUMBER && inText.has(b.key))));
+  if (hits.length > 0) {
+    return {
+      invoiceIds: hits.filter((b) => b.type === 'invoice').map((b) => b.id),
+      creditMemoIds: hits.filter((b) => b.type === 'credit_memo').map((b) => b.id),
+    };
   }
   return receipt.totalCents !== null && receipt.totalCents > 0 ? byAmount(bills, receipt.totalCents) : NONE;
 }

@@ -40,7 +40,9 @@ vi.mock('../files/lock.ts', async (importOriginal) => {
   return {
     ...real,
     lockContent: async (...args: Parameters<typeof real.lockContent>) => {
-      const res = await args[0].execute(sql`select count(*)::int as n from pg_locks where locktype = 'advisory' and pid = pg_backend_pid()`);
+      const res = await args[0].execute(
+        sql`select count(*)::int as n from pg_locks where locktype = 'advisory' and pid = pg_backend_pid()`,
+      );
       seen.heldAtContentLock.push(Number((res as unknown as { rows: { n: number }[] }).rows[0]!.n));
       return real.lockContent(...args);
     },
@@ -142,7 +144,7 @@ const storedFiles = (): string[] => {
   if (!existsSync(root)) return [];
   const out: string[] = [];
   const walk = (d: string) => {
-    for (const e of readdirSync(d, { withFileTypes: true })) (e.isDirectory() ? walk(join(d, e.name)) : out.push(e.name));
+    for (const e of readdirSync(d, { withFileTypes: true })) e.isDirectory() ? walk(join(d, e.name)) : out.push(e.name);
   };
   walk(root);
   return out;
@@ -167,7 +169,8 @@ async function otherOrg() {
   await t.db.insert(sessions).values({ organizationId: org!.id, userId: user!.id, tokenHash: hashToken(token), lastSeenAt: new Date() });
   return {
     orgId: org!.id,
-    inject: (opts: Parameters<Who['inject']>[0]) => t.app.inject({ ...opts, headers: { ...opts.headers, cookie: `${SESSION_COOKIE}=${token}` } }),
+    inject: (opts: Parameters<Who['inject']>[0]) =>
+      t.app.inject({ ...opts, headers: { ...opts.headers, cookie: `${SESSION_COOKIE}=${token}` } }),
   };
 }
 
@@ -194,11 +197,19 @@ describe('scans', () => {
 
   it('says "1 page" for a one-page scan, also when filing directly with a reason', async () => {
     const res = await upload(
-      cm({ source: 'scan', destination: 'direct', confirmCreateFolder: true, confirmFileWithAmount: true, noPaymentReason: { code: 'card_refund' } }),
+      cm({
+        source: 'scan',
+        destination: 'direct',
+        confirmCreateFolder: true,
+        confirmFileWithAmount: true,
+        noPaymentReason: { code: 'card_refund' },
+      }),
       await scanPdf(1),
     );
     expect(res.statusCode).toBe(200);
-    expect((await lastAudit())!.summary).toBe('Test filer 1 filed credit memo CM-7 from Palmwood directly, no payment: refunded to our credit card (scanned, 1 page)');
+    expect((await lastAudit())!.summary).toBe(
+      'Test filer 1 filed credit memo CM-7 from Palmwood directly, no payment: refunded to our credit card (scanned, 1 page)',
+    );
     expect((await lastAudit())!.after).toMatchObject({ pages: 1, source: 'scan' });
   });
 
@@ -242,7 +253,10 @@ describe('scans', () => {
     expect(res.json().document.source).toBe('upload');
     expect((await lastAudit())!.summary).toBe('Test filer 1 added a receipt from Palmwood');
     expect((await lastAudit())!.after).not.toHaveProperty('pages');
-    expect((await upload(rcpt({ source: 'upload' }), PHOTO, 'image.jpg')).json().document).toMatchObject({ source: 'upload', mime: 'image/jpeg' });
+    expect((await upload(rcpt({ source: 'upload' }), PHOTO, 'image.jpg')).json().document).toMatchObject({
+      source: 'upload',
+      mime: 'image/jpeg',
+    });
   });
 
   it('refuses source "email" from a screen', async () => {
@@ -310,7 +324,12 @@ describe('hostile or odd scans never freeze the server', () => {
   it('accepts a phone scan whose picture bytes happen to contain /XRef, /ObjStm and over a thousand "obj"', async () => {
     const pdf = await PDFDocument.create();
     const text = Buffer.from(`/XRef /ObjStm ${'obj endobj '.repeat(1200)}`, 'latin1');
-    const jpeg = Buffer.concat([PHOTO.subarray(0, 2), Buffer.from([0xff, 0xfe, (text.length + 2) >> 8, (text.length + 2) & 0xff]), text, PHOTO.subarray(2)]);
+    const jpeg = Buffer.concat([
+      PHOTO.subarray(0, 2),
+      Buffer.from([0xff, 0xfe, (text.length + 2) >> 8, (text.length + 2) & 0xff]),
+      text,
+      PHOTO.subarray(2),
+    ]);
     pdf.addPage([612, 792]).drawImage(await pdf.embedJpg(new Uint8Array(jpeg)), { x: 0, y: 0, width: 612, height: 792 });
     const res = await upload(rcpt({ source: 'scan' }), Buffer.from(await pdf.save({ useObjectStreams: false })));
     expect(res.statusCode).toBe(200);
@@ -324,37 +343,57 @@ describe('hostile or odd scans never freeze the server', () => {
     expect(await allDocs()).toHaveLength(0);
   });
 
-  it('answers 503 with Retry-After when the PDF checks stay busy too long, saving nothing', { timeout: PDF_QUEUE_WAIT_MS + 10_000 }, async () => {
-    let release!: () => void;
-    const held = new Promise<void>((r) => (release = r));
-    // Both PDF slots are taken, as by two slow checks.
-    const holders = [pdfSlots.run(() => held), pdfSlots.run(() => held)];
-    try {
-      const res = await upload(rcpt({ source: 'scan' }), await scanPdf(1));
-      expect(res.statusCode).toBe(503);
-      expect(res.headers['retry-after']).toBe('5');
-      expect(res.json().error).toMatchObject({ code: 'SERVICE_BUSY', message: 'Manila is busy checking other files. Please try again in a moment.' });
-      expect(await allDocs()).toHaveLength(0);
-    } finally {
-      release();
-      await Promise.all(holders);
-    }
-    expect((await upload(rcpt({ source: 'scan' }), await scanPdf(1))).statusCode).toBe(200);
-  });
+  it(
+    'answers 503 with Retry-After when the PDF checks stay busy too long, saving nothing',
+    { timeout: PDF_QUEUE_WAIT_MS + 10_000 },
+    async () => {
+      let release!: () => void;
+      const held = new Promise<void>((r) => (release = r));
+      // Both PDF slots are taken, as by two slow checks.
+      const holders = [pdfSlots.run(() => held), pdfSlots.run(() => held)];
+      try {
+        const res = await upload(rcpt({ source: 'scan' }), await scanPdf(1));
+        expect(res.statusCode).toBe(503);
+        expect(res.headers['retry-after']).toBe('5');
+        expect(res.json().error).toMatchObject({
+          code: 'SERVICE_BUSY',
+          message: 'Manila is busy checking other files. Please try again in a moment.',
+        });
+        expect(await allDocs()).toHaveLength(0);
+      } finally {
+        release();
+        await Promise.all(holders);
+      }
+      expect((await upload(rcpt({ source: 'scan' }), await scanPdf(1))).statusCode).toBe(200);
+    },
+  );
 
   it('logs a PDF worker that cannot start and answers a plain server error, not "could not be read"', async () => {
     const lines: string[] = [];
-    const app = await buildApp({ db: t.db, dataDir: t.dataDir, logger: { level: 'error', stream: { write: (l: string) => void lines.push(l) } } });
+    const app = await buildApp({
+      db: t.db,
+      dataDir: t.dataDir,
+      logger: { level: 'error', stream: { write: (l: string) => void lines.push(l) } },
+    });
     const real = pdfWorkerFiles.pages;
     try {
       pdfWorkerFiles.pages = new URL('./missing.worker.ts', import.meta.url);
-      const login = await app.inject({ method: 'POST', url: '/api/auth/login', payload: { username: 'filer-1', password: 'test-password-123' } });
+      const login = await app.inject({
+        method: 'POST',
+        url: '/api/auth/login',
+        payload: { username: 'filer-1', password: 'test-password-123' },
+      });
       const cookie = login.cookies.find((c) => c.name === SESSION_COOKIE)!.value;
       const { payload, headers } = multipart([
         { name: 'meta', value: JSON.stringify(rcpt({ source: 'scan' })) },
         { name: 'file', value: await scanPdf(1), filename: 'scan.pdf' },
       ]);
-      const res = await app.inject({ method: 'POST', url: '/api/documents', payload, headers: { ...headers, cookie: `${SESSION_COOKIE}=${cookie}` } });
+      const res = await app.inject({
+        method: 'POST',
+        url: '/api/documents',
+        payload,
+        headers: { ...headers, cookie: `${SESSION_COOKIE}=${cookie}` },
+      });
       expect(res.statusCode).toBe(500);
       expect(res.json().error).toMatchObject({ code: 'INTERNAL', message: 'Something went wrong on the server.' });
       expect(lines.join('\n')).toContain('missing.worker.ts');
@@ -401,7 +440,11 @@ describe('hostile or odd scans never freeze the server', () => {
 describe('scan parts (long scans, Other documents only)', () => {
   it('saves Part 1 and Part 2 of an Other document with the part in the label and the audit entry', async () => {
     const f = await makeFolder();
-    const one = await upload(misc(f.id, { source: 'scan', uploadKey: KEY_A, scanPart: { index: 1, of: 2 } }), await scanPdf(50), 'Scan 2027-01-14 10.32, part 1 of 2.pdf');
+    const one = await upload(
+      misc(f.id, { source: 'scan', uploadKey: KEY_A, scanPart: { index: 1, of: 2 } }),
+      await scanPdf(50),
+      'Scan 2027-01-14 10.32, part 1 of 2.pdf',
+    );
     expect(one.statusCode).toBe(200);
     expect(one.json().document).toMatchObject({ type: 'misc', label: 'Statement, part 1 of 2', folderId: f.id, source: 'scan' });
     expect(await lastAudit()).toMatchObject({
@@ -426,7 +469,11 @@ describe('scan parts (long scans, Other documents only)', () => {
     const part = { index: 1, of: 2 };
     await expectRefused(await upload(misc(f.id, { scanPart: part }), await scanPdf(2)), 400, SCAN_PART_NOT_SCAN_MESSAGE);
     await expectRefused(await upload(misc(f.id, { source: 'upload', scanPart: part }), await scanPdf(2)), 400, SCAN_PART_NOT_SCAN_MESSAGE);
-    await expectRefused(await upload(misc(f.id, { source: 'scan', scanPart: part, label: 'x'.repeat(68) }), await scanPdf(2)), 400, SCAN_PART_LABEL_TOO_LONG_MESSAGE);
+    await expectRefused(
+      await upload(misc(f.id, { source: 'scan', scanPart: part, label: 'x'.repeat(68) }), await scanPdf(2)),
+      400,
+      SCAN_PART_LABEL_TOO_LONG_MESSAGE,
+    );
     expect(await allDocs()).toHaveLength(0);
     expect(storedFiles()).toEqual([]);
     // 67 characters, with spaces around them, still fit.
@@ -441,14 +488,19 @@ describe('scan parts (long scans, Other documents only)', () => {
 describe('the service checks scan parts itself, whatever calls it', () => {
   const direct = async (meta: unknown, origin: DocumentOrigin) => {
     const bytes = await scanPdf(2);
-    return t.db.transaction(async (tx) => createDocument(tx, filer.ctx, await storeOriginal(tx, t.dataDir, bytes), 'scan.pdf', meta as UploadMeta, origin));
+    return t.db.transaction(async (tx) =>
+      createDocument(tx, filer.ctx, await storeOriginal(tx, t.dataDir, bytes), 'scan.pdf', meta as UploadMeta, origin),
+    );
   };
   const part = { source: 'scan' as const, pages: 2, part: { index: 1, of: 2 } };
 
   it('refuses a part on an invoice, credit memo or receipt, and a label with no room for the part number', async () => {
     for (const meta of [inv(), cm(), rcpt()]) await expect(direct(meta, part)).rejects.toMatchObject({ code: 'VALIDATION' });
     const f = await makeFolder();
-    await expect(direct(misc(f.id, { label: 'x'.repeat(68) }), part)).rejects.toMatchObject({ code: 'VALIDATION', message: SCAN_PART_LABEL_TOO_LONG_MESSAGE });
+    await expect(direct(misc(f.id, { label: 'x'.repeat(68) }), part)).rejects.toMatchObject({
+      code: 'VALIDATION',
+      message: SCAN_PART_LABEL_TOO_LONG_MESSAGE,
+    });
     expect(await allDocs()).toHaveLength(0);
     expect((await direct(misc(f.id), part)).label).toBe('Statement, part 1 of 2');
   });
@@ -482,7 +534,10 @@ describe('upload keys: a retry never files twice', () => {
 
   it('answers a repeat that arrives while the first is still saving with the same document', async () => {
     const bytes = await scanPdf(2);
-    const [a, b] = await Promise.all([upload(inv({ source: 'scan', uploadKey: KEY_A }), bytes), upload(inv({ source: 'scan', uploadKey: KEY_A }), bytes)]);
+    const [a, b] = await Promise.all([
+      upload(inv({ source: 'scan', uploadKey: KEY_A }), bytes),
+      upload(inv({ source: 'scan', uploadKey: KEY_A }), bytes),
+    ]);
     expect([a.statusCode, b.statusCode]).toEqual([200, 200]);
     const saved = [a.json(), b.json()];
     expect(saved.filter((r) => r.alreadySaved === true)).toHaveLength(1);

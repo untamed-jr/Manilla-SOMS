@@ -16,7 +16,12 @@ const FILE_PAGE = '/file-unavailable';
  */
 export function installDemoApi(): () => void {
   const realFetch = globalThis.fetch;
-  const fake = buildFakeApi(demoOptions()).handlers;
+  // ?mailbox=down or ?mailbox=not-set-up at the end of the demo's address starts the Inbox tray with the mailbox off, to show
+  // its messages. The demo's pages live after a # in the address, so the words are looked for there as well as before it.
+  const where = globalThis.location;
+  const mailbox =
+    new URLSearchParams(where?.search ?? '').get('mailbox') ?? new URLSearchParams((where?.hash ?? '').split('?')[1] ?? '').get('mailbox');
+  const fake = buildFakeApi(demoOptions(mailbox === 'down' ? 'unreachable' : mailbox === 'not-set-up' ? 'not_set_up' : 'ok')).handlers;
   const handlers = [
     http.post('/api/reader/read', async ({ request }) => {
       const form = await request.formData();
@@ -32,8 +37,7 @@ export function installDemoApi(): () => void {
     const request = new Request(new URL(input instanceof Request ? input.url : String(input), document.baseURI), init);
     const response = await getResponse(handlers, request);
     return (
-      response ??
-      Response.json({ error: { code: 'NOT_FOUND', message: 'This is not part of the demo.', details: null } }, { status: 404 })
+      response ?? Response.json({ error: { code: 'NOT_FOUND', message: 'This is not part of the demo.', details: null } }, { status: 404 })
     );
   };
   return () => {
@@ -51,7 +55,9 @@ function FileUnavailable() {
       <h1>Files cannot be opened in the demo</h1>
       <p>The demo has invented data only, so there are no real files to show.{inApp ? '' : ' You can close this tab.'}</p>
       {inApp && (
-        <button type="button" className="button" onClick={() => (hasEarlierPageInApp() ? navigate(-1) : navigate('/', { replace: true }))}>Back</button>
+        <button type="button" className="button" onClick={() => (hasEarlierPageInApp() ? navigate(-1) : navigate('/', { replace: true }))}>
+          Back
+        </button>
       )}
     </main>
   );
@@ -62,7 +68,9 @@ export function DemoApp() {
   const { pathname } = useLocation();
   return (
     <>
-      <p role="note" className="demo-banner">{DEMO_BANNER}</p>
+      <p role="note" className="demo-banner">
+        {DEMO_BANNER}
+      </p>
       {pathname === FILE_PAGE ? (
         <FileUnavailable />
       ) : (
@@ -70,12 +78,18 @@ export function DemoApp() {
           {pathname === '/login' && (
             <div className="demo-hint">
               <p>
-                Three people to try: <strong>admin</strong>, <strong>filer</strong> or <strong>viewer</strong>. The password for all
-                three is <strong className="mono">{DEMO_PASSWORD}</strong>.
+                Three people to try: <strong>admin</strong>, <strong>filer</strong> or <strong>viewer</strong>. The password for all three
+                is <strong className="mono">{DEMO_PASSWORD}</strong>.
               </p>
-              <p>To see the "Which vendor?" question, bundle a bill with a receipt, or file a new document, and type Brightwatr as the vendor.</p>
+              <p>
+                To see the "Which vendor?" question, bundle a bill with a receipt, or file a new document, and type Brightwatr as the
+                vendor.
+              </p>
               <p>On a computer, try Add document, then Scan with camera and Use a sample page.</p>
-              <p>To see Manila read a document, choose any PDF in Add document. A file with "two" in its name is offered a split into two documents.</p>
+              <p>
+                To see Manila read a document, choose any PDF in Add document. A file with "two" in its name is offered a split into two
+                documents.
+              </p>
             </div>
           )}
           <App />

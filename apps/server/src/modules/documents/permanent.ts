@@ -18,7 +18,12 @@ import { auditView, describe, loadDto, requireFiler } from './service.ts';
  * Removing records the current year in permanent_until_year, so the document stays visible in the years up to and
  * including this one (spec 5.1a); tagging again clears it. The entry is written in the same transaction.
  */
-export async function setPermanent(tx: Tx, ctx: Ctx, id: string, input: SetPermanentInput): Promise<{ document: Awaited<ReturnType<typeof loadDto>> }> {
+export async function setPermanent(
+  tx: Tx,
+  ctx: Ctx,
+  id: string,
+  input: SetPermanentInput,
+): Promise<{ document: Awaited<ReturnType<typeof loadDto>> }> {
   requireFiler(ctx);
   if (!input.permanent && input.confirmRemovePermanent !== true) {
     throw new AppError('VALIDATION', 'Removing the Permanent tag needs both confirmations.');

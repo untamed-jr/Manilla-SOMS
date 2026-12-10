@@ -206,14 +206,20 @@ export async function resetUsername(db: Db, orgId: string, username: string): Pr
  * Call it inside a transaction.
  */
 export async function resetEverything(db: Db, orgId: string): Promise<number> {
-  const rows = await db
-    .select({ id: t.id })
-    .from(t)
-    .where(eq(t.organizationId, orgId))
-    .orderBy(desc(t.kind), t.key)
-    .for('update');
+  const rows = await db.select({ id: t.id }).from(t).where(eq(t.organizationId, orgId)).orderBy(desc(t.kind), t.key).for('update');
   if (rows.length === 0) return 0;
-  const gone = await db.delete(t).where(and(eq(t.organizationId, orgId), inArray(t.id, rows.map((r) => r.id)))).returning({ id: t.id });
+  const gone = await db
+    .delete(t)
+    .where(
+      and(
+        eq(t.organizationId, orgId),
+        inArray(
+          t.id,
+          rows.map((r) => r.id),
+        ),
+      ),
+    )
+    .returning({ id: t.id });
   return gone.length;
 }
 
@@ -224,5 +230,7 @@ export async function waitingUsernames(db: Db, orgId: string, usernames: string[
     .select({ key: t.key, blockedUntil: t.blockedUntil })
     .from(t)
     .where(and(eq(t.organizationId, orgId), eq(t.kind, 'username'), inArray(t.key, usernames)));
-  return new Map(rows.flatMap((r) => (r.blockedUntil && r.blockedUntil.getTime() > now.getTime() ? [[r.key, r.blockedUntil] as const] : [])));
+  return new Map(
+    rows.flatMap((r) => (r.blockedUntil && r.blockedUntil.getTime() > now.getTime() ? [[r.key, r.blockedUntil] as const] : [])),
+  );
 }

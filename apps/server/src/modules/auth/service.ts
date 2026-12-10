@@ -108,7 +108,10 @@ async function loginLocked(
   const orgId = await loginOrgId(db);
   if (orgId) await assertNotWaiting(db, orgId, typed, address, new Date());
   const [user] = orgId
-    ? await db.select().from(users).where(and(eq(users.organizationId, orgId), eq(users.username, typed)))
+    ? await db
+        .select()
+        .from(users)
+        .where(and(eq(users.organizationId, orgId), eq(users.username, typed)))
     : [];
   const passwordOk = await passwordMatches(user ? user.passwordHash : await getDummyHash(), password);
   if (!user || !passwordOk || !user.active) {
@@ -183,7 +186,10 @@ async function countWrongPassword(
   await forgetStale(db, orgId, now);
   if (!user) log?.({ typedUsername: typed, address }, 'Sign-in try with a username that does not exist');
   if (!user && counters.username.blockedUntil) {
-    log?.({ typedUsername: typed, address, waitSeconds: secondsLeft([counters.username], now) }, 'Sign-in paused for a username that does not exist');
+    log?.(
+      { typedUsername: typed, address, waitSeconds: secondsLeft([counters.username], now) },
+      'Sign-in paused for a username that does not exist',
+    );
   }
   if (counters.address.blockedUntil) {
     log?.({ address, waitSeconds: secondsLeft([counters.address], now) }, 'Sign-in paused for a network address');

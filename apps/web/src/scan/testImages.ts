@@ -158,17 +158,31 @@ export function pageOutline(c: Corners, bow = 0, side: SceneOptions['bowSide'] =
 /** Maps the unit square onto the quadrilateral (0,0 → tl, 1,0 → tr, 1,1 → br, 0,1 → bl); returns the way back. */
 function unitSquareInverse(c: Corners): (x: number, y: number) => Point {
   const { tl: p0, tr: p1, br: p2, bl: p3 } = c;
-  const dx1 = p1.x - p2.x, dx2 = p3.x - p2.x, dx3 = p0.x - p1.x + p2.x - p3.x;
-  const dy1 = p1.y - p2.y, dy2 = p3.y - p2.y, dy3 = p0.y - p1.y + p2.y - p3.y;
+  const dx1 = p1.x - p2.x,
+    dx2 = p3.x - p2.x,
+    dx3 = p0.x - p1.x + p2.x - p3.x;
+  const dy1 = p1.y - p2.y,
+    dy2 = p3.y - p2.y,
+    dy3 = p0.y - p1.y + p2.y - p3.y;
   const den = dx1 * dy2 - dx2 * dy1;
   const g = (dx3 * dy2 - dx2 * dy3) / den;
   const h = (dx1 * dy3 - dx3 * dy1) / den;
-  const a = p1.x - p0.x + g * p1.x, b = p3.x - p0.x + h * p3.x, cc = p0.x;
-  const d = p1.y - p0.y + g * p1.y, e = p3.y - p0.y + h * p3.y, f = p0.y;
+  const a = p1.x - p0.x + g * p1.x,
+    b = p3.x - p0.x + h * p3.x,
+    cc = p0.x;
+  const d = p1.y - p0.y + g * p1.y,
+    e = p3.y - p0.y + h * p3.y,
+    f = p0.y;
   // Inverse of [[a b c] [d e f] [g h 1]] by its adjugate.
-  const A = e - f * h, B = cc * h - b, C = b * f - cc * e;
-  const D = f * g - d, E = a - cc * g, F = cc * d - a * f;
-  const G = d * h - e * g, H = b * g - a * h, I = a * e - b * d;
+  const A = e - f * h,
+    B = cc * h - b,
+    C = b * f - cc * e;
+  const D = f * g - d,
+    E = a - cc * g,
+    F = cc * d - a * f;
+  const G = d * h - e * g,
+    H = b * g - a * h,
+    I = a * e - b * d;
   return (x, y) => {
     const w = G * x + H * y + I;
     return { x: (A * x + B * y + C) / w, y: (D * x + E * y + F) / w };
@@ -186,7 +200,7 @@ function textLines(seed: number, rules: boolean): { v0: number; v1: number; word
     }
     const words: number[] = [];
     const end = 0.3 + rng() * 0.63;
-    for (let u = 0.07 + (rng() < 0.3 ? 0.4 : 0); u < end; ) {
+    for (let u = 0.07 + (rng() < 0.3 ? 0.4 : 0); u < end;) {
       const len = 0.02 + rng() * 0.09;
       words.push(u, Math.min(end, u + len));
       u += len + 0.012 + rng() * 0.01;
@@ -204,8 +218,10 @@ function valueNoise(seed: number): (x: number, y: number) => number {
   const at = (i: number, j: number) => table[((j & (N - 1)) * N + (i & (N - 1))) >>> 0]!;
   const smooth = (t: number) => t * t * (3 - 2 * t);
   return (x, y) => {
-    const i = Math.floor(x), j = Math.floor(y);
-    const u = smooth(x - i), v = smooth(y - j);
+    const i = Math.floor(x),
+      j = Math.floor(y);
+    const u = smooth(x - i),
+      v = smooth(y - j);
     const top = at(i, j) + (at(i + 1, j) - at(i, j)) * u;
     const bottom = at(i, j + 1) + (at(i + 1, j + 1) - at(i, j + 1)) * u;
     return top + (bottom - top) * v;
@@ -216,7 +232,7 @@ function backgroundPainter(bg: Background, width: number, height: number): (x: n
   if (typeof bg === 'number' || Array.isArray(bg)) {
     const c = rgbOf(bg as number | Rgb);
     return (_x, _y, out) => {
-      out[0] = c[0], out[1] = c[1], out[2] = c[2];
+      ((out[0] = c[0]), (out[1] = c[1]), (out[2] = c[2]));
     };
   }
   const spec = bg as Exclude<Background, number | Rgb>;
@@ -226,33 +242,37 @@ function backgroundPainter(bg: Background, width: number, height: number): (x: n
   if (spec.kind === 'wood') {
     const c = spec.colour ?? [70 + rng() * 40, 45 + rng() * 25, 25 + rng() * 20];
     const turn = (rng() - 0.5) * 0.6;
-    const cos = Math.cos(turn), sin = Math.sin(turn);
+    const cos = Math.cos(turn),
+      sin = Math.sin(turn);
     const period = (14 + rng() * 16) * scale;
     return (x, y, out) => {
-      const along = (x * cos + y * sin) / scale, across = (-x * sin + y * cos) / scale;
+      const along = (x * cos + y * sin) / scale,
+        across = (-x * sin + y * cos) / scale;
       const t = (across * scale) / period + 2.5 * noise(along / 90, across / 25);
       const streak = 0.5 + 0.5 * Math.sin(2 * Math.PI * t);
       const k = 0.7 + 0.3 * streak + 0.25 * (noise(along / 4 + 50, across / 1.5) - 0.5);
-      out[0] = c[0] * k, out[1] = c[1] * k, out[2] = c[2] * k;
+      ((out[0] = c[0] * k), (out[1] = c[1] * k), (out[2] = c[2] * k));
     };
   }
   if (spec.kind === 'cloth') {
     const colours: Rgb[] = [0, 1, 2].map(() => [40 + rng() * 200, 40 + rng() * 200, 40 + rng() * 200] as const);
     const turn = rng() * Math.PI;
-    const cos = Math.cos(turn), sin = Math.sin(turn);
-    const p1 = (10 + rng() * 25) * scale, p2 = (10 + rng() * 25) * scale;
+    const cos = Math.cos(turn),
+      sin = Math.sin(turn);
+    const p1 = (10 + rng() * 25) * scale,
+      p2 = (10 + rng() * 25) * scale;
     return (x, y, out) => {
       const a = Math.sin((2 * Math.PI * (x * cos + y * sin)) / p1) > 0.2 ? 1 : 0;
       const b = Math.sin((2 * Math.PI * (-x * sin + y * cos)) / p2) > 0.4 ? 1 : 0;
       const c = colours[a + b]!;
       const k = 0.9 + 0.2 * noise(x / (6 * scale), y / (6 * scale));
-      out[0] = c[0] * k, out[1] = c[1] * k, out[2] = c[2] * k;
+      ((out[0] = c[0] * k), (out[1] = c[1] * k), (out[2] = c[2] * k));
     };
   }
   const level = spec.level ?? 215;
   return (x, y, out) => {
     const v = level * (0.94 + 0.08 * noise(x / (200 * scale), y / (200 * scale)));
-    out[0] = v, out[1] = v * 0.99, out[2] = v * 0.97;
+    ((out[0] = v), (out[1] = v * 0.99), (out[2] = v * 0.97));
   };
 }
 
@@ -260,18 +280,21 @@ function backgroundPainter(bg: Background, width: number, height: number): (x: n
 function handShapes(hand: NonNullable<SceneOptions['hand']>): Point[][] {
   const { at, towards, size } = hand;
   const len = Math.hypot(towards.x - at.x, towards.y - at.y);
-  const ux = (towards.x - at.x) / len, uy = (towards.y - at.y) / len;
+  const ux = (towards.x - at.x) / len,
+    uy = (towards.y - at.y) / len;
   const oval = (cx: number, cy: number, along: number, across: number) =>
     Array.from({ length: 24 }, (_, k) => {
       const t = (2 * Math.PI * k) / 24;
-      const a = Math.cos(t) * along, b = Math.sin(t) * across;
+      const a = Math.cos(t) * along,
+        b = Math.sin(t) * across;
       return { x: cx + a * ux - b * uy, y: cy + a * uy + b * ux };
     });
   const shapes = [oval(at.x, at.y, size * 0.45, size * 0.5)];
   for (let f = 0; f < 4; f++) {
     const off = (f - 1.5) * size * 0.22;
     const reach = len - size * 0.1 + (f === 1 || f === 2 ? size * 0.08 : 0);
-    const cx = at.x + ux * (reach / 2) - uy * off, cy = at.y + uy * (reach / 2) + ux * off;
+    const cx = at.x + ux * (reach / 2) - uy * off,
+      cy = at.y + uy * (reach / 2) + ux * off;
     shapes.push(oval(cx, cy, reach / 2 + size * 0.05, size * 0.09));
   }
   return shapes;
@@ -281,13 +304,15 @@ function handShapes(hand: NonNullable<SceneOptions['hand']>): Point[][] {
 export function drawScene(o: SceneOptions): { gray: GrayImage; rgba: RgbaImage; corners: Corners | null } {
   const { width, height } = o;
   const n = width * height;
-  const r = new Float32Array(n), g = new Float32Array(n), b = new Float32Array(n);
+  const r = new Float32Array(n),
+    g = new Float32Array(n),
+    b = new Float32Array(n);
   const paint = backgroundPainter(o.background ?? 60, width, height);
   const px = [0, 0, 0];
   for (let y = 0, i = 0; y < height; y++) {
     for (let x = 0; x < width; x++, i++) {
       paint(x + 0.5, y + 0.5, px);
-      r[i] = px[0]!, g[i] = px[1]!, b[i] = px[2]!;
+      ((r[i] = px[0]!), (g[i] = px[1]!), (b[i] = px[2]!));
     }
   }
   const lay = (cov: Float32Array, colourAt: (x: number, y: number, out: number[]) => void) => {
@@ -301,7 +326,7 @@ export function drawScene(o: SceneOptions): { gray: GrayImage; rgba: RgbaImage; 
     }
   };
   const flat = (c: Rgb) => (_x: number, _y: number, out: number[]) => {
-    out[0] = c[0], out[1] = c[1], out[2] = c[2];
+    ((out[0] = c[0]), (out[1] = c[1]), (out[2] = c[2]));
   };
   if (o.secondPage) lay(polygonCoverage(pageOutline(o.secondPage), width, height), flat(rgbOf(o.secondPageColour ?? o.page ?? 235)));
   if (o.corners) {
@@ -319,13 +344,14 @@ export function drawScene(o: SceneOptions): { gray: GrayImage; rgba: RgbaImage; 
       }
       if (o.text?.box) {
         const near = (v: number, at: number) => Math.abs(v - at) < 0.002;
-        const across = p.x > 0.07 && p.x < 0.93, down = p.y > 0.3 && p.y < 0.8;
+        const across = p.x > 0.07 && p.x < 0.93,
+          down = p.y > 0.3 && p.y < 0.8;
         inked ||= (across && (near(p.y, 0.3) || near(p.y, 0.8))) || (down && (near(p.x, 0.07) || near(p.x, 0.93)));
       }
       const c = inked ? ink : paper;
       const panel = o.creases ? o.creases.at.filter((v) => p.y > v).length : 0;
       const k = panel % 2 ? 1 - o.creases!.shade : 1;
-      out[0] = c[0] * k, out[1] = c[1] * k, out[2] = c[2] * k;
+      ((out[0] = c[0] * k), (out[1] = c[1] * k), (out[2] = c[2] * k));
     });
   }
   if (o.hand) {
@@ -348,30 +374,40 @@ export function drawScene(o: SceneOptions): { gray: GrayImage; rgba: RgbaImage; 
         const d = (x + 0.5 - o.shadow.through.x) * -Math.sin(t) + (y + 0.5 - o.shadow.through.y) * Math.cos(t);
         k *= 1 - o.shadow.darkness / (1 + Math.exp(-d / Math.max(0.01, o.shadow.softness)));
       }
-      let R = r[i]! * k, G = g[i]! * k, B = b[i]! * k;
+      let R = r[i]! * k,
+        G = g[i]! * k,
+        B = b[i]! * k;
       if (o.glare) {
-        const dx = (x + 0.5 - o.glare.x) / o.glare.rx, dy = (y + 0.5 - o.glare.y) / o.glare.ry;
+        const dx = (x + 0.5 - o.glare.x) / o.glare.rx,
+          dy = (y + 0.5 - o.glare.y) / o.glare.ry;
         const a = (o.glare.strength ?? 0.9) * Math.exp(-2 * (dx * dx + dy * dy));
-        R += (255 - R) * a, G += (255 - G) * a, B += (255 - B) * a;
+        ((R += (255 - R) * a), (G += (255 - G) * a), (B += (255 - B) * a));
       }
       if (rng) {
         const s = o.noise!.sigma;
-        R += normal(rng) * s, G += normal(rng) * s, B += normal(rng) * s;
+        ((R += normal(rng) * s), (G += normal(rng) * s), (B += normal(rng) * s));
       }
-      r[i] = R, g[i] = G, b[i] = B;
+      ((r[i] = R), (g[i] = G), (b[i] = B));
     }
   }
   const rgba = new Uint8ClampedArray(n * 4);
   const gray = new Uint8Array(n);
   for (let i = 0; i < n; i++) {
-    rgba[i * 4] = r[i]!, rgba[i * 4 + 1] = g[i]!, rgba[i * 4 + 2] = b[i]!, rgba[i * 4 + 3] = 255;
+    ((rgba[i * 4] = r[i]!), (rgba[i * 4 + 1] = g[i]!), (rgba[i * 4 + 2] = b[i]!), (rgba[i * 4 + 3] = 255));
     gray[i] = Math.round(0.299 * rgba[i * 4]! + 0.587 * rgba[i * 4 + 1]! + 0.114 * rgba[i * 4 + 2]!);
   }
   return { gray: { width, height, data: gray }, rgba: { width, height, data: rgba }, corners: o.corners };
 }
 
 /** A rectangle-ish page: `w` by `h`, centred at (cx, cy), turned by `turnDeg`, each corner then moved by `skew`. */
-export function pageCorners(cx: number, cy: number, w: number, h: number, turnDeg = 0, skew: Partial<Record<keyof Corners, Point>> = {}): Corners {
+export function pageCorners(
+  cx: number,
+  cy: number,
+  w: number,
+  h: number,
+  turnDeg = 0,
+  skew: Partial<Record<keyof Corners, Point>> = {},
+): Corners {
   const t = (turnDeg * Math.PI) / 180;
   const at = (dx: number, dy: number, k: keyof Corners): Point => ({
     x: cx + dx * Math.cos(t) - dy * Math.sin(t) + (skew[k]?.x ?? 0),
@@ -390,7 +426,9 @@ export function cornerError(found: Corners, truth: Corners, width: number, heigh
 export async function throughJpeg(rgba: RgbaImage, quality: number): Promise<RgbaImage> {
   const sharp = (await import('sharp')).default;
   const raw = { width: rgba.width, height: rgba.height, channels: 4 as const };
-  const jpeg = await sharp(Buffer.from(rgba.data.buffer, rgba.data.byteOffset, rgba.data.byteLength), { raw }).jpeg({ quality }).toBuffer();
+  const jpeg = await sharp(Buffer.from(rgba.data.buffer, rgba.data.byteOffset, rgba.data.byteLength), { raw })
+    .jpeg({ quality })
+    .toBuffer();
   const { data, info } = await sharp(jpeg).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
   return { width: info.width, height: info.height, data: new Uint8ClampedArray(data.buffer, data.byteOffset, data.byteLength) };
 }

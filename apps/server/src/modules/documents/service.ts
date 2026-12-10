@@ -19,14 +19,18 @@ import { reasonColumns, reasonInWords, requireNoPaymentAnswers } from './no-paym
 import { scanAudit, storedLabel } from './scan.ts';
 import { originalNameOf, splitAudit, type SplitFrom } from './split.ts';
 
+/** The email a document was filed from, as the audit trail names it (plan D6), and the move its filing owes, if any. */
+export type EmailOrigin = { from: string; subject: string; move: { to: string; when: 'now' | 'attached' } | null };
+
 /**
  * Where a document's file came from. A scan carries its page count and, for a long scan, which part it is. The upload
- * key is kept on the row (never shown) so a repeated request finds it. `email` is for the Inbox tray (Plan 4).
+ * key is kept on the row (never shown) so a repeated request finds it. `email` is the Inbox tray (Plan 4): it has no
+ * upload key, because repeat protection comes from the email itself.
  */
 export type DocumentOrigin =
   | { source: 'upload'; uploadKey?: string; splitFrom?: SplitFrom }
   | { source: 'scan'; pages: number; part?: { index: number; of: number }; uploadKey?: string; splitFrom?: SplitFrom }
-  | { source: 'email' };
+  | { source: 'email'; email: EmailOrigin; splitFrom?: SplitFrom };
 
 type DocRow = typeof documents.$inferSelect;
 
@@ -102,7 +106,11 @@ function holdOf(d: DocRow): DocumentDto['hold'] {
 /** A part's pages in its original, and the original's name; null for a document that was not split from a PDF. */
 function splitOf(d: DocRow): DocumentDto['splitFrom'] {
   if (d.splitFromSha256 === null || d.splitFirstPage === null || d.splitLastPage === null) return null;
-  return { first: d.splitFirstPage, last: d.splitLastPage, originalName: originalNameOf(d.originalName, d.splitFirstPage, d.splitLastPage) };
+  return {
+    first: d.splitFirstPage,
+    last: d.splitLastPage,
+    originalName: originalNameOf(d.originalName, d.splitFirstPage, d.splitLastPage),
+  };
 }
 
 /** What the audit trail keeps about a document: its details, never the file itself. */
@@ -127,7 +135,10 @@ export function describe(d: DocumentDto): string {
 export function checkTotalSign(type: DocumentType, totalCents: number): void {
   if (!Number.isSafeInteger(totalCents)) throw new AppError('VALIDATION', 'A total must be a whole number of cents.');
   if (!totalSignAllowed(type, totalCents)) {
-    throw new AppError('VALIDATION', type === 'credit_memo' ? 'A credit memo is an amount below zero.' : 'Only a credit memo can be below zero.');
+    throw new AppError(
+      'VALIDATION',
+      type === 'credit_memo' ? 'A credit memo is an amount below zero.' : 'Only a credit memo can be below zero.',
+    );
   }
 }
 
@@ -153,7 +164,14 @@ export async function lockInvoiceKey(tx: Tx, ctx: Ctx, vendorId: string, type: D
  * Throws DUPLICATE_INVOICE if this vendor already has a document of the same type (an invoice, or a credit memo) with the
  * same number, ignoring the Trash and `exceptId`. Invoice 100 and credit memo 100 are not duplicates of each other.
  */
-export async function checkDuplicate(tx: Tx, ctx: Ctx, vendorId: string, type: 'invoice' | 'credit_memo', key: string, exceptId?: string): Promise<void> {
+export async function checkDuplicate(
+  tx: Tx,
+  ctx: Ctx,
+  vendorId: string,
+  type: 'invoice' | 'credit_memo',
+  key: string,
+  exceptId?: string,
+): Promise<void> {
   const conditions = [
     eq(documents.organizationId, ctx.orgId),
     eq(documents.vendorId, vendorId),
@@ -162,7 +180,11 @@ export async function checkDuplicate(tx: Tx, ctx: Ctx, vendorId: string, type: '
     ne(documents.location, 'trash'),
   ];
   if (exceptId) conditions.push(ne(documents.id, exceptId));
-  const [dup] = await tx.select({ id: documents.id }).from(documents).where(and(...conditions)).limit(1);
+  const [dup] = await tx
+    .select({ id: documents.id })
+    .from(documents)
+    .where(and(...conditions))
+    .limit(1);
   if (dup) throw new AppError('DUPLICATE_INVOICE', duplicateMessage(type), { existingId: dup.id });
 }
 
@@ -185,7 +207,7 @@ export async function createDocument(
   // A part of a long scan is an Other document only; checked before any question.
   const label = storedLabel(meta.kind, meta.kind === 'misc' ? checkLabel(meta.label) : '', origin);
   // A part split from a PDF: `file` is the part, and the original was stored under the same transaction's lock.
-  const split = origin.source === 'email' ? undefined : origin.splitFrom;
+  const split = origin.splitFrom;
   const base = {
     organizationId: ctx.orgId,
     sha256: file.sha256,
@@ -207,7 +229,8 @@ export async function createDocument(
     const type = meta.kind;
     const number = meta.kind === 'invoice' ? meta.invoiceNumber : meta.creditMemoNumber;
     const date = meta.kind === 'invoice' ? meta.invoiceDate : meta.creditMemoDate;
-    if (number.trim() === '') throw new AppError('VALIDATION', `${type === 'credit_memo' ? 'A credit memo' : 'An invoice'} needs a number.`);
+    if (number.trim() === '')
+      throw new AppError('VALIDATION', `${type === 'credit_memo' ? 'A credit memo' : 'An invoice'} needs a number.`);
     checkTotalSign(type, meta.totalCents);
     // The year is read from the text; a calendar date never becomes a Date. A closed year is refused before any question.
     const year = Number(date.slice(0, 4));
@@ -228,7 +251,10 @@ export async function createDocument(
       totalCents: meta.totalCents,
     };
     if (meta.destination === 'open_bills') {
-      [row] = await tx.insert(documents).values({ ...bill, location: 'open_bills' }).returning();
+      [row] = await tx
+        .insert(documents)
+        .values({ ...bill, location: 'open_bills' })
+        .returning();
     } else {
       const reason = requireNoPaymentAnswers(type, meta.totalCents, meta);
       filedDirectly = ` directly, no payment${reasonInWords(reason)}`;
@@ -267,19 +293,27 @@ export async function createDocument(
   const dto = await loadDto(tx, ctx, row!.id);
   // What Manila learns from this save, if it read the file first (plan 3, D6). Named in the audit entry, in this transaction.
   // A part was read as pages of its original, so its reading is kept under the original's fingerprint and its pages.
-  const reading = await learnFromReading(tx, ctx, split?.sha256 ?? file.sha256, split ? { first: split.first, last: split.last } : null, dto);
+  const reading = await learnFromReading(
+    tx,
+    ctx,
+    split?.sha256 ?? file.sha256,
+    split ? { first: split.first, last: split.last } : null,
+    dto,
+  );
   const done = filedDirectly === null ? `added ${describe(dto)}` : `filed ${describe(dto)}${filedDirectly}`;
   // A scan ends with " (scanned, 3 pages)"; its pages and part go in `after`. A part ends with " (pages 3 to 4 of the uploaded file)".
-  // A part of a scan reports its own pages, not the whole scan's.
+  // A part of a scan reports its own pages, not the whole scan's. A document from an email ends with " (from an email)"
+  // and names the email (sender and subject, never its text) and the move its filing owes.
   const scan = scanAudit(split && origin.source === 'scan' ? { ...origin, pages: split.last - split.first + 1 } : origin);
   const parted = splitAudit(split, dto.splitFrom?.originalName ?? dto.originalName);
+  const email = origin.source === 'email' ? { suffix: ' (from an email)', after: { email: origin.email } } : { suffix: '', after: {} };
   await recordAudit(tx, ctx, {
     action: 'document.create',
     vendorId: dto.vendorId,
     entityType: 'document',
     entityId: dto.id,
-    summary: `${ctx.user.name} ${done}${scan.suffix}${parted.suffix}`,
-    after: { ...auditView(dto), ...scan.after, ...parted.after, ...(reading ? { reading } : {}) },
+    summary: `${ctx.user.name} ${done}${scan.suffix}${parted.suffix}${email.suffix}`,
+    after: { ...auditView(dto), ...scan.after, ...parted.after, ...email.after, ...(reading ? { reading } : {}) },
   });
   return dto;
 }

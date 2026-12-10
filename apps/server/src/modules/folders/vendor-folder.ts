@@ -108,7 +108,14 @@ async function handMadeCandidates(tx: Tx, ctx: Ctx, vendor: Vendor, year: number
 }
 
 /** The folder the person chose with "Use an existing folder", checked again in full and then brought back and linked. */
-async function useChosenFolder(tx: Tx, ctx: Ctx, vendor: Vendor, year: number, own: Folder | undefined, choice: FolderChoice): Promise<Folder> {
+async function useChosenFolder(
+  tx: Tx,
+  ctx: Ctx,
+  vendor: Vendor,
+  year: number,
+  own: Folder | undefined,
+  choice: FolderChoice,
+): Promise<Folder> {
   // Refused before the chosen row is locked: the vendor's own row is already held, and taking a second folder row here
   // could wait on another request doing the same the other way round (vendor A with B's folder, vendor B with A's).
   if (own && own.id !== choice.useFolderId) {

@@ -70,15 +70,15 @@ describe('top bar', () => {
   it('shows every link to an admin', async () => {
     useFakeApi({ user: makeUser('admin', 'Ada Admin'), years: [], openBills: 0 });
     renderApp('/');
-    expect(await links()).toEqual(['Home', 'Open Bills', 'Trash', 'Users', 'Audit']);
+    expect(await links()).toEqual(['Home', 'Open Bills', 'Inbox', 'Trash', 'Users', 'Audit']);
     expect(screen.getByRole('banner')).toHaveTextContent('Manila');
     expect(screen.getByText('Ada Admin')).toBeInTheDocument();
   });
 
-  it('shows Open Bills and Trash to a filer', async () => {
+  it('shows Open Bills, Inbox and Trash to a filer', async () => {
     useFakeApi({ user: makeUser('filer'), years: [], openBills: 0 });
     renderApp('/');
-    expect(await links()).toEqual(['Home', 'Open Bills', 'Trash']);
+    expect(await links()).toEqual(['Home', 'Open Bills', 'Inbox', 'Trash']);
   });
 
   it('hides Open Bills from a viewer the server refuses, in the top bar and on Home', async () => {
@@ -97,13 +97,16 @@ describe('top bar', () => {
     expect(await screen.findByRole('link', { name: /Open Bills.*3/ })).toBeInTheDocument();
   });
 
-  it.each(['admin', 'filer', 'viewer'] as const)('gives a %s a Home link to the cabinet, marked as the current page on Home', async (role) => {
-    useFakeApi({ user: makeUser(role), years: [], openBills: 0 });
-    renderApp('/');
-    const home = await within(await screen.findByRole('navigation', { name: 'Main' })).findByRole('link', { name: 'Home' });
-    expect(home).toHaveAttribute('href', '/');
-    expect(home).toHaveAttribute('aria-current', 'page');
-  });
+  it.each(['admin', 'filer', 'viewer'] as const)(
+    'gives a %s a Home link to the cabinet, marked as the current page on Home',
+    async (role) => {
+      useFakeApi({ user: makeUser(role), years: [], openBills: 0 });
+      renderApp('/');
+      const home = await within(await screen.findByRole('navigation', { name: 'Main' })).findByRole('link', { name: 'Home' });
+      expect(home).toHaveAttribute('href', '/');
+      expect(home).toHaveAttribute('aria-current', 'page');
+    },
+  );
 
   it('does not mark Home as current on another page', async () => {
     useFakeApi({ user: makeUser('filer'), years: [], openBills: 0 });
@@ -125,7 +128,9 @@ describe('top bar', () => {
 describe('signing out when the server cannot be reached', () => {
   it('still ends the session on screen, whatever the server answers', async () => {
     useFakeApi({ user: makeUser('filer'), years: [], openBills: 0 });
-    server.use(http.post('/api/auth/logout', () => HttpResponse.json({ error: { code: 'INTERNAL', message: 'x', details: null } }, { status: 500 })));
+    server.use(
+      http.post('/api/auth/logout', () => HttpResponse.json({ error: { code: 'INTERNAL', message: 'x', details: null } }, { status: 500 })),
+    );
     const user = userEvent.setup();
     renderApp('/');
     await user.click(await screen.findByRole('button', { name: 'Sign out' }));

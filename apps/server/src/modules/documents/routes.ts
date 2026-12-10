@@ -1,20 +1,26 @@
 import type { FastifyInstance } from 'fastify';
 import multipart from '@fastify/multipart';
 import { z } from 'zod';
-import { clearHoldInput, fileDirectlyInput, patchDocumentInput, setHoldInput, setPermanentInput, uploadMeta, type UploadResult } from '@manila/shared';
+import {
+  clearHoldInput,
+  fileDirectlyInput,
+  patchDocumentInput,
+  setHoldInput,
+  setPermanentInput,
+  uploadMeta,
+  type UploadResult,
+} from '@manila/shared';
 import type { Db } from '../../db/client.ts';
 import { AppError } from '../../lib/errors.ts';
-import { MAX_UPLOAD_BYTES, openFile, putFile } from '../files/store.ts';
-import { storeOriginal, storeOriginals } from '../files/store-original.ts';
+import { MAX_UPLOAD_BYTES, openFile } from '../files/store.ts';
 import { moveToTrash } from '../trash/service.ts';
 import { fileDirectly } from './file-directly.ts';
 import { updateDocument } from './edit.ts';
 import { clearHold, setHold } from './hold.ts';
 import { setPermanent } from './permanent.ts';
-import { checkScan, checkScanPart, originOf } from './scan.ts';
-import { cleanFileName, createDocument, getDocumentFile } from './service.ts';
-import { makeSplitPart, partName } from './split.ts';
-import { earlierUpload } from './upload-key.ts';
+import { saveUpload } from './save-upload.ts';
+import { originOf } from './scan.ts';
+import { getDocumentFile } from './service.ts';
 
 const idParams = z.object({ id: z.uuid() });
 
@@ -54,32 +60,7 @@ export async function registerDocuments(app: FastifyInstance, db: Db, dataDir: s
       throw new AppError('VALIDATION', 'The details of this document could not be read.');
     }
     const meta = uploadMeta.parse(raw);
-    checkScanPart(meta);
-    // A scan is checked before anything is stored: a PDF that opens, not locked, 1 to 50 pages.
-    const pages = meta.source === 'scan' ? (await checkScan(file.buffer)).pages : null;
-    // A part of a PDF that holds several documents is made, in the guard, before anything is stored.
-    const part = meta.split ? await makeSplitPart(file.buffer, meta.split) : null;
-
-    // The file is saved first, so a bad file is refused before anything else happens. If the transaction below
-    // fails the stored copy stays, which is harmless (it is named by its fingerprint), but no document row is made.
-    const { sha256 } = await putFile(dataDir, file.buffer); // early refusal of a bad file; storeOriginal below saves it for real
-    const origin = originOf(meta, pages, sha256);
-    return db.transaction(async (tx): Promise<UploadResult> => {
-      // A repeat of an upload that was already saved (its reply was lost) gets that document back and saves nothing.
-      // The upload-key lock comes first, before the content lock that storeOriginal takes.
-      if (meta.uploadKey) {
-        const earlier = await earlierUpload(tx, ctx, meta.uploadKey, sha256, meta.split ?? null);
-        if (earlier) return { document: earlier, alreadySaved: true };
-      }
-      // Locks the content, then saves the file again, so a permanent delete in the Trash cannot remove it from under this row.
-      // A part keeps its original too: both are locked and saved, and the row records where the part came from.
-      if (part && meta.split) {
-        const [, stored] = await storeOriginals(tx, dataDir, [file.buffer, part]);
-        return { document: await createDocument(tx, ctx, stored!, partName(cleanFileName(file.name), meta.split.first, meta.split.last), meta, origin) };
-      }
-      const stored = await storeOriginal(tx, dataDir, file.buffer);
-      return { document: await createDocument(tx, ctx, stored, file.name, meta, origin) };
-    });
+    return saveUpload(db, ctx, dataDir, file, meta, ({ sha256, pages }) => originOf(meta, pages, sha256));
   });
 
   app.patch('/api/documents/:id', async (req) => {

@@ -76,11 +76,13 @@ export function AttachReceiptDialog({ vendorName, invoiceIds, creditMemoIds, onC
   return (
     <Dialog title="Attach receipt" onClose={onClose} locked={attach.busy}>
       <p>
-        Receipt for {vendorName}, paying {plural(invoiceIds.length, 'bill')}{less}. Add one receipt file for each payment.
+        Receipt for {vendorName}, paying {plural(invoiceIds.length, 'bill')}
+        {less}. Add one receipt file for each payment.
       </p>
       {waitingHere > 0 && (
         <p className="message message--note">
-          {vendorName} has {plural(waitingHere, 'receipt')} waiting. To use {waitingHere === 1 ? 'it' : 'one'}, close this window and choose Attach to bills on it.
+          {vendorName} has {plural(waitingHere, 'receipt')} waiting. To use {waitingHere === 1 ? 'it' : 'one'}, close this window and choose
+          Attach to bills on it.
         </p>
       )}
       {none && <p className="muted">The bills you ticked are no longer in Open Bills. Close this window and tick the bills again.</p>}
@@ -92,8 +94,15 @@ export function AttachReceiptDialog({ vendorName, invoiceIds, creditMemoIds, onC
         </p>
       )}
       <div className="dialog__actions">
-        <button type="button" className="button button--light" disabled={attach.busy} onClick={onClose}>Cancel</button>
-        <button type="button" className="button" disabled={none || uploads.entries.length === 0 || attach.busy} onClick={() => !attach.busy && attach.start({ invoiceIds, creditMemoIds })}>
+        <button type="button" className="button button--light" disabled={attach.busy} onClick={onClose}>
+          Cancel
+        </button>
+        <button
+          type="button"
+          className="button"
+          disabled={none || uploads.entries.length === 0 || attach.busy}
+          onClick={() => !attach.busy && attach.start({ invoiceIds, creditMemoIds })}
+        >
           {attach.busy ? 'Working…' : 'Attach and file'}
         </button>
       </div>

@@ -1,10 +1,17 @@
 import fastifyStatic from '@fastify/static';
 import type { FastifyInstance } from 'fastify';
 
+// The open email is a sandboxed srcdoc frame, which inherits this policy and can only tighten it. So the page allows style
+// attributes and the hash of the frame's one fixed <style> block (from inbox/html.ts; web.test.ts checks they match), never
+// any other inline <style>. Pictures stay 'self' and data: only.
+const FRAME_STYLE_HASH = "'sha256-ZzrulrFF+YlYqeInRirCUGDxWoErsQGDa5ZDi3HjhGM='";
+
 // The site runs over plain HTTP on the office network, so no HSTS and no upgrade-insecure-requests.
 const SECURITY_HEADERS: Record<string, string> = {
   'Content-Security-Policy':
-    "default-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
+    "default-src 'self'; img-src 'self' data:; " +
+    `style-src 'self' ${FRAME_STYLE_HASH}; style-src-attr 'unsafe-inline'; ` +
+    "object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
   'X-Content-Type-Options': 'nosniff',
   'Referrer-Policy': 'same-origin',
 };

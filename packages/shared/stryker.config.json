@@ -4,11 +4,7 @@
   "plugins": ["@stryker-mutator/vitest-runner"],
   "testRunner": "vitest",
   "coverageAnalysis": "perTest",
-  "mutate": [
-    "src/money.ts",
-    "src/amounts.ts",
-    "src/messages.ts"
-  ],
+  "mutate": ["src/money.ts", "src/amounts.ts", "src/messages.ts", "src/rehab.ts"],
   "reporters": ["clear-text", "progress", "html", "json"],
   "htmlReporter": { "fileName": "reports/mutation/mutation.html" },
   "jsonReporter": { "fileName": "reports/mutation/mutation.json" },

@@ -1,6 +1,6 @@
 {
   "name": "manila",
-  "version": "0.4.1",
+  "version": "0.5.0",
   "private": true,
   "type": "module",
   "packageManager": "pnpm@10.28.0",
@@ -13,11 +13,14 @@
     "build": "pnpm --filter @manila/web build",
     "e2e": "pnpm --filter @manila/web build && playwright test",
     "read-check": "pnpm --filter @manila/server read-check",
+    "mail-check": "pnpm --filter @manila/server mail-check",
     "mutation:server": "pnpm --filter @manila/server exec stryker run",
     "mutation:shared": "pnpm --filter @manila/shared exec stryker run",
     "mutation:web": "pnpm --filter @manila/web exec stryker run",
     "phone": "pnpm --filter @manila/web build:demo && node scripts/phone-preview.mjs",
-    "phone:setup": "playwright install webkit"
+    "phone:setup": "playwright install webkit",
+    "format": "prettier --write .",
+    "format:check": "prettier --check ."
   },
   "devDependencies": {
     "@playwright/test": "1.56.1",
@@ -26,6 +29,7 @@
     "@types/node": "^22.20.5",
     "fast-check": "4.10.2",
     "pdf-lib": "^1.17.1",
+    "prettier": "^3.10.2",
     "typescript": "^5.9.3"
   }
 }

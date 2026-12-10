@@ -28,7 +28,12 @@ function forgetOld(): void {
   }
 }
 
-export function cacheKeepReading(orgId: string, sha256: string, range: { first: number; last: number } | null, reading: CachedReading): void {
+export function cacheKeepReading(
+  orgId: string,
+  sha256: string,
+  range: { first: number; last: number } | null,
+  reading: CachedReading,
+): void {
   const key = keyOf(orgId, sha256, range);
   kept.delete(key); // a newer reading goes to the end
   kept.set(key, { at: cacheClock.now(), reading });

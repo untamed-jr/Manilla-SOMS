@@ -49,6 +49,10 @@ Plain English, matching the spec. Examples: "You've selected two receipts for th
 
 A single quiet line above the boxes says what Manila is doing; filled boxes carry a small **Read by Manila** tag under them, in the same pill style as other tags; **Suggested** uses the same pill. The split offer is a line of words with two ordinary buttons (**Make 2 separate documents**, **Keep as one document**). Manila never fills a box by surprise: the person always sees what was filled and can change it.
 
+## The Inbox tray (Plan 4)
+
+Two columns on a computer: the mail folders (Inbox first, then RECEIVED, then A to Z, each with its unread count), the list of emails and the open email. On a phone the folders become a picker at the top and an open email is its own view with **Back**. Each email row shows who, the subject, when, a paper clip when it has attachments, and a coloured label chip that opens the five labels with one tap; what Manila has done with it ("Filed", "Already filed, waiting to move", "Receipt saved, waiting to be attached") is a small tag in the same pill style as **Read by Manila**. An email with its own layout is shown in a locked frame with a thin border, never mixed into Manila's own page. **File this** and **Attach to bills** reuse the Add document window, with the file named instead of chosen. When the mailbox is down, a calm message and **Retry** replace the list; the rest of the app is untouched.
+
 ## Principles
 
 - Familiar to someone who files paper: nothing to relearn.

@@ -9,7 +9,13 @@ import { renderApp } from '../test/render.tsx';
 import { makeUser, useFakeApi, type FakeOptions } from '../test/server.ts';
 import { actionLabel } from '../auditActions.ts';
 
-const hold: BillHold = { askedBy: 'Maria in purchasing', notes: 'Credit expected', byUserId: 'id-admin', byName: 'Ada Admin', at: '2026-12-10T15:30:00.000Z' };
+const hold: BillHold = {
+  askedBy: 'Maria in purchasing',
+  notes: 'Credit expected',
+  byUserId: 'id-admin',
+  byName: 'Ada Admin',
+  at: '2026-12-10T15:30:00.000Z',
+};
 const bills = (held = false): FakeBill[] => [
   { vendorName: 'Palmwood', invoiceNumber: 'INV-100', docDate: '2026-12-18', totalCents: 421000, ...(held ? { hold } : {}) },
   { vendorName: 'Palmwood', invoiceNumber: 'INV-200', docDate: '2026-12-29', totalCents: 100050 },
@@ -114,8 +120,10 @@ describe('DO NOT PAY hold on Open Bills', () => {
     expect(screen.queryAllByRole('checkbox')).toHaveLength(0);
   });
 
-  it('shows the server\'s message when it still refuses a bill held a moment ago', async () => {
-    const { user, sent } = await openPage('filer', false, { receiptsWaiting: [{ vendorName: 'Palmwood', docDate: '2027-01-14', totalCents: 100050 }] });
+  it("shows the server's message when it still refuses a bill held a moment ago", async () => {
+    const { user, sent } = await openPage('filer', false, {
+      receiptsWaiting: [{ vendorName: 'Palmwood', docDate: '2027-01-14', totalCents: 100050 }],
+    });
     await user.click(await screen.findByRole('button', { name: /^Attach to bills/ }));
     const list = await screen.findByRole('list', { name: 'Open bills from Palmwood' });
     await user.click(within(list).getByRole('checkbox', { name: /INV-200/ }));
@@ -154,7 +162,9 @@ describe('File directly on a held bill', () => {
 
 describe('Attach to bills and the Trash', () => {
   it('never offers a held bill in Attach to bills', async () => {
-    const { user } = await openPage('filer', true, { receiptsWaiting: [{ vendorName: 'Palmwood', docDate: '2027-01-14', totalCents: 100050 }] });
+    const { user } = await openPage('filer', true, {
+      receiptsWaiting: [{ vendorName: 'Palmwood', docDate: '2027-01-14', totalCents: 100050 }],
+    });
     await user.click(await screen.findByRole('button', { name: /^Attach to bills/ }));
     const list = await screen.findByRole('list', { name: 'Open bills from Palmwood' });
     expect(within(list).getAllByRole('checkbox')).toHaveLength(1);
@@ -166,7 +176,9 @@ describe('Attach to bills and the Trash', () => {
     useFakeApi({
       user: makeUser('filer'),
       openBills: 0,
-      admin: { trash: { items: [trashItem({ id: 'held', hold }), trashItem({ id: 'plain', invoiceNumber: 'INV-5', originalName: 'plain.pdf' })] } },
+      admin: {
+        trash: { items: [trashItem({ id: 'held', hold }), trashItem({ id: 'plain', invoiceNumber: 'INV-5', originalName: 'plain.pdf' })] },
+      },
     });
     renderApp('/trash');
     await screen.findByRole('list', { name: 'Items in the Trash' });

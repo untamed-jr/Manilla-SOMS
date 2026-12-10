@@ -82,12 +82,19 @@ export function DocumentRow({ document: d, canFile, inBundle = false, actions, c
         <div className="doc__actions">
           {d.type === 'misc' && (
             <label className="check">
-              <input type="checkbox" checked={d.permanent} disabled={permanent.isPending} onChange={(e) => (e.target.checked ? permanent.mutate({ permanent: true }) : setRemoving('first'))} />
+              <input
+                type="checkbox"
+                checked={d.permanent}
+                disabled={permanent.isPending}
+                onChange={(e) => (e.target.checked ? permanent.mutate({ permanent: true }) : setRemoving('first'))}
+              />
               <span>Permanent</span>
             </label>
           )}
           {edit}
-          <button type="button" className="button button--light" onClick={() => setAsking(true)}>Move to Trash</button>
+          <button type="button" className="button button--light" onClick={() => setAsking(true)}>
+            Move to Trash
+          </button>
         </div>
       )}
       {(actions || (inBundle && edit)) && (
@@ -97,13 +104,21 @@ export function DocumentRow({ document: d, canFile, inBundle = false, actions, c
         </div>
       )}
       {/* While the removal question is open it shows the refusal itself, so the row stays quiet. */}
-      {permanent.error && removing === null && <p role="alert" className="message message--error">{permanent.error.message}</p>}
+      {permanent.error && removing === null && (
+        <p role="alert" className="message message--error">
+          {permanent.error.message}
+        </p>
+      )}
       {removing === 'first' && (
         <Dialog title="Remove the Permanent tag?" onClose={closeRemoval} initialFocus={firstNo}>
           <p>This document will stop appearing in later years.</p>
           <div className="dialog__actions">
-            <button ref={firstNo} type="button" className="button button--light" onClick={() => setRemoving(null)}>Cancel</button>
-            <button type="button" className="button" onClick={() => setRemoving('sure')}>Continue</button>
+            <button ref={firstNo} type="button" className="button button--light" onClick={() => setRemoving(null)}>
+              Cancel
+            </button>
+            <button type="button" className="button" onClick={() => setRemoving('sure')}>
+              Continue
+            </button>
           </div>
         </Dialog>
       )}

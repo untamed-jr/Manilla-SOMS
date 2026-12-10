@@ -3,7 +3,14 @@ export { ERROR_CODES, type ErrorCode } from './errors.ts';
 export { ROLES, type Role } from './roles.ts';
 export { normalizeInvoiceNumber, normalizeVendorName } from './normalize.ts';
 export * from './schemas.ts';
-export { compareOpenBillRows, compareOpenBills, compareVendorNames, naturalCompare, type OpenBillKey, type OpenBillRowKey } from './sort.ts';
+export {
+  compareOpenBillRows,
+  compareOpenBills,
+  compareVendorNames,
+  naturalCompare,
+  type OpenBillKey,
+  type OpenBillRowKey,
+} from './sort.ts';
 export { creditMemoCents, formatCents, MAX_CENTS, MIN_CENTS, parseAmountCents, sumCents, totalSignAllowed } from './money.ts';
 export {
   amountMismatchMessage,
@@ -33,6 +40,32 @@ export {
   splitOfferMessage,
   splitStoppedMessage,
   ACCEPT_SUGGESTIONS_LABEL,
+  DELETE_ALREADY_THERE_MESSAGE,
+  DELETE_FOREVER_CONFIRM,
+  DELETE_FOREVER_REFUSED_MESSAGE,
+  deleteConfirm,
+  FORWARD_FAILED_MESSAGE,
+  FORWARD_TOO_LARGE_MESSAGE,
+  MOVE_FOLDER_UNKNOWN_MESSAGE,
+  MOVE_SAME_FOLDER_MESSAGE,
+  NO_DELETED_ITEMS_MESSAGE,
+  REHAB_ADDRESS_NOT_SET_MESSAGE,
+  REHAB_NOT_AN_INVOICE_MESSAGE,
+  rehabPrompt,
+  ATTACHMENT_NOT_IN_EMAIL_MESSAGE,
+  ATTACHMENT_TOO_LARGE_MESSAGE,
+  EMAIL_ALREADY_FILED_MESSAGE,
+  EMAIL_MOVED_MESSAGE,
+  FILED_TAG,
+  MAILBOX_INCOMPLETE_MESSAGE,
+  MAILBOX_NOT_SET_UP_MESSAGE,
+  MAILBOX_UNAVAILABLE_MESSAGE,
+  EMAIL_ITSELF_HAS_ATTACHMENTS_MESSAGE,
+  EMAIL_ITSELF_KINDS_MESSAGE,
+  EMAIL_PDF_CUT_LINE,
+  RECEIPT_WAITING_TAG,
+  TEXT_CUT_MESSAGE,
+  WAITING_TO_MOVE_TAG,
   READING_MESSAGE,
   SCAN_NOT_PDF_MESSAGE,
   SCAN_PART_LABEL_TOO_LONG_MESSAGE,
@@ -48,5 +81,33 @@ export { bundleAmounts, type BundleAmounts } from './amounts.ts';
 export type { ApiErrorBody, FolderDetail, FolderListItem, SessionUser, UploadResult, YearSummary } from './api-types.ts';
 export { MAX_PHOTO_PIXELS, MAX_SCAN_PAGES, MAX_SCAN_PARTS, MAX_UPLOAD_BYTES } from './limits.ts';
 export { MAX_PART_LABEL_LENGTH, partLabel } from './scan-parts.ts';
+export { isRehabPo, rehabSubject } from './rehab.ts';
+export { INBOX_PAGE_SIZE, MAIL_LABELS, MAIL_LABEL_WORDS, type MailLabel } from './mail-labels.ts';
 export { DOCUMENT_TYPES, OTHER_DOCUMENT_SUGGESTIONS, type DocumentType } from './document-types.ts';
 export { readRequest, type ReadFields, type ReadPart, type ReadRequest, type Reading, type ReadType } from './reading.ts';
+export {
+  attachmentQuery,
+  deleteEmailsBody,
+  emailQuery,
+  emailRefBody,
+  emailsQuery,
+  fileFromEmailInput,
+  forwardEmailBody,
+  forwardRehabBody,
+  labelBody,
+  MAIL_ACTION_MAX_EMAILS,
+  moveEmailsBody,
+  readFromEmailBody,
+  type AttachmentsFiled,
+  type EmailAfterFiling,
+  type EmailHtml,
+  type FileFromEmailInput,
+  type FileFromEmailResult,
+  type InboxStatus,
+  type MailActionResult,
+  type MailAttachment,
+  type MailFolder,
+  type MailRef,
+  type TrayEmail,
+  type TrayEmailOpen,
+} from './inbox.ts';

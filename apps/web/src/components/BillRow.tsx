@@ -34,7 +34,10 @@ export function BillRow({ bill, canFile, ticked, onTick, onFiled, onSaved }: Pro
   const direct = useConfirmFlow(
     async (flags: ConfirmFlags, answer: { howSettled?: string }) => {
       try {
-        return await api.post<{ document: DocumentDto; folder: { title: string; year: number } }>(`/api/documents/${bill.id}/file-directly`, { ...flags, ...answer });
+        return await api.post<{ document: DocumentDto; folder: { title: string; year: number } }>(
+          `/api/documents/${bill.id}/file-directly`,
+          { ...flags, ...answer },
+        );
       } catch (e) {
         // Someone may have just put a hold on it: read the list again so the row shows it.
         if (e instanceof ApiError && e.code === 'BILL_ON_HOLD') await refresh().catch(() => undefined);
@@ -63,7 +66,14 @@ export function BillRow({ bill, canFile, ticked, onTick, onFiled, onSaved }: Pro
     <li className={canFile ? 'bill' : 'bill bill--plain'}>
       {canFile && (
         <label className="bill__tick">
-          <input type="checkbox" aria-label={`Select ${name}`} aria-describedby={hold ? holdId : undefined} disabled={hold !== null} checked={ticked && !hold} onChange={(e) => onTick(e.target.checked)} />
+          <input
+            type="checkbox"
+            aria-label={`Select ${name}`}
+            aria-describedby={hold ? holdId : undefined}
+            disabled={hold !== null}
+            checked={ticked && !hold}
+            onChange={(e) => onTick(e.target.checked)}
+          />
         </label>
       )}
       {/* A click handler for convenience only: the tick box beside it does the same for keyboards and screen readers. */}
@@ -71,16 +81,30 @@ export function BillRow({ bill, canFile, ticked, onTick, onFiled, onSaved }: Pro
         {credit ? <span className="tag">Credit memo</span> : <span className="bill__number mono">{number}</span>}
         <dl className="facts">
           {credit && bill.invoiceNumber && (
-            <div className="facts__item"><dt>Credit memo number</dt><dd className="mono">{bill.invoiceNumber}</dd></div>
+            <div className="facts__item">
+              <dt>Credit memo number</dt>
+              <dd className="mono">{bill.invoiceNumber}</dd>
+            </div>
           )}
           {bill.docDate && (
-            <div className="facts__item"><dt>{credit ? 'Credit memo date' : 'Invoice date'}</dt><dd>{formatDate(bill.docDate)}</dd></div>
+            <div className="facts__item">
+              <dt>{credit ? 'Credit memo date' : 'Invoice date'}</dt>
+              <dd>{formatDate(bill.docDate)}</dd>
+            </div>
           )}
           {bill.poNumber && (
-            <div className="facts__item"><dt>PO number</dt><dd className="mono">{bill.poNumber}</dd></div>
+            <div className="facts__item">
+              <dt>PO number</dt>
+              <dd className="mono">{bill.poNumber}</dd>
+            </div>
           )}
           {bill.totalCents !== null && (
-            <div className="facts__item"><dt>Total</dt><dd className="mono"><Amount cents={bill.totalCents} /></dd></div>
+            <div className="facts__item">
+              <dt>Total</dt>
+              <dd className="mono">
+                <Amount cents={bill.totalCents} />
+              </dd>
+            </div>
           )}
         </dl>
         <SplitFrom document={bill} canOpen={canFile} />
@@ -88,7 +112,11 @@ export function BillRow({ bill, canFile, ticked, onTick, onFiled, onSaved }: Pro
       </div>
       <div className="bill__actions">
         <a href={fileHref(`/api/documents/${bill.id}/file`)} target={fileLinkTarget()} rel="noopener noreferrer" className="bill__link">
-          Open original<span className="sr-only"> of {name} {fileLinkNote()}</span>
+          Open original
+          <span className="sr-only">
+            {' '}
+            of {name} {fileLinkNote()}
+          </span>
         </a>
         {canFile && (
           <>
@@ -118,7 +146,11 @@ export function BillRow({ bill, canFile, ticked, onTick, onFiled, onSaved }: Pro
           </>
         )}
       </div>
-      {direct.error && <p role="alert" className="message message--error">{direct.error.message}</p>}
+      {direct.error && (
+        <p role="alert" className="message message--error">
+          {direct.error.message}
+        </p>
+      )}
       {direct.dialog}
       {asking === 'direct' && hold && (
         <HowSettledDialog
@@ -169,4 +201,3 @@ export function BillRow({ bill, canFile, ticked, onTick, onFiled, onSaved }: Pro
     </li>
   );
 }
-

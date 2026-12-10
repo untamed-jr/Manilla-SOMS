@@ -45,7 +45,13 @@ export async function listFolderItems(db: Db, ctx: Ctx, folderId: string): Promi
   const created = new Map(heads.map((h) => [h.id, h.createdAt]));
 
   const entries: { item: FolderItem; createdAt: Date; id: string }[] = [
-    ...(await loadBundles(db, ctx, heads.map((h) => h.id))).map((bundle) => ({
+    ...(
+      await loadBundles(
+        db,
+        ctx,
+        heads.map((h) => h.id),
+      )
+    ).map((bundle) => ({
       item: { kind: 'bundle' as const, sortDate: bundle.receiptDate, bundle },
       createdAt: created.get(bundle.id)!,
       id: bundle.id,

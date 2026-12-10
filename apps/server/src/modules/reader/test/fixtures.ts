@@ -41,7 +41,10 @@ export const INVOICE_PAGES: Placed[][] = [
     { text: 'Nitrile gloves, medium', x: 72, top: 120 },
     { text: '112.50', x: 400, top: 120 },
   ],
-  [{ text: 'Total Invoice', x: 72, top: 100, bold: true }, { text: '$412.00', x: 400, top: 100, bold: true }],
+  [
+    { text: 'Total Invoice', x: 72, top: 100, bold: true },
+    { text: '$412.00', x: 400, top: 100, bold: true },
+  ],
 ];
 
 /**
@@ -53,8 +56,13 @@ export async function drawPages(pages: Placed[][]): Promise<Buffer> {
   const logo = await pdf.embedJpg(new Uint8Array(PHOTO));
   for (const items of pages) {
     const page = pdf.addPage([612, 792]);
-    for (const it of items.filter((i) => i.text === '[logo]')) page.drawImage(logo, { x: it.x, y: 792 - it.top - 40, width: 120, height: 40 });
-    draw(page, { regular, bold }, items.filter((i) => i.text !== '[logo]'));
+    for (const it of items.filter((i) => i.text === '[logo]'))
+      page.drawImage(logo, { x: it.x, y: 792 - it.top - 40, width: 120, height: 40 });
+    draw(
+      page,
+      { regular, bold },
+      items.filter((i) => i.text !== '[logo]'),
+    );
   }
   return Buffer.from(await pdf.save());
 }
@@ -109,7 +117,8 @@ export async function manyWords(count: number): Promise<Buffer> {
   const page = pdf.addPage([612, 792]);
   const perLine = 20;
   const lines: string[] = [];
-  for (let i = 0; i < count; i += perLine) lines.push(Array.from({ length: Math.min(perLine, count - i) }, (_, j) => `w${i + j}`).join(' '));
+  for (let i = 0; i < count; i += perLine)
+    lines.push(Array.from({ length: Math.min(perLine, count - i) }, (_, j) => `w${i + j}`).join(' '));
   lines.forEach((line, i) => page.drawText(line, { x: 10, y: 780 - (i % 90) * 8, size: 4, font: regular }));
   return Buffer.from(await pdf.save());
 }
@@ -166,11 +175,19 @@ export function ownerPasswordOnlyPdf(): Buffer {
   let at = parts[0]!.length;
   objects.forEach((body, i) => {
     offsets.push(at);
-    const chunk = Buffer.concat([Buffer.from(`${i + 1} 0 obj\n`), Buffer.isBuffer(body) ? body : Buffer.from(body), Buffer.from('\nendobj\n')]);
+    const chunk = Buffer.concat([
+      Buffer.from(`${i + 1} 0 obj\n`),
+      Buffer.isBuffer(body) ? body : Buffer.from(body),
+      Buffer.from('\nendobj\n'),
+    ]);
     parts.push(chunk);
     at += chunk.length;
   });
   const xref = `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n${offsets.map((x) => `${String(x).padStart(10, '0')} 00000 n \n`).join('')}`;
-  parts.push(Buffer.from(`${xref}trailer\n<< /Size ${objects.length + 1} /Root 1 0 R /Encrypt 6 0 R /ID [${hex(id)} ${hex(id)}] >>\nstartxref\n${at}\n%%EOF\n`));
+  parts.push(
+    Buffer.from(
+      `${xref}trailer\n<< /Size ${objects.length + 1} /Root 1 0 R /Encrypt 6 0 R /ID [${hex(id)} ${hex(id)}] >>\nstartxref\n${at}\n%%EOF\n`,
+    ),
+  );
   return Buffer.concat(parts);
 }

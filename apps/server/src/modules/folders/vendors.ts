@@ -35,7 +35,10 @@ export async function findVendor(tx: Tx | Db, ctx: Ctx, name: string): Promise<V
 
 /** Up to three of this organization's vendors spelled close to `key`, for the vendor question. */
 async function closeVendors(tx: Tx, ctx: Ctx, key: string): Promise<{ id: string; name: string }[]> {
-  const rows = await tx.select({ id: vendors.id, name: vendors.name, key: vendors.nameKey }).from(vendors).where(eq(vendors.organizationId, ctx.orgId));
+  const rows = await tx
+    .select({ id: vendors.id, name: vendors.name, key: vendors.nameKey })
+    .from(vendors)
+    .where(eq(vendors.organizationId, ctx.orgId));
   const aliases = await tx
     .select({ vendorId: vendorAliases.vendorId, key: vendorAliases.aliasKey })
     .from(vendorAliases)
@@ -112,8 +115,7 @@ export async function addVendorAlias(tx: Tx, ctx: Ctx, vendorId: string, title: 
       .where(and(eq(vendorAliases.organizationId, ctx.orgId), eq(vendorAliases.aliasKey, key)));
     return byAlias?.id;
   };
-  const refuse = () =>
-    new AppError('VALIDATION', `"${title}" is already used by another vendor. Choose a different name.`);
+  const refuse = () => new AppError('VALIDATION', `"${title}" is already used by another vendor. Choose a different name.`);
   await lockVendorKey(tx, ctx, key);
   const current = await owner();
   if (current === vendorId) return null;

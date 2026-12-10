@@ -25,19 +25,32 @@ function upload(meta: unknown, who: Pick<Who, 'inject'> = filer) {
   const boundary = '----manilafile';
   const payload = Buffer.concat([
     Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="meta"\r\n\r\n${JSON.stringify(meta)}\r\n`),
-    Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="bill.pdf"\r\nContent-Type: application/pdf\r\n\r\n`),
+    Buffer.from(
+      `--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="bill.pdf"\r\nContent-Type: application/pdf\r\n\r\n`,
+    ),
     PDF,
     Buffer.from(`\r\n--${boundary}--\r\n`),
   ]);
-  return who.inject({ method: 'POST', url: '/api/documents', payload, headers: { 'content-type': `multipart/form-data; boundary=${boundary}` } });
+  return who.inject({
+    method: 'POST',
+    url: '/api/documents',
+    payload,
+    headers: { 'content-type': `multipart/form-data; boundary=${boundary}` },
+  });
 }
 
 async function addVendor(name: string) {
-  const [v] = await t.db.insert(vendors).values({ organizationId: TEST_ORG_ID, name, nameKey: normalizeVendorName(name) }).returning();
+  const [v] = await t.db
+    .insert(vendors)
+    .values({ organizationId: TEST_ORG_ID, name, nameKey: normalizeVendorName(name) })
+    .returning();
   return v!;
 }
 async function addFolder(year: number, title: string, vendorId: string | null, status: 'open' | 'closed' = 'open') {
-  await t.db.insert(years).values({ organizationId: TEST_ORG_ID, year, status }).onConflictDoUpdate({ target: [years.organizationId, years.year], set: { status } });
+  await t.db
+    .insert(years)
+    .values({ organizationId: TEST_ORG_ID, year, status })
+    .onConflictDoUpdate({ target: [years.organizationId, years.year], set: { status } });
   const [f] = await t.db.insert(folders).values({ organizationId: TEST_ORG_ID, year, title, vendorId }).returning();
   return f!;
 }
@@ -113,7 +126,9 @@ describe('filing away a dollar amount when a document is added', () => {
     expect(noText.statusCode).toBe(400);
     expect(code(noText)).toBe('VALIDATION');
     expect((await upload(inv({ confirmFileWithAmount: true, noPaymentReason: { code: 'other', text: '   ' } }))).statusCode).toBe(400);
-    expect((await upload(inv({ confirmFileWithAmount: true, noPaymentReason: { code: 'other', text: 'x'.repeat(121) } }))).statusCode).toBe(400);
+    expect((await upload(inv({ confirmFileWithAmount: true, noPaymentReason: { code: 'other', text: 'x'.repeat(121) } }))).statusCode).toBe(
+      400,
+    );
     expect(await allDocs()).toHaveLength(0);
   });
 
@@ -198,7 +213,13 @@ describe('File directly from Open Bills', () => {
     const done = await fileDirectly(d.id, { ...REFUND, confirmCreateFolder: true });
     expect(done.statusCode).toBe(200);
     const [folder] = await t.db.select().from(folders);
-    expect(done.json().document).toMatchObject({ id: d.id, location: 'folder', folderId: folder!.id, noPayment: true, noPaymentReason: { code: 'card_refund' } });
+    expect(done.json().document).toMatchObject({
+      id: d.id,
+      location: 'folder',
+      folderId: folder!.id,
+      noPayment: true,
+      noPaymentReason: { code: 'card_refund' },
+    });
     expect(folder).toMatchObject({ year: 2027, title: 'Palmwood', vendorId });
     // The answer names the folder the bill went into, so the screen can say where it is.
     expect(done.json().folder).toEqual({ id: folder!.id, title: 'Palmwood', year: 2027 });
@@ -212,13 +233,18 @@ describe('File directly from Open Bills', () => {
     await addFolder(2027, 'Palmwood', vendorId);
     const memo = await openBill({ type: 'credit_memo', invoiceNumber: 'CM-7', invoiceNumberKey: 'CM7', totalCents: -1500 });
     expect(code(await fileDirectly(memo.id))).toBe('FILE_WITH_AMOUNT');
-    const res = await fileDirectly(memo.id, { confirmFileWithAmount: true, noPaymentReason: { code: 'other', text: 'Used on the next order' } });
+    const res = await fileDirectly(memo.id, {
+      confirmFileWithAmount: true,
+      noPaymentReason: { code: 'other', text: 'Used on the next order' },
+    });
     expect(res.json().document).toMatchObject({ location: 'folder', noPaymentReason: { code: 'other', text: 'Used on the next order' } });
     const zero = await openBill({ invoiceNumber: '0', invoiceNumberKey: '0', totalCents: 0 });
     const z = await fileDirectly(zero.id);
     expect(z.statusCode).toBe(200);
     expect(z.json().document).toMatchObject({ location: 'folder', noPayment: true, noPaymentReason: null });
-    const summaries = (await t.db.select().from(auditEntries).where(eq(auditEntries.action, 'document.file_directly'))).map((e) => e.summary);
+    const summaries = (await t.db.select().from(auditEntries).where(eq(auditEntries.action, 'document.file_directly'))).map(
+      (e) => e.summary,
+    );
     expect(summaries).toContain(`${filer.ctx.user.name} filed credit memo CM-7 from Palmwood directly, no payment: Used on the next order`);
     expect(summaries).toContain(`${filer.ctx.user.name} filed invoice 0 from Palmwood directly, no payment`);
   });
@@ -227,7 +253,10 @@ describe('File directly from Open Bills', () => {
     const all = { ...REFUND, confirmCreateFolder: true, confirmUnarchive: true };
     const receipt = await openBill({ type: 'receipt', invoiceNumber: null, invoiceNumberKey: null, location: 'unattached' });
     const f = await addFolder(2027, 'Palmwood', vendorId);
-    const [b] = await t.db.insert(bundles).values({ organizationId: TEST_ORG_ID, vendorId, folderId: f.id, createdBy: filer.ctx.user.id }).returning();
+    const [b] = await t.db
+      .insert(bundles)
+      .values({ organizationId: TEST_ORG_ID, vendorId, folderId: f.id, createdBy: filer.ctx.user.id })
+      .returning();
     const bundled = await openBill({ location: 'bundle', bundleId: b!.id });
     const filed = await openBill({ location: 'folder', folderId: f.id, noPayment: true, totalCents: 0 });
     for (const d of [receipt, bundled, filed]) {
@@ -235,7 +264,10 @@ describe('File directly from Open Bills', () => {
       expect(res.statusCode).toBe(409);
       expect(code(res)).toBe('INVOICE_NOT_OPEN');
     }
-    expect((await t.db.select().from(documents).where(eq(documents.id, bundled.id)))[0]).toMatchObject({ location: 'bundle', noPayment: false });
+    expect((await t.db.select().from(documents).where(eq(documents.id, bundled.id)))[0]).toMatchObject({
+      location: 'bundle',
+      noPayment: false,
+    });
   });
 
   it('refuses a bill made before totals were required, and one with no vendor or date, even with every answer given', async () => {
@@ -243,7 +275,10 @@ describe('File directly from Open Bills', () => {
     const noTotal = await openBill({ invoiceNumber: '123', invoiceNumberKey: '123', totalCents: null });
     const res = await fileDirectly(noTotal.id, all);
     expect(res.statusCode).toBe(400);
-    expect(res.json().error).toMatchObject({ code: 'VALIDATION', message: 'Invoice 123 from Palmwood has no total. Add it with Edit details, then try again.' });
+    expect(res.json().error).toMatchObject({
+      code: 'VALIDATION',
+      message: 'Invoice 123 from Palmwood has no total. Add it with Edit details, then try again.',
+    });
     for (const o of [{ vendorId: null }, { docDate: null }]) {
       const d = await openBill({ invoiceNumber: 'X', invoiceNumberKey: 'X', ...o });
       const r = await fileDirectly(d.id, all);
@@ -268,7 +303,13 @@ describe('File directly from Open Bills', () => {
     const [theirVendor] = await t.db.insert(vendors).values({ organizationId: org!.id, name: 'Palmwood', nameKey: 'palmwood' }).returning();
     const [theirs] = await t.db
       .insert(documents)
-      .values({ ...(await t.db.select().from(documents).where(eq(documents.id, d.id)))[0]!, id: undefined, organizationId: org!.id, vendorId: theirVendor!.id, docDate: '2027-01-01' })
+      .values({
+        ...(await t.db.select().from(documents).where(eq(documents.id, d.id)))[0]!,
+        id: undefined,
+        organizationId: org!.id,
+        vendorId: theirVendor!.id,
+        docDate: '2027-01-01',
+      })
       .returning();
     expect((await fileDirectly(theirs!.id, all)).statusCode).toBe(404);
     expect((await fileDirectly('00000000-0000-4000-8000-0000000000ff', all)).statusCode).toBe(404);

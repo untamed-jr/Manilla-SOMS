@@ -24,7 +24,10 @@ const vendorIds = new Map<string, string>();
 async function vendor(name: string, orgId = TEST_ORG_ID): Promise<string> {
   const k = `${orgId}:${name}`;
   if (!vendorIds.has(k)) {
-    const [v] = await t.db.insert(vendors).values({ organizationId: orgId, name, nameKey: normalizeVendorName(name) }).returning();
+    const [v] = await t.db
+      .insert(vendors)
+      .values({ organizationId: orgId, name, nameKey: normalizeVendorName(name) })
+      .returning();
     vendorIds.set(k, v!.id);
   }
   return vendorIds.get(k)!;
@@ -81,12 +84,16 @@ const post = (payload: Record<string, unknown>, who: Pick<Who, 'inject'> = filer
   who.inject({ method: 'POST', url: '/api/bundles', payload: { ...FOLDER, ...payload } });
 const addReceipt = (id: string, payload: Record<string, unknown>, who: Pick<Who, 'inject'> = filer) =>
   who.inject({ method: 'POST', url: `/api/bundles/${id}/receipts`, payload: { ...FOLDER, ...payload } });
-const replace = (id: string, receiptId: string, newReceiptId: string, who: Pick<Who, 'inject'> = filer, extra: Record<string, unknown> = {}) =>
-  who.inject({ method: 'PUT', url: `/api/bundles/${id}/receipts/${receiptId}`, payload: { ...FOLDER, newReceiptId, ...extra } });
+const replace = (
+  id: string,
+  receiptId: string,
+  newReceiptId: string,
+  who: Pick<Who, 'inject'> = filer,
+  extra: Record<string, unknown> = {},
+) => who.inject({ method: 'PUT', url: `/api/bundles/${id}/receipts/${receiptId}`, payload: { ...FOLDER, newReceiptId, ...extra } });
 const unfile = (id: string, who: Pick<Who, 'inject'> = filer) => who.inject({ method: 'POST', url: `/api/bundles/${id}/unfile` });
 const getBundle = (id: string, who: Pick<Who, 'inject'> = filer) => who.inject({ method: 'GET', url: `/api/bundles/${id}` });
-const items = (folderId: string, who: Pick<Who, 'inject'> = filer) =>
-  who.inject({ method: 'GET', url: `/api/folders/${folderId}/items` });
+const items = (folderId: string, who: Pick<Who, 'inject'> = filer) => who.inject({ method: 'GET', url: `/api/folders/${folderId}/items` });
 
 const row = async (id: string) => (await t.db.select().from(documents).where(eq(documents.id, id)))[0]!;
 const bundleCount = async () => (await t.db.select().from(bundles)).length;
@@ -107,7 +114,9 @@ async function vendorFolder(name: string, year: number) {
 
 /** One invoice and one receipt for Palmwood, bundled. Returns the bundle and the ids used. */
 async function bundle(o: { invoiceDate?: string; paymentDate?: string; number?: string; cents?: number } = {}) {
-  const i = await invoice(o.number ?? `INV-${Math.random().toString(36).slice(2, 8)}`, o.invoiceDate ?? '2026-12-18', { cents: o.cents ?? 0 });
+  const i = await invoice(o.number ?? `INV-${Math.random().toString(36).slice(2, 8)}`, o.invoiceDate ?? '2026-12-18', {
+    cents: o.cents ?? 0,
+  });
   const r = await receipt(o.paymentDate ?? '2027-01-05', { cents: o.cents ?? 0 });
   const res = await post({ invoiceIds: [i], receiptIds: [r] });
   expect(res.statusCode).toBe(200);
@@ -159,30 +168,33 @@ describe('creating a bundle', () => {
   });
 
   // Skipped under mutation testing only: Stryker runs tests in worker threads, where changing TZ has no effect.
-  it.skipIf(process.env.STRYKER_MUTATOR_WORKER !== undefined)('gives the same years with TZ=Pacific/Honolulu and TZ=Asia/Tokyo', async () => {
-    const original = process.env.TZ;
-    try {
-      for (const [tz, offset] of [
-        ['Pacific/Honolulu', 600],
-        ['Asia/Tokyo', -540],
-      ] as const) {
-        process.env.TZ = tz;
-        // Proves the switch took effect in this process before the service runs.
-        expect(new Date(Date.UTC(2027, 0, 1)).getTimezoneOffset()).toBe(offset);
-        const b1 = await bundle({ invoiceDate: '2026-12-18', paymentDate: '2027-01-01' });
-        const b2 = await bundle({ invoiceDate: '2026-12-18', paymentDate: '2026-12-31' });
-        expect([tz, b1.year, b1.receiptDate]).toEqual([tz, 2027, '2027-01-01']);
-        expect([tz, b2.year, b2.receiptDate]).toEqual([tz, 2026, '2026-12-31']);
-        // Adding the other year's receipt later moves the bundle, again by the text of the date.
-        const r = await receipt('2026-12-31');
-        const moved = await addReceipt(b1.id, { receiptId: r, invoiceIds: [], confirmMultipleReceipts: true });
-        expect([tz, moved.json().bundle.year]).toEqual([tz, 2026]);
+  it.skipIf(process.env.STRYKER_MUTATOR_WORKER !== undefined)(
+    'gives the same years with TZ=Pacific/Honolulu and TZ=Asia/Tokyo',
+    async () => {
+      const original = process.env.TZ;
+      try {
+        for (const [tz, offset] of [
+          ['Pacific/Honolulu', 600],
+          ['Asia/Tokyo', -540],
+        ] as const) {
+          process.env.TZ = tz;
+          // Proves the switch took effect in this process before the service runs.
+          expect(new Date(Date.UTC(2027, 0, 1)).getTimezoneOffset()).toBe(offset);
+          const b1 = await bundle({ invoiceDate: '2026-12-18', paymentDate: '2027-01-01' });
+          const b2 = await bundle({ invoiceDate: '2026-12-18', paymentDate: '2026-12-31' });
+          expect([tz, b1.year, b1.receiptDate]).toEqual([tz, 2027, '2027-01-01']);
+          expect([tz, b2.year, b2.receiptDate]).toEqual([tz, 2026, '2026-12-31']);
+          // Adding the other year's receipt later moves the bundle, again by the text of the date.
+          const r = await receipt('2026-12-31');
+          const moved = await addReceipt(b1.id, { receiptId: r, invoiceIds: [], confirmMultipleReceipts: true });
+          expect([tz, moved.json().bundle.year]).toEqual([tz, 2026]);
+        }
+      } finally {
+        if (original === undefined) delete process.env.TZ;
+        else process.env.TZ = original;
       }
-    } finally {
-      if (original === undefined) delete process.env.TZ;
-      else process.env.TZ = original;
-    }
-  });
+    },
+  );
 
   it('never builds a Date from a calendar date', async () => {
     const RealDate = globalThis.Date;
@@ -594,7 +606,9 @@ describe('changing a bundle', () => {
     expect((await getBundle(b.id, viewer)).statusCode).toBe(200);
     expect((await items(b.folderId, viewer)).statusCode).toBe(200);
     expect((await t.app.inject({ method: 'GET', url: `/api/bundles/${b.id}` })).statusCode).toBe(401);
-    expect((await t.app.inject({ method: 'POST', url: '/api/bundles', payload: { invoiceIds: [i], receiptIds: [r] } })).statusCode).toBe(401);
+    expect((await t.app.inject({ method: 'POST', url: '/api/bundles', payload: { invoiceIds: [i], receiptIds: [r] } })).statusCode).toBe(
+      401,
+    );
   });
 
   it('lets an admin bundle and unfile too', async () => {
@@ -632,7 +646,7 @@ describe('changing a bundle', () => {
 });
 
 describe('organization isolation', () => {
-  it('keeps another organization\'s documents, bundles and folders out of reach', async () => {
+  it("keeps another organization's documents, bundles and folders out of reach", async () => {
     const [org] = await t.db.insert(organizations).values({ name: 'Other Co' }).returning();
     const [user] = await t.db
       .insert(users)
@@ -672,7 +686,7 @@ describe('organization isolation', () => {
     }
     expect((await row(theirInvoice)).location).toBe('open_bills');
     expect((await row(theirReceipt)).location).toBe('unattached');
-    expect((await t.db.select().from(bundles).where(eq(bundles.id, theirBundle!.id)))).toHaveLength(1);
+    expect(await t.db.select().from(bundles).where(eq(bundles.id, theirBundle!.id))).toHaveLength(1);
   });
 });
 
@@ -820,7 +834,12 @@ describe('credit memos in bundles', () => {
     const cm9 = await creditMemo('CM-9', '2026-12-01', { cents: -1000 });
     const late = await receipt('2027-01-05', { cents: 1000 });
     const early = await receipt('2027-01-03', { cents: 2000 });
-    const res = await post({ invoiceIds: [i7, i99], creditMemoIds: [cm10, cm2, cm9], receiptIds: [late, early], confirmMultipleReceipts: true });
+    const res = await post({
+      invoiceIds: [i7, i99],
+      creditMemoIds: [cm10, cm2, cm9],
+      receiptIds: [late, early],
+      confirmMultipleReceipts: true,
+    });
     expect(res.statusCode).toBe(200);
     const b = res.json().bundle;
     expect(ids(b.receipts)).toEqual([early, late]);
@@ -857,7 +876,8 @@ describe('credit memos in bundles', () => {
     expect(res.statusCode).toBe(409);
     expect(res.json().error).toMatchObject({
       code: 'AMOUNT_MISMATCH',
-      message: 'The receipt says $4,210.50, but the bills you ticked come to $4,000.50 (invoices $4,500.50 minus credits $500.00). Attach anyway?',
+      message:
+        'The receipt says $4,210.50, but the bills you ticked come to $4,000.50 (invoices $4,500.50 minus credits $500.00). Attach anyway?',
       details: { receiptCents: 421050, invoicesCents: 450050, creditsCents: 50000 },
     });
     // Nothing was made while asking.
@@ -922,7 +942,10 @@ describe('credit memos in bundles', () => {
     const flags = { confirmMultipleReceipts: true, confirmAmountMismatch: true };
     const res = await post({ invoiceIds: [old], receiptIds: [r], ...flags });
     expect(res.statusCode).toBe(400);
-    expect(res.json().error).toMatchObject({ code: 'VALIDATION', message: 'Invoice 123 from Palmwood has no total. Add it with Edit details, then try again.' });
+    expect(res.json().error).toMatchObject({
+      code: 'VALIDATION',
+      message: 'Invoice 123 from Palmwood has no total. Add it with Edit details, then try again.',
+    });
 
     const i = await invoice('124', '2026-12-18', { cents: 0 });
     const oldReceipt = await receipt('2027-01-14', { cents: null });
@@ -939,7 +962,10 @@ describe('credit memos in bundles', () => {
     await t.db.update(documents).set({ totalCents: null }).where(eq(documents.id, b.invoiceId));
     const extra = await receipt('2027-01-20', { cents: 0 });
     const added = await addReceipt(b.id, { receiptId: extra, invoiceIds: [], ...flags });
-    expect(added.json().error).toMatchObject({ code: 'VALIDATION', message: 'Invoice OLD-1 from Palmwood has no total. Add it with Edit details, then try again.' });
+    expect(added.json().error).toMatchObject({
+      code: 'VALIDATION',
+      message: 'Invoice OLD-1 from Palmwood has no total. Add it with Edit details, then try again.',
+    });
     const swapped = await replace(b.id, b.receiptId, extra, filer, { confirmAmountMismatch: true });
     expect(swapped.json().error.code).toBe('VALIDATION');
     expect((await row(extra)).location).toBe('unattached');
@@ -971,15 +997,21 @@ describe('credit memos in bundles', () => {
     expect(asked.statusCode).toBe(409);
     expect(asked.json().error).toMatchObject({
       code: 'AMOUNT_MISMATCH',
-      message: 'The receipts add up to $4,010.50, but the bills in this bundle come to $4,000.50 (invoices $4,500.50 minus credits $500.00). Attach anyway?',
+      message:
+        'The receipts add up to $4,010.50, but the bills in this bundle come to $4,000.50 (invoices $4,500.50 minus credits $500.00). Attach anyway?',
       details: { receiptCents: 401050, invoicesCents: 450050, creditsCents: 50000 },
     });
     expect((await row(second)).location).toBe('unattached');
     // Adding always asks about the second receipt first: with no answers at all (although the amounts differ too),
     // and with only the amount answered.
     const bare = await addReceipt(id, { receiptId: second, invoiceIds: [] });
-    expect(bare.json().error).toMatchObject({ code: 'MULTIPLE_RECEIPTS', message: 'This bundle already has a receipt. Did you mean to include two?' });
-    expect((await addReceipt(id, { receiptId: second, invoiceIds: [], confirmAmountMismatch: true })).json().error.code).toBe('MULTIPLE_RECEIPTS');
+    expect(bare.json().error).toMatchObject({
+      code: 'MULTIPLE_RECEIPTS',
+      message: 'This bundle already has a receipt. Did you mean to include two?',
+    });
+    expect((await addReceipt(id, { receiptId: second, invoiceIds: [], confirmAmountMismatch: true })).json().error.code).toBe(
+      'MULTIPLE_RECEIPTS',
+    );
 
     // With the invoice it paid (and a credit memo) the whole bundle matches again: no amount question.
     const i2 = await invoice('101', '2026-12-20', { cents: 1500 });
@@ -994,7 +1026,8 @@ describe('credit memos in bundles', () => {
     const replaceAsked = await replace(id, second, wrong);
     expect(replaceAsked.json().error).toMatchObject({
       code: 'AMOUNT_MISMATCH',
-      message: 'The receipts add up to $4,020.50, but the bills in this bundle come to $4,010.50 (invoices $4,515.50 minus credits $505.00). Attach anyway?',
+      message:
+        'The receipts add up to $4,020.50, but the bills in this bundle come to $4,010.50 (invoices $4,515.50 minus credits $505.00). Attach anyway?',
       details: { receiptCents: 402050, invoicesCents: 451550, creditsCents: 50500 },
     });
     expect(await row(second)).toMatchObject({ location: 'bundle', bundleId: id });
@@ -1028,7 +1061,9 @@ describe('credit memos in bundles', () => {
     expect(res.json().error.code).toBe('MIXED_VENDORS');
     const b = await bundle();
     const later = await receipt('2027-01-20', { cents: 0 });
-    expect((await addReceipt(b.id, { receiptId: later, invoiceIds: [], creditMemoIds: [cm], ...flags })).json().error.code).toBe('MIXED_VENDORS');
+    expect((await addReceipt(b.id, { receiptId: later, invoiceIds: [], creditMemoIds: [cm], ...flags })).json().error.code).toBe(
+      'MIXED_VENDORS',
+    );
     expect((await row(cm)).location).toBe('open_bills');
     expect((await row(later)).location).toBe('unattached');
   });
@@ -1075,7 +1110,9 @@ describe('credit memos in bundles', () => {
     for (const [body, code] of expectations) expect((await post({ ...body, ...flags })).json().error.code).toBe(code);
     expect((await addReceipt(b.id, { receiptId: r, invoiceIds: [filedInvoice], ...flags })).json().error.code).toBe('INVOICE_NOT_OPEN');
     expect((await addReceipt(b.id, { receiptId: r, invoiceIds: [otherVendor], ...flags })).json().error.code).toBe('MIXED_VENDORS');
-    expect((await replace(b.id, b.receiptId, b.receiptId, filer, { confirmAmountMismatch: true })).json().error.code).toBe('RECEIPT_IN_USE');
+    expect((await replace(b.id, b.receiptId, b.receiptId, filer, { confirmAmountMismatch: true })).json().error.code).toBe(
+      'RECEIPT_IN_USE',
+    );
     await setYear(2026, 'closed');
     const closed = await receipt('2026-12-30', { cents: 5 });
     expect((await post({ invoiceIds: [i], creditMemoIds: [cm], receiptIds: [closed], ...flags })).json().error.code).toBe('YEAR_CLOSED');
@@ -1122,7 +1159,9 @@ describe('credit memos in bundles', () => {
     const entries = (await t.db.select().from(auditEntries)).filter((e) => e.action.startsWith('bundle.'));
     expect(entries.map((e) => e.action)).toEqual(['bundle.create', 'bundle.add_receipt', 'bundle.replace_receipt', 'bundle.unfile']);
     const [create, add, swapped, unfiled] = entries;
-    expect(create!.summary).toBe(`${filer.ctx.user.name} bundled 1 invoice and 1 credit memo from Palmwood with 1 receipt paid on 2027-01-14 (2027)`);
+    expect(create!.summary).toBe(
+      `${filer.ctx.user.name} bundled 1 invoice and 1 credit memo from Palmwood with 1 receipt paid on 2027-01-14 (2027)`,
+    );
     expect(create!.after).toMatchObject({
       creditMemoIds: [cm],
       invoiceIds: [i],
@@ -1130,12 +1169,19 @@ describe('credit memos in bundles', () => {
       amounts: { receiptCents: 421050, invoicesCents: 450050, creditsCents: 50000, matches: false },
     });
     expect(add!.before).toMatchObject({ creditMemoIds: [cm], amounts: { receiptCents: 421050, matches: false } });
-    expect(add!.after).toMatchObject({ creditMemoIds: [cm], receiptIds: [r, later], amounts: { receiptCents: 421050, invoicesCents: 450050, creditsCents: 50000 } });
+    expect(add!.after).toMatchObject({
+      creditMemoIds: [cm],
+      receiptIds: [r, later],
+      amounts: { receiptCents: 421050, invoicesCents: 450050, creditsCents: 50000 },
+    });
     expect(swapped!.after).toMatchObject({ creditMemoIds: [cm], receiptIds: [r, swap], amounts: { receiptCents: 421150 } });
-    expect(unfiled!.before).toMatchObject({ creditMemoIds: [cm], amounts: { receiptCents: 421150, invoicesCents: 450050, creditsCents: 50000, matches: false } });
+    expect(unfiled!.before).toMatchObject({
+      creditMemoIds: [cm],
+      amounts: { receiptCents: 421150, invoicesCents: 450050, creditsCents: 50000, matches: false },
+    });
   });
 
-  it('keeps another organization\'s credit memos out of reach', async () => {
+  it("keeps another organization's credit memos out of reach", async () => {
     const [org] = await t.db.insert(organizations).values({ name: 'Other Co' }).returning();
     const [user] = await t.db
       .insert(users)
@@ -1148,7 +1194,13 @@ describe('credit memos in bundles', () => {
     expect(res.statusCode).toBe(404);
     const b = await bundle();
     const later = await receipt('2027-01-20', { cents: 0 });
-    const added = await addReceipt(b.id, { receiptId: later, invoiceIds: [], creditMemoIds: [theirs], confirmMultipleReceipts: true, confirmAmountMismatch: true });
+    const added = await addReceipt(b.id, {
+      receiptId: later,
+      invoiceIds: [],
+      creditMemoIds: [theirs],
+      confirmMultipleReceipts: true,
+      confirmAmountMismatch: true,
+    });
     expect(added.statusCode).toBe(404);
     expect((await row(theirs)).location).toBe('open_bills');
     expect(await bundleCount()).toBe(1);
@@ -1159,7 +1211,10 @@ describe('asking about the folder', () => {
   const NO_FOLDER = { confirmCreateFolder: undefined };
   const handMade = async (year: number, title: string, archived = false) => {
     await setYear(year, 'open');
-    const [f] = await t.db.insert(folders).values({ organizationId: TEST_ORG_ID, year, title, archivedAt: archived ? new Date() : null }).returning();
+    const [f] = await t.db
+      .insert(folders)
+      .values({ organizationId: TEST_ORG_ID, year, title, archivedAt: archived ? new Date() : null })
+      .returning();
     return f!;
   };
 
@@ -1190,7 +1245,10 @@ describe('asking about the folder', () => {
 
   it('asks before a new bundle lands in an archived folder, and brings it back on yes', async () => {
     await setYear(2027, 'open');
-    const [f] = await t.db.insert(folders).values({ organizationId: TEST_ORG_ID, year: 2027, title: 'Palmwood', vendorId: await vendor('Palmwood'), archivedAt: new Date() }).returning();
+    const [f] = await t.db
+      .insert(folders)
+      .values({ organizationId: TEST_ORG_ID, year: 2027, title: 'Palmwood', vendorId: await vendor('Palmwood'), archivedAt: new Date() })
+      .returning();
     const body = { invoiceIds: [await invoice('1')], receiptIds: [await receipt('2027-01-05')] };
     const asked = await post(body);
     expect(asked.json().error).toMatchObject({ code: 'FOLDER_ARCHIVED', details: { folderId: f!.id, title: 'Palmwood', year: 2027 } });
@@ -1210,7 +1268,9 @@ describe('asking about the folder', () => {
     expect((await getBundle(b.id)).json().bundle.year).toBe(2027);
 
     await setYear(2026, 'open');
-    await t.db.insert(folders).values({ organizationId: TEST_ORG_ID, year: 2026, title: 'Palmwood', vendorId: await vendor('Palmwood'), archivedAt: new Date() });
+    await t.db
+      .insert(folders)
+      .values({ organizationId: TEST_ORG_ID, year: 2026, title: 'Palmwood', vendorId: await vendor('Palmwood'), archivedAt: new Date() });
     const archived = await replace(b.id, b.receiptId, early, filer, NO_FOLDER);
     expect(archived.json().error.code).toBe('FOLDER_ARCHIVED');
     expect((await row(b.receiptId)).location).toBe('bundle');
@@ -1240,10 +1300,18 @@ describe('asking about the folder', () => {
 
   it('asks about the folder last, after the receipts and the amounts', async () => {
     const i = await invoice('1', '2026-12-18', { cents: 100 });
-    const body = { invoiceIds: [i], receiptIds: [await receipt('2027-01-05', { cents: 50 }), await receipt('2027-01-06', { cents: 10 })], ...NO_FOLDER };
+    const body = {
+      invoiceIds: [i],
+      receiptIds: [await receipt('2027-01-05', { cents: 50 }), await receipt('2027-01-06', { cents: 10 })],
+      ...NO_FOLDER,
+    };
     expect((await post(body)).json().error.code).toBe('MULTIPLE_RECEIPTS');
     expect((await post({ ...body, confirmMultipleReceipts: true })).json().error.code).toBe('AMOUNT_MISMATCH');
-    expect((await post({ ...body, confirmMultipleReceipts: true, confirmAmountMismatch: true })).json().error.code).toBe('FOLDER_NOT_FOUND');
-    expect((await post({ ...body, confirmMultipleReceipts: true, confirmAmountMismatch: true, confirmCreateFolder: true })).statusCode).toBe(200);
+    expect((await post({ ...body, confirmMultipleReceipts: true, confirmAmountMismatch: true })).json().error.code).toBe(
+      'FOLDER_NOT_FOUND',
+    );
+    expect(
+      (await post({ ...body, confirmMultipleReceipts: true, confirmAmountMismatch: true, confirmCreateFolder: true })).statusCode,
+    ).toBe(200);
   });
 });
